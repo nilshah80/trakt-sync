@@ -1,0 +1,30 @@
+package dev.watchsync.netflix;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+import android.os.Bundle;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Same-signing-key metadata bridge. Never returns cookies, session GUIDs or credentials. */
+public final class AccountProvider extends ContentProvider {
+    static final String PERMISSION="dev.watchsync.netflix.permission.ACCOUNT_METADATA";
+    public boolean onCreate(){return true;}
+    void check(){if(android.os.Binder.getCallingUid()!=android.os.Process.myUid())getContext().enforceCallingPermission(PERMISSION,"Signed metadata client required");}
+    JSONObject snapshot()throws Exception{
+        JSONObject out=new JSONObject().put("read_only",true);File f=new File(getContext().getFilesDir(),"observations.json");JSONArray samples=new JSONArray();if(f.exists()){JSONArray rows=new JSONArray(new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8));for(int i=rows.length()-1;i>=0&&samples.length()<4;i--){JSONObject s=rows.getJSONObject(i);if("account_candidates".equals(s.optString("phase"))&&"Netflix Viewing Activity page".equals(s.optString("history_source")))samples.put(s);}}out.put("samples",samples);File status=new File(getContext().getFilesDir(),"status.json");if(status.exists()){JSONObject value=new JSONObject(new String(Files.readAllBytes(status.toPath()),StandardCharsets.UTF_8));out.put("reader",new JSONObject().put("phase",value.optString("phase")).put("updated_at_epoch_ms",value.optLong("updated_at_epoch_ms")));}return out;
+    }
+    public Cursor query(Uri uri,String[] projection,String selection,String[] args,String order){check();MatrixCursor c=new MatrixCursor(new String[]{"json"});try{c.addRow(new Object[]{snapshot().toString()});}catch(Exception e){c.addRow(new Object[]{"{\"samples\":[],\"error\":\"metadata_unavailable\"}"});}return c;}
+    public Bundle call(String method,String arg,Bundle extras){check();if(!"refresh".equals(method))throw new UnsupportedOperationException("Read-only metadata refresh only");long identity=android.os.Binder.clearCallingIdentity();try{getContext().startForegroundService(new Intent(getContext(),ReadService.class));}finally{android.os.Binder.restoreCallingIdentity(identity);}Bundle b=new Bundle();b.putBoolean("scheduled",true);return b;}
+    public String getType(Uri uri){return "application/json";}
+    public Uri insert(Uri uri,ContentValues v){throw new UnsupportedOperationException("Read only");}
+    public int update(Uri uri,ContentValues v,String where,String[] args){throw new UnsupportedOperationException("Read only");}
+    public int delete(Uri uri,String where,String[] args){throw new UnsupportedOperationException("Read only");}
+}

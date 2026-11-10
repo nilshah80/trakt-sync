@@ -1,0 +1,59 @@
+package dev.watchsync.shield;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+final class Catalog {
+    final Store store;final Http http;final HashMap<String,Double> failedUntil=new HashMap<>();
+    Catalog(Store store,Http http){this.store=store;this.http=http;}
+    static String normalized(String s){return Normalizer.normalize(s,Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}_]","");}
+    static JSONArray array(Object value){if(value instanceof JSONArray)return (JSONArray)value;JSONArray a=new JSONArray();if(value instanceof JSONObject)a.put(value);return a;}
+    static JSONObject parsePublic(String page,String id)throws Exception {
+        ArrayList<JSONObject> data=new ArrayList<>();Matcher scripts=Pattern.compile("<script[^>]+type=[\"']application/ld\\+json[\"'][^>]*>(.*?)</script>",Pattern.DOTALL|Pattern.CASE_INSENSITIVE).matcher(page);
+        while(scripts.find()){try{String raw=scripts.group(1);JSONArray list=raw.trim().startsWith("[")?new JSONArray(raw):new JSONArray().put(new JSONObject(raw));for(int i=0;i<list.length();i++)if(list.optJSONObject(i)!=null)data.add(list.getJSONObject(i));}catch(Exception ignored){}}
+        HashSet<String> roots=new HashSet<>();for(JSONObject d:data)if("WebSite".equals(d.optString("@type"))){URI url=new URI(d.optString("url"));Matcher path=Pattern.compile("/in/shows/[^/]+/(\\d+)/[^/]+/(\\d+)/watch/?").matcher(url.getPath()==null?"":url.getPath());if("https".equals(url.getScheme())&&"www.hotstar.com".equals(url.getHost())&&path.matches()&&id.equals(path.group(2)))roots.add(path.group(1));}
+        if(roots.size()!=1)throw new IllegalArgumentException("Canonical episode ID missing or mismatched");
+        ArrayList<JSONObject> episodes=new ArrayList<>();for(JSONObject d:data)if("TVSeries".equals(d.optString("@type"))&&!d.optString("name").isEmpty()){
+            JSONArray seasons=array(d.opt("containsSeason"));for(int s=0;s<seasons.length();s++){JSONObject season=seasons.getJSONObject(s);if(!"TVSeason".equals(season.optString("@type")))continue;JSONArray items=array(season.opt("episode"));for(int i=0;i<items.length();i++){JSONObject ep=items.getJSONObject(i);if("TVEpisode".equals(ep.optString("@type")))episodes.add(new JSONObject().put("provider_show_id",roots.iterator().next()).put("series_name",d.getString("name")).put("season",season.getInt("seasonNumber")).put("episode",ep.getInt("episodeNumber")).put("episode_name",ep.getString("name")));}}
+        }
+        if(episodes.size()!=1)throw new IllegalArgumentException("Structured TV episode missing or ambiguous");JSONObject result=episodes.get(0);ArrayList<JSONObject> videos=new ArrayList<>();
+        for(JSONObject d:data)if("VideoObject".equals(d.optString("@type"))&&normalized(d.optString("name")).equals(normalized(result.getString("episode_name"))))videos.add(d);
+        if(videos.size()!=1)throw new IllegalArgumentException("Public video title conflict");
+        Matcher duration=Pattern.compile("PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+(?:\\.\\d+)?)S)?").matcher(videos.get(0).optString("duration"));if(!duration.matches())throw new IllegalArgumentException("Public duration unavailable");double seconds=0;int[] scale={3600,60,1};for(int i=0;i<3;i++)if(duration.group(i+1)!=null)seconds+=Double.parseDouble(duration.group(i+1))*scale[i];if(seconds<=0)throw new IllegalArgumentException("Invalid duration");
+        return result.put("duration",seconds).put("catalog_url","https://www.hotstar.com/in/"+id);
+    }
+    JSONObject publicEpisode(String id)throws Exception {
+        if(!id.matches("[0-9]+"))throw new IllegalArgumentException("Invalid provider ID");
+        JSONObject headers=new JSONObject().put("User-Agent","ShieldWatchSyncMetadataBot/0.1 (Googlebot-compatible; public metadata only)").put("Accept","text/html");
+        Http.Reply reply=Http.call("https://www.hotstar.com/in/"+id,headers,null,4_000_000);if(reply.code!=200)throw new IllegalStateException("Public catalog HTTP "+reply.code);return parsePublic(reply.body,id);
+    }
+    JSONObject resolve(JSONObject point)throws Exception {
+        String id=point.optString("provider_id"),label=point.optString("title");double duration=point.optDouble("duration");Matcher match=Pattern.compile("S(\\d+)\\s+E(\\d+)\\s+(.+)").matcher(label);
+        if(!match.matches()){store.review(point,"TV episodes only; unrecognized season/episode label");return null;}
+        JSONObject cached=store.mapping(id);if(cached!=null){if(label.equals(cached.optString("cast_title"))&&Math.abs(duration-cached.optDouble("duration"))<=1)return cached;store.review(point,"Cached identity conflicts with title or duration");return null;}
+        if(failedUntil.containsKey(id)&&failedUntil.get(id)>Store.now())return null;failedUntil.put(id,Store.now()+60);
+        JSONObject provider;try{provider=publicEpisode(id);}catch(Exception e){store.review(point,"Public metadata unavailable: "+e.getClass().getSimpleName()+": "+e.getMessage());return null;}
+        int season=Integer.parseInt(match.group(1)),number=Integer.parseInt(match.group(2));String title=match.group(3);
+        if(season!=provider.getInt("season")||number!=provider.getInt("episode")||!normalized(title).equals(normalized(provider.getString("episode_name")))||Math.abs(duration-provider.getDouble("duration"))>3){store.review(point,"Live and public episode metadata disagree");return null;}
+        String name=provider.getString("series_name"),root=provider.getString("provider_show_id");JSONObject previous=store.get("series:"+root);JSONArray candidates=new JSONArray();
+        if(previous!=null&&normalized(name).equals(normalized(previous.optString("title"))))candidates.put(previous);else {
+            Http.Reply search=http.trakt("/search/show?query="+URLEncoder.encode(name,"UTF-8")+"&fields=title&limit=100",null,false);if(search.code!=200)throw new IllegalStateException("Trakt catalog search HTTP "+search.code);JSONArray hits=new JSONArray(search.body);
+            if(hits.length()>=100){store.review(point,"Trakt search requires pagination to establish uniqueness");return null;}
+            for(int i=0;i<hits.length();i++){JSONObject show=hits.getJSONObject(i).optJSONObject("show");if(show!=null&&normalized(name).equals(normalized(show.optString("title"))))candidates.put(show);}
+        }
+        ArrayList<JSONObject> exact=new ArrayList<>();JSONObject selected=null;
+        for(int i=0;i<candidates.length();i++){JSONObject show=candidates.getJSONObject(i);Http.Reply reply=http.trakt("/shows/"+show.getJSONObject("ids").getLong("trakt")+"/seasons/"+season+"/episodes/"+number+"?extended=full",null,false);if(reply.code==404)continue;if(reply.code!=200)throw new IllegalStateException("Trakt episode HTTP "+reply.code);JSONObject ep=reply.object();if(ep.optInt("season")==season&&ep.optInt("number")==number&&normalized(title).equals(normalized(ep.optString("title")))){exact.add(ep);selected=show;}}
+        if(exact.size()!=1){store.review(point,"Exact Trakt series/season/episode/title missing or ambiguous");return null;}
+        JSONObject m=new JSONObject().put("provider_id",id).put("provider_show_id",root).put("show",selected.getString("title")).put("year",selected.optInt("year")).put("show_trakt_id",selected.getJSONObject("ids").getLong("trakt")).put("trakt_episode_id",exact.get(0).getJSONObject("ids").getLong("trakt")).put("season",season).put("episode",number).put("episode_name",title).put("cast_title",label).put("duration",duration).put("catalog_url",provider.getString("catalog_url")).put("public_catalog_metadata",provider).put("provenance","Native automatic public canonical episode + structured TV metadata + unique exact Trakt match").put("resolved_at",Store.now());
+        store.mapping(m);store.put("series:"+root,selected);store.event("identity_resolved",m);return m;
+    }
+}

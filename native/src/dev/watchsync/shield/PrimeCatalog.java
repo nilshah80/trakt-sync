@@ -1,0 +1,56 @@
+package dev.watchsync.shield;
+
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Public, unauthenticated exact GTI metadata. No Amazon account/session is used. */
+final class PrimeCatalog {
+    final Store store; final Http http;
+    PrimeCatalog(Store s,Http h){store=s;http=h;}
+    static boolean validGti(String id){return id!=null&&id.matches("amzn1\\.dv\\.gti\\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");}
+    static JSONObject parsePublic(String html,String id)throws Exception{
+        if(!validGti(id))throw new IllegalArgumentException("Invalid Prime GTI");
+        Matcher script=Pattern.compile("<script\\b[^>]*\\bid=[\"']dv-web-page-hydration-data[\"'][^>]*>(.*?)</script>",Pattern.DOTALL|Pattern.CASE_INSENSITIVE).matcher(html);
+        if(!script.find())throw new IllegalArgumentException("Prime public metadata unavailable");
+        JSONObject init=new JSONObject(script.group(1)).getJSONObject("init");
+        if(!("/detail/"+id).equals(init.optString("path")))throw new IllegalArgumentException("Prime canonical episode conflict");
+        JSONObject body=init.getJSONObject("preparations").getJSONObject("body"),atf=body.getJSONObject("atf").getJSONObject("state"),state=body.getJSONObject("btf").getJSONObject("state");
+        String parent=state.getString("pageTitleId");if(!validGti(parent)||!parent.equals(atf.optString("pageTitleId")))throw new IllegalArgumentException("Prime season identity conflict");
+        JSONObject self=state.getJSONObject("self").getJSONObject(id),head=atf.getJSONObject("self").getJSONObject(id),details=state.getJSONObject("detail").getJSONObject("detail"),ep=details.getJSONObject(id),season=details.getJSONObject(parent);
+        int number=ep.optInt("episodeNumber"),seasonNumber=season.optInt("seasonNumber");double duration=ep.optDouble("duration");
+        if(!id.equals(self.optString("gti"))||!id.equals(head.optString("gti"))||!"episode".equals(self.optString("titleType"))||!"episode".equals(ep.optString("titleType"))||!"season".equals(season.optString("titleType"))||number<1||seasonNumber<1||self.optInt("sequenceNumber")!=number||head.optInt("sequenceNumber")!=number||!Double.isFinite(duration)||duration<=0)throw new IllegalArgumentException("Prime exact episode fields conflict");
+        JSONArray ids=state.getJSONObject("episodeList").getJSONArray("cardTitleIds");int count=0;for(int i=0;i<ids.length();i++)if(id.equals(ids.optString(i)))count++;if(count!=1)throw new IllegalArgumentException("Prime episode is not uniquely in this season");
+        String title=ep.getString("title").trim(),series=season.getString("title").trim();
+        series=series.replaceFirst("(?i)\\s*[-–:]?\\s+Season\\s+"+seasonNumber+"\\s*$","").trim();
+        if(title.isEmpty()||series.isEmpty()||Pattern.compile("(?i)\\bSeason\\s+[0-9]+\\s*$").matcher(series).find())throw new IllegalArgumentException("Prime series title unavailable");
+        return new JSONObject().put("gti",id).put("season_gti",parent).put("series_name",series).put("season",seasonNumber).put("episode",number).put("episode_name",title).put("duration",duration).put("year",seasonNumber==1?season.optInt("releaseYear"):0).put("duration_source","public_prime_catalog").put("provenance","Exact GTI in Prime public hydration, canonical path, episode sequence and season membership");
+    }
+    JSONObject publicEpisode(String id)throws Exception{
+        if(!validGti(id))throw new IllegalArgumentException("Invalid Prime GTI");
+        Http.Reply r=Http.call("https://www.primevideo.com/detail/"+id,new JSONObject().put("User-Agent","Mozilla/5.0").put("Accept-Language","en-US,en;q=0.8"),null,3_000_000);
+        if(r.code!=200)throw new IllegalStateException("Prime public catalog HTTP "+r.code);return parsePublic(r.body,id);
+    }
+    JSONObject verify(JSONObject mapping)throws Exception{
+        JSONObject p=publicEpisode(mapping.getString("prime_gti"));if(p.getInt("season")!=mapping.getInt("season")||p.getInt("episode")!=mapping.getInt("episode")||!Catalog.normalized(p.getString("series_name")).equals(Catalog.normalized(mapping.getString("show")))||!Catalog.normalized(p.getString("episode_name")).equals(Catalog.normalized(mapping.getString("episode_name")))||Math.abs(p.getDouble("duration")-mapping.getDouble("duration"))>1)throw new IllegalArgumentException("Prime saved identity conflict");return p;
+    }
+    static void enrich(JSONObject point,JSONObject mapping)throws Exception{
+        double reported=point.optDouble("reported_duration",-1);if(reported>0&&Math.abs(reported-mapping.getDouble("duration"))>3)throw new IllegalArgumentException("Prime live and catalog runtimes disagree");
+        point.put("title",mapping.getString("cast_title")).put("duration",mapping.getDouble("duration")).put("duration_source","public_prime_catalog");
+    }
+    JSONObject resolve(JSONObject point)throws Exception{
+        String id=point.getString("prime_gti"),key="prime:"+id;if(!validGti(id)||!key.equals(point.optString("provider_id")))throw new IllegalArgumentException("Prime local identity conflict");
+        JSONObject cached=store.mapping(key);if(cached!=null){if(!id.equals(cached.optString("prime_gti")))throw new IllegalArgumentException("Prime cached GTI conflict");enrich(point,cached);return cached;}
+        JSONObject p=publicEpisode(id);String showTitle=p.getString("series_name"),title=p.getString("episode_name");int season=p.getInt("season"),number=p.getInt("episode");
+        Http.Reply search=http.trakt("/search/show?query="+URLEncoder.encode(showTitle,"UTF-8")+"&fields=title&limit=100",null,false);if(search.code!=200)throw new IllegalStateException("Trakt Prime search HTTP "+search.code);JSONArray hits=new JSONArray(search.body);if(hits.length()>=100)throw new IllegalArgumentException("Trakt Prime search truncated");
+        ArrayList<JSONObject> exact=new ArrayList<>();JSONObject selected=null;
+        for(int i=0;i<hits.length();i++){JSONObject show=hits.getJSONObject(i).optJSONObject("show");if(show==null||!Catalog.normalized(showTitle).equals(Catalog.normalized(show.optString("title")))||(p.optInt("year")>0&&show.optInt("year")!=p.optInt("year")))continue;Http.Reply r=http.trakt("/shows/"+show.getJSONObject("ids").getLong("trakt")+"/seasons/"+season+"/episodes/"+number+"?extended=full",null,false);if(r.code==404)continue;if(r.code!=200)throw new IllegalStateException("Trakt Prime episode HTTP "+r.code);JSONObject ep=r.object();if(ep.optInt("season")==season&&ep.optInt("number")==number&&Catalog.normalized(title).equals(Catalog.normalized(ep.optString("title")))){exact.add(ep);selected=show;}}
+        if(exact.size()!=1){store.review(point,"Prime exact Trakt series/season/episode/title missing or ambiguous");return null;}
+        JSONObject m=new JSONObject().put("provider","prime").put("provider_id",key).put("prime_gti",id).put("show",selected.getString("title")).put("show_trakt_id",selected.getJSONObject("ids").getLong("trakt")).put("trakt_episode_id",exact.get(0).getJSONObject("ids").getLong("trakt")).put("season",season).put("episode",number).put("episode_name",title).put("cast_title","S"+season+" E"+number+" "+title).put("duration",p.getDouble("duration")).put("prime_metadata",p).put("provenance","Matching local Prime GTI, public exact-ID episode and unique exact Trakt match").put("resolved_at",Store.now());
+        enrich(point,m);store.mapping(m);store.event("identity_resolved",m);return m;
+    }
+}

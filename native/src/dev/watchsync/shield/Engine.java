@@ -1,0 +1,114 @@
+package dev.watchsync.shield;
+
+import android.content.ContentValues;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.UUID;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+final class Engine {
+    final Store store;
+    JSONObject active,previous;
+    String candidate="";
+    int count;
+    Engine(Store store)throws Exception{this.store=store;active=store.get("active");}
+    static JSONArray merge(JSONArray input)throws Exception {
+        ArrayList<double[]> intervals=new ArrayList<>();for(int i=0;i<input.length();i++){JSONArray pair=input.getJSONArray(i);double s=pair.getDouble(0),e=pair.getDouble(1);if(Double.isFinite(s)&&Double.isFinite(e)&&e>s)intervals.add(new double[]{s,e});}
+        Collections.sort(intervals,new Comparator<double[]>(){public int compare(double[] a,double[] b){return Double.compare(a[0],b[0]);}});
+        ArrayList<double[]> merged=new ArrayList<>();for(double[] p:intervals){if(!merged.isEmpty()&&p[0]<=merged.get(merged.size()-1)[1])merged.get(merged.size()-1)[1]=Math.max(merged.get(merged.size()-1)[1],p[1]);else merged.add(p);}
+        JSONArray result=new JSONArray();for(double[] p:merged)result.put(new JSONArray().put(p[0]).put(p[1]));return result;
+    }
+    double progress(){return active==null?0:Math.min(100,Math.max(0,100*active.optDouble("position")/active.optDouble("duration")));}
+    double coverage()throws Exception {
+        if(active==null)return 0;JSONArray a=active.getJSONArray("intervals");double seconds=0;for(int i=0;i<a.length();i++)seconds+=a.getJSONArray(i).getDouble(1)-a.getJSONArray(i).getDouble(0);return 100*seconds/active.getDouble("duration");
+    }
+    void queue(String action)throws Exception {
+        if(active==null||action.equals(active.optString("last_action")))return;
+        store.db.execSQL("UPDATE outbox SET status='superseded' WHERE action!='stop' AND status IN ('pending','shadow')");
+        ContentValues v=new ContentValues();v.put("viewing",active.getString("viewing"));v.put("action",action);v.put("episode_id",active.getJSONObject("mapping").getLong("trakt_episode_id"));v.put("progress",progress());v.put("created",Store.now());store.db.insertOrThrow("outbox",null,v);active.put("last_action",action).put("last_control_source_time",active.optDouble("last_seen",Store.now())).put("last_control_position",active.optDouble("position"));
+        store.event("queued",new JSONObject().put("action",action).put("episode",v.getAsLong("episode_id")).put("progress",progress()).put("coverage",coverage()));
+    }
+    void finish(String reason)throws Exception {
+        if(active==null||active.optBoolean("ended"))return;
+        boolean qualifies=progress()>=90;queue(qualifies?"stop":"pause");active.put("ended",true).put("completed",qualifies).put("end_reason",reason).put("ended_at",Store.now()).put("coverage_percent",coverage());
+        store.put("resume:"+active.getJSONObject("mapping").getString("provider_id"),active);previous=null;
+        store.event("viewing_ended",new JSONObject().put("reason",reason).put("completed",qualifies).put("progress",progress()).put("coverage",coverage()));
+    }
+    void standby()throws Exception {gap(31);}
+    void gap(double seconds)throws Exception {
+        previous=null;if(seconds>=30&&active!=null&&!active.optBoolean("ended")){store.db.beginTransaction();try{queue("pause");store.put("active",active);store.db.setTransactionSuccessful();}finally{store.db.endTransaction();}}
+    }
+    void forceControl()throws Exception {if(active!=null&&!active.optBoolean("ended")){active.put("last_action",JSONObject.NULL);store.put("active",active);}}
+    void manualWatched(long episodeId)throws Exception {
+        if(active==null||active.getJSONObject("mapping").optLong("trakt_episode_id")!=episodeId)throw new IllegalArgumentException("Manual completion target is not the active episode");
+        if(active.optBoolean("completed"))return;
+        // This explicit user action is separate from automatic coverage qualification.
+        // Keep the observed percentage; never fabricate progress for the API.
+        if(progress()<90)throw new IllegalArgumentException("Manual scrobble requires a sufficiently advanced observed position");
+        store.db.beginTransaction();try{
+            active.put("manual_completion_requested_at",Store.now());queue("stop");
+            active.put("ended",true).put("completed",true).put("end_reason","explicit_user_mark_watched").put("ended_at",Store.now()).put("coverage_percent",coverage());
+            store.put("resume:"+active.getJSONObject("mapping").getString("provider_id"),active);store.put("active",active);previous=null;
+            store.event("manual_watched_requested",new JSONObject().put("episode_id",episodeId).put("observed_progress",progress()).put("observed_coverage",coverage()).put("authorization","User explicitly requested watched or re-watched"));store.db.setTransactionSuccessful();
+        }finally{store.db.endTransaction();}
+    }
+    void confirm(String key){if(candidate.equals(key))count++;else{candidate=key;count=1;}}
+    void observe(JSONObject p,JSONObject mapping)throws Exception {
+        store.db.beginTransaction();try {
+            process(p,mapping);store.put("active",active);store.db.setTransactionSuccessful();
+        }finally{store.db.endTransaction();}
+    }
+    static boolean supported(String app){return CastClient.supported(app)||"Netflix".equals(app);}
+    void process(JSONObject p,JSONObject mapping)throws Exception {
+        if(!supported(p.optString("app"))){confirm("other:"+p.optString("app"));if(count>=2)finish("application_changed");return;}
+        if("AD_HOLD".equals(p.optString("state"))||"IDENTITY_HOLD".equals(p.optString("state"))){previous=null;
+            // A verified different local player is an application boundary even
+            // before that player's account connector resolves its new title.
+            if("Netflix".equals(p.optString("app"))&&p.optBoolean("local_playback_verified")&&active!=null&&!active.optBoolean("ended")&&!active.getJSONObject("mapping").optString("provider_id").startsWith("netflix:")){confirm("verified_local_application:Netflix");if(count>=2)finish("verified_local_application_changed");else queue("pause");return;}
+            candidate="";count=0;if(active!=null&&!active.optBoolean("ended")){queue("pause");store.event("source_hold",new JSONObject().put("reason",p.optString("hold_reason")));}return;}
+        String state=p.optString("state"),pid=p.optString("provider_id"),title=p.optString("title");double duration=p.optDouble("duration"),position=p.optDouble("position"),time=p.optDouble("time");
+        if(state.equals("BUFFERING")||!Double.isFinite(duration)||duration<=0||!Double.isFinite(position)||position<0||!Double.isFinite(time)){previous=null;return;}
+        confirm(pid+"|"+title+"|"+state.equals("IDLE"));
+        if(active!=null&&!active.getJSONObject("mapping").getString("provider_id").equals(pid)){
+            if(count<2){previous=null;return;}finish("item_changed");active=null;
+        }
+        if(active==null||active.optBoolean("ended")){
+            if(mapping==null||!state.equals("PLAYING")||count<2)return;
+            JSONObject prior=store.get("resume:"+pid);
+            if((active!=null&&active.optBoolean("completed")||prior!=null&&prior.optBoolean("completed"))&&position>30)return;
+            // Unfinished unique coverage survives breaks of any length; no 24-hour expiry.
+            boolean resume=prior!=null&&!prior.optBoolean("completed");
+            active=resume?prior:new JSONObject().put("viewing",UUID.randomUUID().toString()).put("mapping",mapping).put("duration",duration).put("intervals",new JSONArray()).put("position",position).put("started_at",time);
+            active.put("ended",false).put("completed",false).put("last_action",JSONObject.NULL);previous=null;
+            store.event(resume?"viewing_resumed":"viewing_started",new JSONObject().put("episode",mapping.optString("cast_title")).put("viewing",active.getString("viewing")));
+        }
+        if(!title.equals(active.getJSONObject("mapping").getString("cast_title"))||Math.abs(duration-active.getDouble("duration"))>1){previous=null;queue("pause");store.review(p,"Identity label or duration changed");return;}
+        // PMS bookmarks arrive in coarse heartbeat steps rather than a live clock.
+        // Use their bounded sampling tolerance only for the authenticated server source.
+        boolean serverClock="native_plex_bound_server_session".equals(p.optString("source"));
+        double stableGap=serverClock?150:15,jitter=serverClock?12:2,seekThreshold=serverClock?25:8;
+        boolean stableMovement=false;
+        if(previous!=null&&(state.equals("PLAYING")||state.equals("PAUSED"))&&previous.optString("session_id").equals(p.optString("session_id"))){
+            double elapsed=time-previous.optDouble("time"),movement=position-previous.optDouble("position"),expected="PLAYING".equals(previous.optString("state"))?elapsed*Math.max(0,previous.optDouble("speed",1)):0;
+            stableMovement=elapsed>0&&elapsed<=stableGap&&movement>=0&&Math.abs(movement-expected)<=jitter;
+            if(elapsed>0&&elapsed<=stableGap&&Math.abs(movement-expected)>seekThreshold)active.put("seek_pending",true).put("seek_observed_at",time);
+        }
+        if(state.equals("PLAYING")&&"start".equals(active.optString("last_action"))&&active.has("last_control_position")){
+            double projected=active.optDouble("last_control_position")+Math.max(0,time-active.optDouble("last_control_source_time"));
+            if(Math.abs(position-projected)>seekThreshold&&!active.optBoolean("seek_pending"))active.put("seek_pending",true).put("seek_observed_at",time);
+        }
+        if(previous!=null&&"PLAYING".equals(previous.optString("state"))){
+            double elapsed=time-previous.getDouble("time"),movement=position-previous.getDouble("position");
+            if(previous.optString("session_id").equals(p.optString("session_id"))&&elapsed>0&&elapsed<=15&&movement>0&&movement<=elapsed*Math.max(previous.optDouble("speed",1),0)+2){
+                JSONArray intervals=active.getJSONArray("intervals");intervals.put(new JSONArray().put(Math.max(0,previous.getDouble("position"))).put(Math.min(duration,position)));active.put("intervals",merge(intervals));
+            }
+        }
+        active.put("position",position).put("last_seen",time).put("state",state);previous=p;
+        if(state.equals("PLAYING")){
+            if(!"start".equals(active.optString("last_action"))){queue("start");active.put("seek_pending",false);}
+            else if(active.optBoolean("seek_pending")&&stableMovement&&time-active.optDouble("seek_observed_at")>=5&&time-active.optDouble("last_control_source_time")>=15){active.put("last_action",JSONObject.NULL);queue("start");active.put("seek_pending",false);store.event("seek_progress_refreshed",new JSONObject().put("progress",progress()));}
+        }else if(state.equals("PAUSED")){queue("pause");active.put("seek_pending",false);}else if(state.equals("IDLE")&&count>=2)finish("idle_"+p.optString("idle_reason"));
+    }
+}

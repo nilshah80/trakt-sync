@@ -1,0 +1,37 @@
+{
+  "cast": {
+    "app": "Plex",
+    "provider_id": "plex://episode/5d9c12763c3f87001f3bf8ad",
+    "plex_guid": "plex://episode/5d9c12763c3f87001f3bf8ad",
+    "title": "Chuck Versus Operation Awesome",
+    "subtitle": "S3 • E4 • Chuck • 43m",
+    "duration": 2580.608,
+    "position": 239.141,
+    "state": "PLAYING",
+    "speed": 1,
+    "session_id": "3",
+    "seek_available": true,
+    "ad_break": false,
+    "time": 100
+  },
+  "local": {
+    "title": "Chuck Versus Operation Awesome",
+    "subtitle": "S3 • E4 • Chuck • 43m",
+    "duration": 2580.608
+  },
+  "trakt_episode": {
+    "title": "Chuck Versus Operation Awesome",
+    "season": 3,
+    "number": 4,
+    "runtime": 43,
+    "ids": {
+      "imdb": "tt1518911",
+      "plex": {
+        "guid": "5d9c12763c3f87001f3bf8ad"
+      },
+      "tmdb": 63472,
+      "tvdb": 1031141,
+      "trakt": 74079
+    }
+  }
+}
