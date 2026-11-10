@@ -25,15 +25,18 @@ final class CastClient implements java.io.Closeable {
     JSONObject lastMedia,lastPoint;
     int requestId;double connectedAt,retryAt;int failures;String observationError="";
     boolean mediaAvailable;
-    final String pin;
-    CastClient(String pin){this.pin=pin;}
+    String pin;final CastTrust trust;
+    // Strict fixed-pin mode is retained for isolated tests and diagnostics.
+    CastClient(String pin){this.pin=pin;trust=null;}
+    CastClient(Vault vault,Store store){pin="";trust=new CastTrust(vault,store);}
     interface Poller {JSONObject poll()throws Exception;}
     JSONObject observe(){return observe(()->poll(),Store.now());}
     JSONObject observe(Poller poller,double now){
         if(now<retryAt)return null;
         try{JSONObject point=poller.poll();failures=0;retryAt=0;observationError="";return point;}
-        catch(Exception e){close();failures++;retryAt=now+Math.min(60,5*Math.pow(2,Math.min(4,failures-1)));observationError=e.getClass().getSimpleName();for(Throwable t=e;t!=null;t=t.getCause())if(t.getMessage()!=null&&t.getMessage().contains("Receiver pin mismatch")){observationError="receiver_pin_mismatch";break;}return null;}
+        catch(Exception e){close();failures++;retryAt=now+Math.min(60,5*Math.pow(2,Math.min(4,failures-1)));observationError=errorCode(e);return null;}
     }
+    static String errorCode(Throwable error){for(Throwable t=error;t!=null;t=t.getCause()){if(t instanceof CastAuth.Failure)return ((CastAuth.Failure)t).code;if(t.getMessage()!=null&&t.getMessage().contains("Receiver pin mismatch"))return "receiver_pin_mismatch";}return error.getClass().getSimpleName();}
     static void varint(ByteArrayOutputStream b,long v){while((v&~127L)!=0){b.write((int)(v&127)|128);v>>>=7;}b.write((int)v);}
     static void string(ByteArrayOutputStream b,int field,String value){byte[] bytes=value.getBytes(StandardCharsets.UTF_8);varint(b,(field<<3)|2);varint(b,bytes.length);b.write(bytes,0,bytes.length);}
     static long readVarint(byte[] b,int[] c)throws Exception {long v=0;for(int shift=0;shift<64&&c[0]<b.length;shift+=7){int next=b[c[0]++]&255;v|=(long)(next&127)<<shift;if((next&128)==0)return v;}throw new IllegalArgumentException("Invalid Cast varint");}
@@ -47,14 +50,22 @@ final class CastClient implements java.io.Closeable {
         ByteArrayOutputStream b=new ByteArrayOutputStream();varint(b,8);varint(b,0);string(b,2,sender);string(b,3,dest);string(b,4,namespace);varint(b,40);varint(b,0);string(b,6,message.toString());output.writeInt(b.size());output.write(b.toByteArray());output.flush();
     }
     void connect()throws Exception {
+        final CastTrust.Snapshot before=trust==null?new CastTrust.Snapshot(pin,""):trust.snapshot();pin=before.pin;final byte[][] peer={null};
         SSLContext context=SSLContext.getInstance("TLS");context.init(null,new TrustManager[]{new X509TrustManager(){
             public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
             public void checkClientTrusted(X509Certificate[] c,String a)throws CertificateException{throw new CertificateException("Not a server");}
-            public void checkServerTrusted(X509Certificate[] chain,String a)throws CertificateException{try{byte[] hash=MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded());StringBuilder hex=new StringBuilder();for(byte b:hash)hex.append(String.format(java.util.Locale.ROOT,"%02x",b&255));if(!pin.equals(hex.toString()))throw new CertificateException("Receiver pin mismatch");}catch(CertificateException e){throw e;}catch(Exception e){throw new CertificateException(e);}}
+            public void checkServerTrusted(X509Certificate[] chain,String a)throws CertificateException{try{if(chain==null||chain.length==0||chain.length>6)throw new CertificateException("Missing receiver certificate");peer[0]=chain[0].getEncoded();String actual=CastAuth.hash(peer[0]);if(!CastAuth.same(before.pin,actual)&&(trust==null||before.key.isEmpty()))throw new CertificateException("Receiver pin mismatch");}catch(CertificateException e){throw e;}catch(Exception e){throw new CertificateException(e);}}
         }},null);
-        socket=(SSLSocket)context.getSocketFactory().createSocket();socket.connect(new InetSocketAddress("127.0.0.1",8009),3000);socket.setSoTimeout(600);socket.startHandshake();input=new DataInputStream(socket.getInputStream());output=new DataOutputStream(socket.getOutputStream());
-        send("receiver-0",CONNECTION,new JSONObject().put("type","CONNECT").put("origin",new JSONObject()));connectedAt=Store.now();
+        try{
+            socket=(SSLSocket)context.getSocketFactory().createSocket();socket.connect(new InetSocketAddress("127.0.0.1",8009),3000);socket.setSoTimeout(3000);socket.startHandshake();if(peer[0]==null)peer[0]=socket.getSession().getPeerCertificates()[0].getEncoded();input=new DataInputStream(socket.getInputStream());output=new DataOutputStream(socket.getOutputStream());
+            if(trust!=null){CastAuth.validateTls(peer[0],Store.now());byte[] nonce=CastAuth.nonce(),challenge=CastAuth.challenge(nonce);output.writeInt(challenge.length);output.write(challenge);output.flush();long deadline=android.os.SystemClock.elapsedRealtime()+3000;boolean authenticated=false;
+                for(int i=0;i<8;i++){byte[] header=authRead(4,deadline);int size=java.nio.ByteBuffer.wrap(header).getInt();if(size<1||size>CastWire.MAX_BYTES)throw new CastAuth.Failure("device_auth_frame_size_invalid");byte[] frame=authRead(size,deadline);CastWire envelope=CastWire.parse(frame);if(!CastAuth.NAMESPACE.equals(envelope.text(4,128)))continue;CastAuth.Verified proof=trust.accept(before,peer[0],CastAuth.responsePayload(frame),nonce,Store.now());pin=proof.pin;authenticated=true;break;}
+                if(!authenticated)throw new CastAuth.Failure("device_auth_missing_response");
+            }
+            socket.setSoTimeout(600);send("receiver-0",CONNECTION,new JSONObject().put("type","CONNECT").put("origin",new JSONObject()));connectedAt=Store.now();
+        }catch(Exception e){if(trust!=null)trust.failed(errorCode(e),Store.now());close();throw e;}
     }
+    byte[] authRead(int size,long deadline)throws Exception{byte[] bytes=new byte[size];int offset=0;while(offset<size){long left=deadline-android.os.SystemClock.elapsedRealtime();if(left<=0)throw new CastAuth.Failure("device_auth_timeout");socket.setSoTimeout((int)Math.min(1000,left));try{int n=input.read(bytes,offset,size-offset);if(n<0)throw new java.io.EOFException("Receiver auth connection ended");offset+=n;}catch(SocketTimeoutException ignored){}}return bytes;}
     JSONObject poll()throws Exception {
         if(socket==null)connect();
         send("receiver-0",RECEIVER,new JSONObject().put("type","GET_STATUS").put("requestId",++requestId));

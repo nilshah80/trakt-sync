@@ -30,6 +30,7 @@ public final class SyncService extends Service {
     public int onStartCommand(Intent intent,int flags,int startId){
         if(store==null||vault==null)return START_NOT_STICKY;
         if(intent!=null&&"dev.watchsync.CONFIGURE_PLEX_WEBHOOKS".equals(intent.getAction()))webhooks.configure();
+        if(intent!=null&&"dev.watchsync.CHECK_PLEX_WEBHOOKS".equals(intent.getAction()))webhooks.diagnose();
         if(intent!=null&&"dev.watchsync.MARK_WATCHED".equals(intent.getAction()))manualEpisodeId=intent.getLongExtra("episode_id",0);
         // Debug-only recovery probe, protected by the service's signature DUMP permission.
         if(intent!=null&&"dev.watchsync.TEST_RESTART".equals(intent.getAction())
@@ -57,7 +58,7 @@ public final class SyncService extends Service {
                 // the transition even if execution resumes only after the screen is on.
                 if(powerTransition){powerTransition=false;engine.standby();plexServer.invalidate();if(cast!=null)cast.close();}
                 if(configurationChanged){configurationChanged=false;checked=false;if(execute!=lastExecute)engine.forceControl();if(cast!=null)cast.close();cast=null;}
-                if(cast==null)cast=new CastClient(config.getString("cast_pin"));
+                if(cast==null)cast=new CastClient(vault,store);
                 if(!checked){
                     Http.Reply account=http.trakt("/users/settings",null,true);if(account.code!=200||!account.object().getJSONObject("user").getString("username").equals(config.getString("username")))throw new IllegalStateException("Account verification failed, HTTP "+account.code);
                     JSONObject receiver=cast.observe();boolean connected=cast.socket!=null&&cast.socket.isConnected();
@@ -94,7 +95,7 @@ public final class SyncService extends Service {
     }
     void publish(Engine engine,String phase,boolean interactive,boolean ready,JSONObject preflight,String error,CastClient cast)throws Exception {
         JSONObject s=new JSONObject().put("updated_at_epoch",Store.now()).put("pid",Process.myPid()).put("uid",Process.myUid()).put("running",!stopped).put("phase",phase).put("interactive",interactive).put("configured",ready).put("writer_enabled",vault.execute()).put("credentials_encrypted",true).put("cast_host","127.0.0.1").put("mac_required",false).put("completion_policy","90_percent_progress_then_end_or_switch").put("observed_coverage_is_diagnostic",true).put("progress_percent",engine.progress()).put("coverage_percent",engine.coverage()).put("error",error).put("outbox",store.rows("SELECT action,status,count(*) AS count FROM outbox GROUP BY action,status")).put("review_count",store.rows("SELECT count(*) AS count FROM reviews").getJSONObject(0).getInt("count"));
-        s.put("plex_webhook",webhooks.status());s.put("plex_server",store.get("plex_server_status"));if(cast!=null)s.put("cast_observer",new JSONObject().put("error",cast.observationError).put("retry_at",cast.retryAt).put("connected",cast.socket!=null));s.put("internet_http",Http.metrics()).put("process_cpu_ms",Process.getElapsedCpuTime()).put("process_uptime_ms",android.os.SystemClock.elapsedRealtime()-Process.getStartElapsedRealtime());if(preflight!=null)s.put("preflight",preflight);JSONObject source=store.get("last_source");if(source!=null)s.put("source",source);
+        s.put("plex_webhook",webhooks.status());s.put("plex_server",store.get("plex_server_status"));s.put("cast_authentication",store.get("cast_auth_status"));if(cast!=null)s.put("cast_observer",new JSONObject().put("error",cast.observationError).put("retry_at",cast.retryAt).put("connected",cast.socket!=null));s.put("internet_http",Http.metrics()).put("process_cpu_ms",Process.getElapsedCpuTime()).put("process_uptime_ms",android.os.SystemClock.elapsedRealtime()-Process.getStartElapsedRealtime());if(preflight!=null)s.put("preflight",preflight);JSONObject source=store.get("last_source");if(source!=null)s.put("source",source);
         s.put("recent_actions",store.rows("SELECT id,action,episode_id,progress,status,response,created FROM outbox ORDER BY id DESC LIMIT 8"));
         s.put("recent_events",store.rows("SELECT at,kind,data FROM events ORDER BY id DESC LIMIT 8"));
         if(engine.active!=null){JSONObject m=engine.active.getJSONObject("mapping");s.put("show",m.optString("show")).put("episode","sonyliv".equals(m.optString("provider"))?"S"+m.optInt("season")+" E"+m.optInt("episode")+" "+m.optString("episode_name"):m.optString("cast_title")).put("trakt_episode_id",m.optLong("trakt_episode_id")).put("position_seconds",engine.active.optDouble("position")).put("ended",engine.active.optBoolean("ended")).put("completed",engine.active.optBoolean("completed"));}

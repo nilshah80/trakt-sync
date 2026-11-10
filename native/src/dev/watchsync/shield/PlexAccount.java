@@ -20,7 +20,7 @@ class PlexAccount {
     void save(JSONObject c)throws Exception{synchronized(LOCK){vault().save(c);JSONObject status=new JSONObject().put("at",Store.now()).put("linked",!c.optString("token").isEmpty()).put("bound",c.has("binding")).put("owned_server_count",c.optJSONArray("servers")==null?0:c.getJSONArray("servers").length());Store.write(new java.io.File(context.getFilesDir(),"plex-account-status.json"),status.toString().getBytes(StandardCharsets.UTF_8));}}
     void patch(JSONObject changes,double generation)throws Exception{synchronized(LOCK){JSONObject c=config();if(c.optDouble("linked_at")!=generation)throw new IllegalStateException("Plex authorization changed");java.util.Iterator<String> keys=changes.keys();while(keys.hasNext()){String k=keys.next();c.put(k,changes.get(k));}save(c);}}
     JSONObject headers(JSONObject c,String token)throws Exception{
-        JSONObject h=new JSONObject().put("Accept","application/json").put("Content-Type","application/json").put("X-Plex-Product","Shield Watch Sync").put("X-Plex-Version","0.6.2").put("X-Plex-Platform","Android").put("X-Plex-Device","Shield TV").put("X-Plex-Device-Name","Shield Watch Sync").put("X-Plex-Client-Identifier",c.getString("client_id"));
+        JSONObject h=new JSONObject().put("Accept","application/json").put("Content-Type","application/json").put("X-Plex-Product","Shield Watch Sync").put("X-Plex-Version","0.6.16").put("X-Plex-Platform","Android").put("X-Plex-Device","Shield TV").put("X-Plex-Device-Name","Shield Watch Sync").put("X-Plex-Client-Identifier",c.getString("client_id"));
         if(!token.isEmpty())h.put("X-Plex-Token",token);return h;
     }
     JSONObject createPin()throws Exception{
@@ -31,8 +31,10 @@ class PlexAccount {
     boolean checkPin(long id)throws Exception{
         JSONObject c=config();Http.Reply r=Http.call("https://clients.plex.tv/api/v2/pins/"+id,headers(c,""),null,65536);
         if(r.code!=200)throw new IllegalStateException("Plex link HTTP "+r.code);String token=r.object().optString("authToken");if(token.isEmpty()||"null".equals(token))return false;
-        synchronized(LOCK){c=config();c.put("token",token).remove("servers");c.remove("binding");c.remove("webhook");c.put("linked_at",Store.now());save(c);}return true;
+        synchronized(LOCK){c=config();c.put("token",token).remove("servers");c.remove("binding");c.remove("webhook");c.remove("webhook_owner_id");c.put("linked_at",Store.now());save(c);}return true;
     }
+    static String ownerId(String body)throws Exception{String id=new JSONObject(body).optString("id");if(!id.matches("[1-9][0-9]{0,17}"))throw new IllegalArgumentException("Invalid authenticated Plex account identity");return id;}
+    void bindWebhookOwner()throws Exception{JSONObject c=config();Http.Reply reply=Http.call("https://plex.tv/api/v2/user",headers(c,c.getString("token")),null,131072);if(reply.code!=200)throw new IllegalStateException("Plex account identity unavailable");patch(new JSONObject().put("webhook_owner_id",ownerId(reply.body)),c.optDouble("linked_at"));}
     static boolean safeBase(String value){try{URL u=new URL(value);return "https".equals(u.getProtocol())&&u.getUserInfo()==null&&u.getQuery()==null&&u.getRef()==null&&(u.getPath().isEmpty()||u.getPath().equals("/"))&&!u.getHost().isEmpty();}catch(Exception e){return false;}}
     JSONArray discover()throws Exception{
         JSONObject c=config();Http.Reply r=Http.call("https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=0&includeIPv6=0",headers(c,c.getString("token")),null,524288);
@@ -51,6 +53,14 @@ class PlexAccount {
         HttpsURLConnection connection=(HttpsURLConnection)new URL(base+"/status/sessions?excludeElements=Media,TranscodeSession,User").openConnection();connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(3000);connection.setReadTimeout(4000);connection.setRequestMethod("GET");
         JSONObject h=headers(c,server.getString("token"));java.util.Iterator<String> keys=h.keys();while(keys.hasNext()){String k=keys.next();connection.setRequestProperty(k,h.getString(k));}Http.requested("plex_server",0);
         try{int code=connection.getResponseCode();if(code!=200)return new Http.Reply(code,"",60);ByteArrayOutputStream b=new ByteArrayOutputStream();try(InputStream in=connection.getInputStream()){byte[] bytes=new byte[4096];int n;while((n=in.read(bytes))>=0){Http.received(n);b.write(bytes,0,n);if(b.size()>524288)throw new IllegalStateException("Plex response too large");}}return new Http.Reply(code,new String(b.toByteArray(),StandardCharsets.UTF_8),60);}finally{connection.disconnect();}
+    }
+    /** Explicit one-shot diagnostic; only these two fixed read-only server paths. */
+    Http.Reply diagnostic(JSONObject server,int baseIndex,String path)throws Exception{
+        if(!path.equals("/")&&!path.equals("/:/prefs"))throw new SecurityException("Unsupported Plex diagnostic path");
+        JSONObject c=config();String base=server.getJSONArray("bases").getString(baseIndex);if(!safeBase(base))throw new SecurityException("Invalid Plex server origin");
+        HttpsURLConnection connection=(HttpsURLConnection)new URL(base+path).openConnection();connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(3000);connection.setReadTimeout(4000);connection.setRequestMethod("GET");
+        JSONObject h=headers(c,server.getString("token"));java.util.Iterator<String> keys=h.keys();while(keys.hasNext()){String key=keys.next();connection.setRequestProperty(key,h.getString(key));}Http.requested("plex_server_diagnostic",0);
+        try{int code=connection.getResponseCode();if(code!=200)return new Http.Reply(code,"",60);ByteArrayOutputStream b=new ByteArrayOutputStream();try(InputStream in=connection.getInputStream()){byte[] chunk=new byte[4096];int n;while((n=in.read(chunk))>=0){Http.received(n);b.write(chunk,0,n);if(b.size()>524288)throw new IllegalStateException("Diagnostic response too large");}}return new Http.Reply(code,new String(b.toByteArray(),StandardCharsets.UTF_8),60);}finally{connection.disconnect();}
     }
     static java.util.ArrayList<String> hookUrls(String body)throws Exception{
         java.util.ArrayList<String> result=new java.util.ArrayList<>();String b=body.trim();

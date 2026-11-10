@@ -40,6 +40,12 @@ final class Vault {
     synchronized void save(JSONObject value)throws Exception {
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());byte[] iv=c.getIV(),cipher=c.doFinal(value.toString().getBytes(StandardCharsets.UTF_8));Store.write(file,ByteBuffer.allocate(4+iv.length+cipher.length).putInt(iv.length).put(iv).put(cipher).array());config=new JSONObject(value.toString());
     }
+    synchronized boolean rememberCastTrust(String expectedPin,String expectedKey,CastAuth.Verified proof)throws Exception {
+        JSONObject current=get();String pin=current.optString("cast_pin"),key=current.optString("cast_device_key");
+        if((!CastAuth.same(pin,expectedPin)&&!CastAuth.same(pin,proof.pin))||(!CastAuth.same(key,expectedKey)&&!CastAuth.same(key,proof.key)))throw new SecurityException("Receiver trust changed during authentication");
+        if(CastAuth.same(pin,proof.pin)&&CastAuth.same(key,proof.key))return false;
+        current.put("cast_pin",proof.pin).put("cast_device_key",proof.key).put("cast_device_key_sha256",proof.keyHash).put("cast_trust_version",1).put("cast_trust_updated_at",Store.now());save(current);return true;
+    }
     synchronized boolean consume(Context context,Store store)throws Exception {
         // A paired ADB maintenance operation can update only the public receiver
         // fingerprint. Never re-import or export either account's credentials.

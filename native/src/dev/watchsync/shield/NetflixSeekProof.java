@@ -6,6 +6,7 @@ import org.json.JSONObject;
 final class NetflixSeekProof {
     double readAt,bookmark,position,lastSampleAt,anchorBookmark,anchorPosition;String token="";int agreements;
     void clear(){readAt=0;lastSampleAt=0;agreements=0;token="";}
+    JSONObject status()throws org.json.JSONException{return new JSONObject().put("advancing_intervals",agreements).put("last_advancing_read_at",readAt).put("last_sample_at",lastSampleAt).put("bookmark",bookmark).put("local_position_at_bookmark",position).put("anchor_bookmark",anchorBookmark).put("anchor_local_position",anchorPosition);}
     boolean observe(JSONObject meta,double local,double now,double sampled,double reset,String oldId,String currentToken){
         if(reset<=0||oldId.isEmpty()||!oldId.equals(""+meta.optLong("netflix_id"))||sampled<reset){clear();return false;}
         // Re-reading one snapshot while waiting for the next HTTP result is
@@ -26,7 +27,12 @@ final class NetflixSeekProof {
         else{agreements=0;anchorBookmark=mark;anchorPosition=local;}
         readAt=sampled;bookmark=mark;position=local;token=currentToken;
         if(agreements<2)return false;
-        if(Math.abs((mark-anchorBookmark)-(local-anchorPosition))<=25)return true;
+        double advanced=mark-anchorBookmark,moved=local-anchorPosition;
+        // Publication is quantized to minutes and the reader/poll can add
+        // delay. A long window uses the existing 90s bookmark/clock bound;
+        // short windows still require the tighter correlation.
+        double tolerance=advanced>=90&&moved>=90?90:25;
+        if(Math.abs(advanced-moved)<=tolerance)return true;
         agreements=0;anchorBookmark=mark;anchorPosition=local;return false;
     }
 }
