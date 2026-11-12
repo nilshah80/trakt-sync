@@ -16,6 +16,13 @@ final class PrimeSource {
     static boolean coherent(String castId,String localId,double castPosition,double localPosition){return PrimeCatalog.validGti(castId)&&castId.equals(localId)&&Double.isFinite(castPosition)&&Double.isFinite(localPosition)&&castPosition>=0&&localPosition>=0&&Math.abs(castPosition-localPosition)<=5;}
     static boolean adHold(JSONObject p){return p.optBoolean("ad_break")||!p.optBoolean("seek_available");}
     static boolean localEnd(String prior,String current,int state,boolean held){return !held&&PrimeCatalog.validGti(prior)&&prior.equals(current)&&(state==PlaybackState.STATE_STOPPED||state==PlaybackState.STATE_NONE);}
+    // poll() binds this terminal point to the accepted GTI and Cast session.
+    // Prime can publish FINISHED once, then erase its local metadata entirely.
+    static boolean confirmedFinished(JSONObject p){
+        if(p==null||!"Prime Video".equals(p.optString("app"))||!"IDLE".equals(p.optString("state"))||!"FINISHED".equals(p.optString("idle_reason"))||!"native_prime_matching_mediasession_and_pinned_cast".equals(p.optString("source"))||p.optBoolean("ad_break")||p.optString("session_id").isEmpty())return false;
+        String id=p.optString("prime_gti");double duration=p.optDouble("duration"),position=p.optDouble("position"),time=p.optDouble("time");
+        return PrimeCatalog.validGti(id)&&("prime:"+id).equals(p.optString("provider_id"))&&Double.isFinite(duration)&&duration>0&&Double.isFinite(position)&&position>=0&&position<=duration+3&&Double.isFinite(time)&&time>0;
+    }
     JSONObject hold(JSONObject p,String reason)throws Exception{held=true;return new JSONObject(p.toString()).put("state","AD_HOLD").put("hold_reason",reason);}
     void remember(JSONObject p)throws Exception{programme=new JSONObject(p.toString());}
     JSONObject whenCastMissing()throws Exception{

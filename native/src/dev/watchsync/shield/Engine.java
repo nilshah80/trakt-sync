@@ -27,8 +27,8 @@ final class Engine {
     void queue(String action)throws Exception {
         if(active==null||action.equals(active.optString("last_action")))return;
         store.db.execSQL("UPDATE outbox SET status='superseded' WHERE action!='stop' AND status IN ('pending','shadow')");
-        ContentValues v=new ContentValues();v.put("viewing",active.getString("viewing"));v.put("action",action);v.put("episode_id",active.getJSONObject("mapping").getLong("trakt_episode_id"));v.put("progress",progress());v.put("created",Store.now());store.db.insertOrThrow("outbox",null,v);active.put("last_action",action).put("last_control_source_time",active.optDouble("last_seen",Store.now())).put("last_control_position",active.optDouble("position"));
-        store.event("queued",new JSONObject().put("action",action).put("episode",v.getAsLong("episode_id")).put("progress",progress()).put("coverage",coverage()));
+        MediaTarget target=MediaTarget.mapping(active.getJSONObject("mapping"));ContentValues v=new ContentValues();v.put("viewing",active.getString("viewing"));v.put("action",action);target.values(v);v.put("progress",progress());v.put("created",Store.now());store.db.insertOrThrow("outbox",null,v);active.put("last_action",action).put("last_control_source_time",active.optDouble("last_seen",Store.now())).put("last_control_position",active.optDouble("position"));
+        store.event("queued",target.proof(new JSONObject().put("action",action).put("progress",progress()).put("coverage",coverage())));
     }
     void finish(String reason)throws Exception {
         if(active==null||active.optBoolean("ended"))return;
@@ -41,8 +41,17 @@ final class Engine {
         previous=null;if(seconds>=30&&active!=null&&!active.optBoolean("ended")){store.db.beginTransaction();try{queue("pause");store.put("active",active);store.db.setTransactionSuccessful();}finally{store.db.endTransaction();}}
     }
     void forceControl()throws Exception {if(active!=null&&!active.optBoolean("ended")){active.put("last_action",JSONObject.NULL);store.put("active",active);}}
+    void recoverPrimeFinished()throws Exception {
+        JSONObject p=store.get("last_source");
+        if(active==null||active.optBoolean("ended")||!PrimeSource.confirmedFinished(p)||!"IDLE".equals(active.optString("state")))return;
+        JSONObject m=active.getJSONObject("mapping");
+        // Replay only the exact durable terminal observation already consumed by
+        // this viewing. A newer pause/play/hold or another provider cannot match.
+        if(!"prime".equals(m.optString("provider"))||!m.optString("provider_id").equals(p.optString("provider_id"))||!m.optString("cast_title").equals(p.optString("title"))||Math.abs(active.optDouble("duration")-p.optDouble("duration"))>1||Math.abs(active.optDouble("position")-p.optDouble("position"))>0.001||Math.abs(active.optDouble("last_seen")-p.optDouble("time"))>0.001||p.optDouble("time")<active.optDouble("started_at")||p.optDouble("time")>Store.now()+5)return;
+        store.db.beginTransaction();try{finish("confirmed_prime_finished_recovered");store.put("active",active);store.db.setTransactionSuccessful();}finally{store.db.endTransaction();}
+    }
     void manualWatched(long episodeId)throws Exception {
-        if(active==null||active.getJSONObject("mapping").optLong("trakt_episode_id")!=episodeId)throw new IllegalArgumentException("Manual completion target is not the active episode");
+        if(active==null||!"episode".equals(MediaTarget.mapping(active.getJSONObject("mapping")).type)||active.getJSONObject("mapping").optLong("trakt_episode_id")!=episodeId)throw new IllegalArgumentException("Manual completion target is not the active episode");
         if(active.optBoolean("completed"))return;
         // This explicit user action is separate from automatic coverage qualification.
         // Keep the observed percentage; never fabricate progress for the API.
@@ -116,6 +125,6 @@ final class Engine {
             if(retainedSeek){active.put("last_action",JSONObject.NULL);queue("start");active.put("seek_pending",false);store.event("netflix_retained_seek_progress_refreshed",new JSONObject().put("progress",progress()));}
             else if(!"start".equals(active.optString("last_action"))){queue("start");active.put("seek_pending",false);}
             else if(active.optBoolean("seek_pending")&&stableMovement&&time-active.optDouble("seek_observed_at")>=5&&time-active.optDouble("last_control_source_time")>=15){active.put("last_action",JSONObject.NULL);queue("start");active.put("seek_pending",false);store.event("seek_progress_refreshed",new JSONObject().put("progress",progress()));}
-        }else if(state.equals("PAUSED")){queue("pause");active.put("seek_pending",false);}else if(state.equals("IDLE")&&count>=2)finish("idle_"+p.optString("idle_reason"));
+        }else if(state.equals("PAUSED")){queue("pause");active.put("seek_pending",false);}else if(state.equals("IDLE")&&(count>=2||PrimeSource.confirmedFinished(p)))finish("idle_"+p.optString("idle_reason"));
     }
 }

@@ -6,30 +6,30 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class Writer {
-    final Store store;final Vault vault;final Http http;
-    Writer(Store store,Vault vault,Http http){this.store=store;this.vault=vault;this.http=http;}
-    JSONArray history(long episode)throws Exception{Http.Reply r=http.trakt("/users/me/history/episodes/"+episode+"?limit=100",null,true);if(r.code!=200)throw new IllegalStateException("History readback HTTP "+r.code);return new JSONArray(r.body);}
+    interface Gateway {Http.Reply trakt(String path,JSONObject payload,boolean authenticated)throws Exception;}
+    final Store store;final Vault vault;final Gateway http;
+    Writer(Store store,Vault vault,Http http){this(store,vault,(path,payload,authenticated)->http.trakt(path,payload,authenticated));}
+    Writer(Store store,Vault vault,Gateway http){this.store=store;this.vault=vault;this.http=http;}
+    JSONArray history(MediaTarget target)throws Exception{Http.Reply r=http.trakt(target.historyPath(),null,true);if(r.code!=200)throw new IllegalStateException("History readback HTTP "+r.code);JSONArray rows=new JSONArray(r.body);for(int i=0;i<rows.length();i++)if(!target.matches(rows.getJSONObject(i)))throw new IllegalArgumentException("History target mismatch");return rows;}
     JSONArray ids(JSONArray rows)throws Exception{JSONArray ids=new JSONArray();for(int i=0;i<rows.length();i++)ids.put(""+rows.getJSONObject(i).getLong("id"));return ids;}
     static boolean lowProgressPauseCleared(int code,String action,double progress,long target,Http.Reply watching)throws Exception {
         if(code!=422||!action.equals("pause")||progress<0||progress>=1)return false;
-        if(watching.code==204)return true;
-        if(watching.code!=200)return false;
-        JSONObject body=watching.object(),ep=body.optJSONObject("episode"),movie=body.optJSONObject("movie");
-        if(ep!=null&&ep.optJSONObject("ids")!=null){long id=ep.getJSONObject("ids").optLong("trakt");return id>0&&id!=target;}
-        return movie!=null&&movie.optJSONObject("ids")!=null&&movie.getJSONObject("ids").optLong("trakt")>0;
+        return targetCleared(new MediaTarget("episode",target),watching);
     }
     static boolean pauseTargetCleared(int code,String action,double progress,long target,Http.Reply watching)throws Exception {if(progress<0||progress>100||!Double.isFinite(progress))return false;return lowProgressPauseCleared(code,action,0.5,target,watching);}
+    static boolean targetCleared(MediaTarget target,Http.Reply watching)throws Exception {if(watching.code==204)return true;if(watching.code!=200)return false;JSONObject body=watching.object();return MediaTarget.known(body)&&!target.matches(body);}
     boolean reconcileEarlyPause(JSONObject item)throws Exception {
+        double progress=item.getDouble("progress");if(!Double.isFinite(progress)||progress<0||progress>100)return false;
         Http.Reply watching=http.trakt("/users/me/watching",null,true);
-        if(!pauseTargetCleared(422,item.getString("action"),item.getDouble("progress"),item.getLong("episode_id"),watching))return false;
+        if(!"pause".equals(item.getString("action"))||!targetCleared(MediaTarget.item(item),watching))return false;
         JSONObject proof=new JSONObject().put("http_status",422).put("pause_target_absent_from_now_playing",true).put("progress",item.getDouble("progress"));
         store.update(item.getLong("id"),"pause_verified_cleared",-1,-1,proof.toString(),null);store.event("early_pause_verified_cleared",proof);return true;
     }
     void reconcile(JSONObject item)throws Exception {
         long id=item.getLong("id");String baseline=item.optString("baseline");if(baseline.isEmpty()||baseline.equals("null")){store.update(id,"needs_review",-1,-1,"Missing pre-write baseline",null);return;}
-        HashSet<String> old=new HashSet<>();JSONArray original=new JSONArray(baseline);for(int i=0;i<original.length();i++)old.add(original.getString(i));JSONArray current=history(item.getLong("episode_id")),fresh=new JSONArray();
+        MediaTarget target=MediaTarget.item(item);HashSet<String> old=new HashSet<>();JSONArray original=new JSONArray(baseline);for(int i=0;i<original.length();i++)old.add(original.getString(i));JSONArray current=history(target),fresh=new JSONArray();
         for(int i=0;i<current.length();i++)if(!old.contains(""+current.getJSONObject(i).getLong("id")))fresh.put(current.getJSONObject(i));
-        if(fresh.length()==1){JSONObject proof=new JSONObject().put("history_id",fresh.getJSONObject(0).getLong("id")).put("reconciled",true);store.update(id,"sent",-1,-1,proof.toString(),null);store.event("history_reconciled",proof);}else if(Store.now()-item.getDouble("created")>120)store.update(id,"needs_review",-1,-1,"Ambiguous stop outcome; not retried",null);
+        if(fresh.length()==1){JSONObject proof=target.proof(new JSONObject().put("history_id",fresh.getJSONObject(0).getLong("id")).put("reconciled",true));store.update(id,"sent",-1,-1,proof.toString(),null);store.event("history_reconciled",proof);}else if(Store.now()-item.getDouble("created")>120)store.update(id,"needs_review",-1,-1,"Ambiguous stop outcome; not retried",null);
     }
     void tick()throws Exception {
         if(!vault.execute()){store.db.execSQL("UPDATE outbox SET status='shadow' WHERE status='pending'");return;}
@@ -39,35 +39,35 @@ final class Writer {
         for(int i=0;i<uncertain.length();i++){JSONObject item=uncertain.getJSONObject(i);try{reconcile(item);}catch(Exception ignored){}store.update(item.getLong("id"),null,-1,Store.now()+60,null,null);}
         JSONArray items=store.rows("SELECT * FROM outbox WHERE status='pending' AND next_try<=? ORDER BY id",""+Store.now());
         for(int i=0;i<items.length();i++){
-            JSONObject item=items.getJSONObject(i);long id=item.getLong("id"),episode=item.getLong("episode_id");String action=item.getString("action");
-            if(action.equals("pause")){try{Http.Reply watching=http.trakt("/users/me/watching",null,true);if(pauseTargetCleared(422,"pause",item.getDouble("progress"),episode,watching)){store.update(id,"pause_verified_cleared",-1,-1,"Target already absent from Now Playing",null);continue;}}catch(Exception ignored){}}
+            JSONObject item=items.getJSONObject(i);long id=item.getLong("id");MediaTarget target=MediaTarget.item(item);String action=item.getString("action");
+            if(action.equals("pause")){try{Http.Reply watching=http.trakt("/users/me/watching",null,true);if(targetCleared(target,watching)){store.update(id,"pause_verified_cleared",-1,-1,"Target already absent from Now Playing",null);continue;}}catch(Exception ignored){}}
             JSONArray fresh=store.rows("SELECT status FROM outbox WHERE id=?",""+id);if(!fresh.getJSONObject(0).getString("status").equals("pending"))continue;
-            if(action.equals("stop")&&item.isNull("baseline")){try{String baseline=ids(history(episode)).toString();store.update(id,null,-1,-1,null,baseline);item.put("baseline",baseline);}catch(Exception e){store.update(id,null,-1,Store.now()+60,null,null);continue;}}
+            if(action.equals("stop")&&item.isNull("baseline")){try{String baseline=ids(history(target)).toString();store.update(id,null,-1,-1,null,baseline);item.put("baseline",baseline);}catch(Exception e){store.update(id,null,-1,Store.now()+60,null,null);continue;}}
             int attempts=item.optInt("attempts")+1;store.update(id,"sending",attempts,-1,null,null);
-            boolean historyOnly=false;if(action.equals("stop")){try{Http.Reply remote=http.trakt("/users/me/watching",null,true);historyOnly=remote.code==200&&pauseTargetCleared(422,"pause",item.getDouble("progress"),episode,remote);}catch(Exception ignored){}}
-            JSONObject payload=new JSONObject().put("episode",new JSONObject().put("ids",new JSONObject().put("trakt",episode))).put("progress",item.getDouble("progress"));
+            boolean historyOnly=false;if(action.equals("stop")){try{Http.Reply remote=http.trakt("/users/me/watching",null,true);historyOnly=remote.code==200&&targetCleared(target,remote);}catch(Exception ignored){}}
+            JSONObject payload=target.payload(item.getDouble("progress"));
             if(historyOnly){
                 java.text.SimpleDateFormat format=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",java.util.Locale.US);format.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
-                JSONObject entry=new JSONObject().put("ids",new JSONObject().put("trakt",episode)).put("watched_at",format.format(new java.util.Date((long)(item.getDouble("created")*1000))));
-                payload=new JSONObject().put("episodes",new JSONArray().put(entry));
+                JSONObject entry=target.reference().put("watched_at",format.format(new java.util.Date((long)(item.getDouble("created")*1000))));
+                payload=new JSONObject().put(target.plural(),new JSONArray().put(entry));
             }
             Http.Reply reply;
             try{reply=http.trakt(historyOnly?"/sync/history":"/scrobble/"+action,payload,true);}catch(Exception e){store.update(id,action.equals("stop")?"uncertain":"pending",-1,Store.now()+60,e.getClass().getSimpleName(),null);continue;}
             JSONObject result;try{result=reply.object();}catch(Exception ignored){result=new JSONObject();}
             if(historyOnly&&reply.code==201){store.update(id,"uncertain",-1,Store.now()+60,"History-only completion preserves another player's Now Playing",null);try{reconcile(item);}catch(Exception ignored){}continue;}
-            String expected=action.equals("stop")?"scrobble":action;JSONObject responseEp=result.optJSONObject("episode");
+            String expected=action.equals("stop")?"scrobble":action;
             if(reply.code==422&&action.equals("pause")){
                 // Keep the true percentage. Verify the requested paused state by GET;
                 // never inflate progress or retry a write just to suppress HTTP 422.
                 try{if(reconcileEarlyPause(item))continue;}catch(Exception ignored){}
             }
-            if(reply.code==201&&expected.equals(result.optString("action"))&&responseEp!=null&&responseEp.optJSONObject("ids")!=null&&responseEp.getJSONObject("ids").optLong("trakt")==episode){
-                JSONObject proof=new JSONObject().put("action",expected).put("episode_id",episode).put("history_id",result.optLong("id")).put("progress",item.getDouble("progress"));store.update(id,"sent",-1,-1,proof.toString(),null);
+            if(reply.code==201&&expected.equals(result.optString("action"))&&target.matches(result)){
+                JSONObject proof=target.proof(new JSONObject().put("action",expected).put("history_id",result.optLong("id")).put("progress",item.getDouble("progress")));if(action.equals("start"))proof.put("accepted_at",Store.now());store.update(id,"sent",-1,-1,proof.toString(),null);
                 if(action.equals("stop")){
-                    boolean verified=false;try{JSONArray records=history(episode);for(int h=0;h<records.length();h++)if(records.getJSONObject(h).getLong("id")==result.optLong("id"))verified=true;}catch(Exception ignored){}
+                    boolean verified=false;try{JSONArray records=history(target);for(int h=0;h<records.length();h++)if(records.getJSONObject(h).getLong("id")==result.optLong("id"))verified=true;}catch(Exception ignored){}
                     proof.put("history_verified",verified);store.update(id,verified?"sent":"uncertain",-1,verified?-1:Store.now()+60,proof.toString(),null);
                     JSONObject active=store.get("active");if(active!=null&&!active.optBoolean("ended")&&"start".equals(active.optString("last_action"))&&!active.getString("viewing").equals(item.getString("viewing"))){
-                        store.db.execSQL("UPDATE outbox SET status='superseded' WHERE action!='stop' AND status='pending'");ContentValues v=new ContentValues();v.put("viewing",active.getString("viewing"));v.put("action","start");v.put("episode_id",active.getJSONObject("mapping").getLong("trakt_episode_id"));v.put("progress",Math.min(100,100*active.getDouble("position")/active.getDouble("duration")));v.put("created",Store.now());store.db.insert("outbox",null,v);
+                        store.db.execSQL("UPDATE outbox SET status='superseded' WHERE action!='stop' AND status='pending'");ContentValues v=new ContentValues();v.put("viewing",active.getString("viewing"));v.put("action","start");MediaTarget.mapping(active.getJSONObject("mapping")).values(v);v.put("progress",Math.min(100,100*active.getDouble("position")/active.getDouble("duration")));v.put("created",Store.now());store.db.insert("outbox",null,v);
                     }
                 }
                 store.event("trakt_accepted",proof);

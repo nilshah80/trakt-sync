@@ -23,6 +23,14 @@ final class Store {
         db.execSQL("CREATE TABLE IF NOT EXISTS mappings(provider_id TEXT PRIMARY KEY,value TEXT NOT NULL)");
         db.execSQL("CREATE TABLE IF NOT EXISTS reviews(provider_id TEXT PRIMARY KEY,reason TEXT,observed TEXT,updated REAL)");
         db.execSQL("CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY,viewing TEXT,action TEXT,episode_id INTEGER,progress REAL,status TEXT DEFAULT 'pending',attempts INTEGER DEFAULT 0,next_try REAL DEFAULT 0,created REAL,baseline TEXT,response TEXT)");
+        db.beginTransaction();try{
+            java.util.HashSet<String> columns=new java.util.HashSet<>();try(Cursor c=db.rawQuery("PRAGMA table_info(outbox)",null)){while(c.moveToNext())columns.add(c.getString(c.getColumnIndexOrThrow("name")));}
+            if(!columns.contains("media_type"))db.execSQL("ALTER TABLE outbox ADD COLUMN media_type TEXT NOT NULL DEFAULT 'episode'");
+            if(!columns.contains("media_id")){db.execSQL("ALTER TABLE outbox ADD COLUMN media_id INTEGER");db.execSQL("UPDATE outbox SET media_id=episode_id WHERE media_type='episode'");}
+            if(!columns.contains("media_title"))db.execSQL("ALTER TABLE outbox ADD COLUMN media_title TEXT");
+            if(!columns.contains("media_year"))db.execSQL("ALTER TABLE outbox ADD COLUMN media_year INTEGER");
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
         db.execSQL("CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,at REAL,kind TEXT,data TEXT)");
     }
     static double now() { return System.currentTimeMillis()/1000.0; }

@@ -98,6 +98,6 @@ final class CastClient implements java.io.Closeable {
         if(receiverFresh&&!supported(app))return new JSONObject().put("app",app).put("time",Store.now());
         return null;
     }
-    static boolean supported(String app){return "JioHotstar".equals(app)||"Sony LIV".equals(app)||"Prime Video".equals(app)||"Plex".equals(app);}
+    static boolean supported(String app){return "JioHotstar".equals(app)||"Sony LIV".equals(app)||"Prime Video".equals(app)||"Plex".equals(app)||"Apple TV".equals(app);}
     public void close(){try{if(socket!=null)socket.close();}catch(Exception ignored){}socket=null;transport="";app="";lastMedia=null;lastPoint=null;lastSession="";mediaAvailable=false;}
 }
