@@ -32,7 +32,7 @@ final class Engine {
     }
     void finish(String reason)throws Exception {
         if(active==null||active.optBoolean("ended"))return;
-        boolean qualifies=progress()>=90&&!active.optBoolean("netflix_seek_identity_pending");queue(qualifies?"stop":"pause");active.put("ended",true).put("completed",qualifies).put("end_reason",reason).put("ended_at",Store.now()).put("coverage_percent",coverage());
+        boolean qualifies=progress()>=90&&!active.optBoolean("netflix_seek_identity_pending")&&!active.optBoolean("apple_seek_identity_pending");queue(qualifies?"stop":"pause");active.put("ended",true).put("completed",qualifies).put("end_reason",reason).put("ended_at",Store.now()).put("coverage_percent",coverage());
         store.put("resume:"+active.getJSONObject("mapping").getString("provider_id"),active);previous=null;
         store.event("viewing_ended",new JSONObject().put("reason",reason).put("completed",qualifies).put("progress",progress()).put("coverage",coverage()));
     }
@@ -77,9 +77,9 @@ final class Engine {
             // before that player's account connector resolves its new title.
             if("Netflix".equals(p.optString("app"))&&p.optBoolean("local_playback_verified")&&active!=null&&!active.optBoolean("ended")&&!active.getJSONObject("mapping").optString("provider_id").startsWith("netflix:")){confirm("verified_local_application:Netflix");if(count>=2)finish("verified_local_application_changed");else queue("pause");return;}
             candidate="";count=0;if(active!=null&&!active.optBoolean("ended")){
-                boolean sameSeek="Netflix".equals(p.optString("app"))&&p.optBoolean("same_episode_seek_pending")&&active.getJSONObject("mapping").optString("provider_id").equals(p.optString("retained_provider_id"));
-                if(sameSeek)active.put("netflix_seek_identity_pending",true);
-                if(sameSeek&&p.optBoolean("keep_current_now_playing")&&"PLAYING".equals(active.optString("state"))&&!"pause".equals(active.optString("last_action"))){if(!active.optBoolean("now_playing_seek_retained"))store.event("netflix_seek_now_playing_retained",new JSONObject().put("progress",progress()));active.put("now_playing_seek_retained",true);return;}
+                boolean apple="Apple TV".equals(p.optString("app")),sameSeek=("Netflix".equals(p.optString("app"))||apple)&&p.optBoolean("same_episode_seek_pending")&&active.getJSONObject("mapping").optString("provider_id").equals(p.optString("retained_provider_id"));
+                if(sameSeek)active.put(apple?"apple_seek_identity_pending":"netflix_seek_identity_pending",true);
+                if(sameSeek&&p.optBoolean("keep_current_now_playing")&&"PLAYING".equals(active.optString("state"))&&!"pause".equals(active.optString("last_action"))){if(!active.optBoolean("now_playing_seek_retained"))store.event(apple?"apple_seek_now_playing_retained":"netflix_seek_now_playing_retained",new JSONObject().put("progress",progress()));active.put("now_playing_seek_retained",true);return;}
                 queue("pause");store.event("source_hold",new JSONObject().put("reason",p.optString("hold_reason")));}return;}
         String state=p.optString("state"),pid=p.optString("provider_id"),title=p.optString("title");double duration=p.optDouble("duration"),position=p.optDouble("position"),time=p.optDouble("time");
         if(state.equals("BUFFERING")||!Double.isFinite(duration)||duration<=0||!Double.isFinite(position)||position<0||!Double.isFinite(time)){previous=null;return;}
@@ -120,11 +120,11 @@ final class Engine {
         }
         boolean retainedSeek=active.optBoolean("now_playing_seek_retained");
         active.put("position",position).put("last_seen",time).put("state",state);previous=p;
-        if(state.equals("PLAYING")||state.equals("PAUSED"))active.put("netflix_seek_identity_pending",false).put("now_playing_seek_retained",false);
+        if(state.equals("PLAYING")||state.equals("PAUSED"))active.put("netflix_seek_identity_pending",false).put("apple_seek_identity_pending",false).put("now_playing_seek_retained",false);
         if(state.equals("PLAYING")){
-            if(retainedSeek){active.put("last_action",JSONObject.NULL);queue("start");active.put("seek_pending",false);store.event("netflix_retained_seek_progress_refreshed",new JSONObject().put("progress",progress()));}
+            if(retainedSeek){active.put("last_action",JSONObject.NULL);queue("start");active.put("seek_pending",false);store.event("Apple TV".equals(p.optString("app"))?"apple_retained_seek_progress_refreshed":"netflix_retained_seek_progress_refreshed",new JSONObject().put("progress",progress()));}
             else if(!"start".equals(active.optString("last_action"))){queue("start");active.put("seek_pending",false);}
             else if(active.optBoolean("seek_pending")&&stableMovement&&time-active.optDouble("seek_observed_at")>=5&&time-active.optDouble("last_control_source_time")>=15){active.put("last_action",JSONObject.NULL);queue("start");active.put("seek_pending",false);store.event("seek_progress_refreshed",new JSONObject().put("progress",progress()));}
-        }else if(state.equals("PAUSED")){queue("pause");active.put("seek_pending",false);}else if(state.equals("IDLE")&&(count>=2||PrimeSource.confirmedFinished(p)))finish("idle_"+p.optString("idle_reason"));
+        }else if(state.equals("PAUSED")){queue("pause");active.put("seek_pending",false);}else if(state.equals("IDLE")&&(count>=2||PrimeSource.confirmedFinished(p)||HotstarSource.confirmedFinished(p)))finish("idle_"+p.optString("idle_reason"));
     }
 }

@@ -8,7 +8,7 @@ import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Shared TV policy: verified external ID, exact title, then numbered release-day fallback. */
+/** Shared TV policy: verified external ID, exact title, then unique-show canonical numbering. */
 final class EpisodeMatch {
     static boolean validDate(String raw){
         if(raw==null||!raw.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))return false;SimpleDateFormat parser=new SimpleDateFormat("yyyy-MM-dd",Locale.US);parser.setLenient(false);parser.setTimeZone(TimeZone.getTimeZone("UTC"));ParsePosition cursor=new ParsePosition(0);return parser.parse(raw,cursor)!=null&&cursor.getIndex()==raw.length();
@@ -17,7 +17,6 @@ final class EpisodeMatch {
         if(raw==null)return "";if(validDate(raw))return raw;
         if(raw.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z")&&validDate(raw.substring(0,10)))return raw.substring(0,10);return "";
     }
-    static String sourceDate(JSONObject metadata){return isoDate(metadata.optString("release_date"));}
     static ArrayList<JSONObject> shows(JSONArray hits,String name,int year)throws Exception{
         ArrayList<JSONObject> result=new ArrayList<>();if(Catalog.normalized(name).isEmpty())return result;
         for(int i=0;i<hits.length();i++){JSONObject show=hits.getJSONObject(i).optJSONObject("show");if(show!=null&&Catalog.normalized(name).equals(Catalog.normalized(show.optString("title")))&&(year<=0||show.optInt("year")==year)&&show.optJSONObject("ids")!=null&&show.optJSONObject("ids").optLong("trakt")>0)result.add(show);}return result;
@@ -28,10 +27,9 @@ final class EpisodeMatch {
         if(sharedEpisodeId)return "shared_episode_id";
         String title=Catalog.normalized(source.optString("episode_name")),other=Catalog.normalized(episode.optString("title"));
         if(!title.isEmpty()&&title.equals(other))return "exact_title";
-        String date=sourceDate(source),aired=isoDate(episode.optString("first_aired"));
-        if(!uniqueShow||title.isEmpty()||other.isEmpty()||date.isEmpty()||aired.isEmpty()||!date.equals(aired))return "";
+        if(!uniqueShow||title.isEmpty()||other.isEmpty())return "";
         // Trakt runtime is informational. Provider duration still drives progress.
-        return "exact_numbering_release_date";
+        return "exact_numbering_unique_show";
     }
     static JSONObject annotate(Store store,JSONObject mapping,JSONObject episode,String method)throws Exception{
         if(method.isEmpty())throw new IllegalArgumentException("Unverified episode match");mapping.put("episode_match_method",method).put("trakt_episode_name",episode.optString("title"));

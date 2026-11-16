@@ -20,7 +20,7 @@ class PlexAccount {
     void save(JSONObject c)throws Exception{synchronized(LOCK){vault().save(c);JSONObject status=new JSONObject().put("at",Store.now()).put("linked",!c.optString("token").isEmpty()).put("bound",c.has("binding")).put("owned_server_count",c.optJSONArray("servers")==null?0:c.getJSONArray("servers").length());Store.write(new java.io.File(context.getFilesDir(),"plex-account-status.json"),status.toString().getBytes(StandardCharsets.UTF_8));}}
     void patch(JSONObject changes,double generation)throws Exception{synchronized(LOCK){JSONObject c=config();if(c.optDouble("linked_at")!=generation)throw new IllegalStateException("Plex authorization changed");java.util.Iterator<String> keys=changes.keys();while(keys.hasNext()){String k=keys.next();c.put(k,changes.get(k));}save(c);}}
     JSONObject headers(JSONObject c,String token)throws Exception{
-        JSONObject h=new JSONObject().put("Accept","application/json").put("Content-Type","application/json").put("X-Plex-Product","Shield Watch Sync").put("X-Plex-Version","0.7.6").put("X-Plex-Platform","Android").put("X-Plex-Device","Shield TV").put("X-Plex-Device-Name","Shield Watch Sync").put("X-Plex-Client-Identifier",c.getString("client_id"));
+        JSONObject h=new JSONObject().put("Accept","application/json").put("Content-Type","application/json").put("X-Plex-Product","Shield Watch Sync").put("X-Plex-Version","0.9.0").put("X-Plex-Platform","Android").put("X-Plex-Device","Shield TV").put("X-Plex-Device-Name","Shield Watch Sync").put("X-Plex-Client-Identifier",c.getString("client_id"));
         if(!token.isEmpty())h.put("X-Plex-Token",token);return h;
     }
     JSONObject createPin()throws Exception{

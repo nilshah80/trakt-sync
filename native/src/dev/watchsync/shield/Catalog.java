@@ -31,18 +31,26 @@ final class Catalog {
         Matcher duration=Pattern.compile("PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+(?:\\.\\d+)?)S)?").matcher(videos.get(0).optString("duration"));if(!duration.matches())throw new IllegalArgumentException("Public duration unavailable");double seconds=0;int[] scale={3600,60,1};for(int i=0;i<3;i++)if(duration.group(i+1)!=null)seconds+=Double.parseDouble(duration.group(i+1))*scale[i];if(seconds<=0)throw new IllegalArgumentException("Invalid duration");
         return result.put("duration",seconds).put("canonical_episode_id",id).put("catalog_url","https://www.hotstar.com/in/"+id);
     }
-    JSONObject publicEpisode(String id)throws Exception {
-        if(!id.matches("[0-9]+"))throw new IllegalArgumentException("Invalid provider ID");
+    String publicPage(String id)throws Exception {
+        if(!id.matches("[0-9]{8,12}"))throw new IllegalArgumentException("Invalid provider ID");
         JSONObject headers=new JSONObject().put("User-Agent","ShieldWatchSyncMetadataBot/0.1 (Googlebot-compatible; public metadata only)").put("Accept","text/html");
-        Http.Reply reply=Http.call("https://www.hotstar.com/in/"+id,headers,null,4_000_000);if(reply.code!=200)throw new IllegalStateException("Public catalog HTTP "+reply.code);return parsePublic(reply.body,id);
+        Http.Reply reply=Http.call("https://www.hotstar.com/in/"+id,headers,null,4_000_000);if(reply.code!=200)throw new IllegalStateException("Public catalog HTTP "+reply.code);return reply.body;
+    }
+    JSONObject publicTitle(String id)throws Exception {String page=publicPage(id);return HotstarMovieCatalog.declared(page)?HotstarMovieCatalog.parsePublic(page,id):parsePublic(page,id);}
+    JSONObject publicEpisode(String id)throws Exception {return parsePublic(publicPage(id),id);}
+    JSONObject verify(JSONObject mapping)throws Exception {
+        if("movie".equals(mapping.optString("media_type")))return HotstarMovieCatalog.verify(publicTitle(mapping.getString("provider_id")),mapping);
+        JSONObject p=publicEpisode(mapping.getString("provider_id"));if(p.getInt("season")!=mapping.getInt("season")||p.getInt("episode")!=mapping.getInt("episode")||!normalized(p.getString("episode_name")).equals(normalized(mapping.getString("episode_name")))||Math.abs(p.getDouble("duration")-mapping.getDouble("duration"))>3)throw new IllegalStateException("Native catalog preflight identity conflict");return p;
     }
     static String matchMethod(JSONObject metadata,JSONObject episode,boolean uniqueShow){return EpisodeMatch.method(metadata,episode,uniqueShow,metadata.optString("canonical_episode_id").matches("[0-9]+")&&metadata.optString("provider_show_id").matches("[0-9]+"),false);}
     JSONObject resolve(JSONObject point)throws Exception {
         String id=point.optString("provider_id"),label=point.optString("title");double duration=point.optDouble("duration");Matcher match=Pattern.compile("S(\\d+)\\s+E(\\d+)\\s+(.+)").matcher(label);
-        if(!match.matches()){store.review(point,"TV episodes only; unrecognized season/episode label");return null;}
-        JSONObject cached=store.mapping(id);if(cached!=null){if(label.equals(cached.optString("cast_title"))&&Math.abs(duration-cached.optDouble("duration"))<=1&&(!point.has("hotstar_show_id")||point.optString("hotstar_show_id").equals(cached.optString("provider_show_id"))))return cached;store.review(point,"Cached identity conflicts with title or duration");return null;}
+        boolean numbered=match.matches();
+        JSONObject cached=store.mapping(id);if(cached!=null){if("movie".equals(cached.optString("media_type"))){HotstarMovieCatalog.enrich(point,cached);return cached;}if(numbered&&label.equals(cached.optString("cast_title"))&&Math.abs(duration-cached.optDouble("duration"))<=1&&(!point.has("hotstar_show_id")||point.optString("hotstar_show_id").equals(cached.optString("provider_show_id"))))return cached;store.review(point,"Cached identity conflicts with title or duration");return null;}
         if(failedUntil.containsKey(id)&&failedUntil.get(id)>Store.now())return null;failedUntil.put(id,Store.now()+60);
-        JSONObject provider;try{provider=publicEpisode(id);}catch(Exception e){store.review(point,"Public metadata unavailable: "+e.getClass().getSimpleName()+": "+e.getMessage());return null;}
+        JSONObject provider;try{provider=publicTitle(id);}catch(Exception e){store.review(point,"Public metadata unavailable: "+e.getClass().getSimpleName()+": "+e.getMessage());return null;}
+        if("movie".equals(provider.optString("media_type")))return new HotstarMovieCatalog(store,http).resolve(point,provider);
+        if(!numbered){store.review(point,"Regular TV episode label unavailable");return null;}
         int season=Integer.parseInt(match.group(1)),number=Integer.parseInt(match.group(2));String title=match.group(3);
         if(point.has("hotstar_show_id")&&!point.getString("hotstar_show_id").equals(provider.getString("provider_show_id"))){store.review(point,"Hotstar local/public series ID conflict");return null;}
         if(season!=provider.getInt("season")||number!=provider.getInt("episode")||!normalized(title).equals(normalized(provider.getString("episode_name")))||Math.abs(duration-provider.getDouble("duration"))>3){store.review(point,"Live and public episode metadata disagree");return null;}

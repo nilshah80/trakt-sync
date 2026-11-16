@@ -33,7 +33,6 @@ final class SonyEpisodeOrder {
         for(int i=0;i<episodes.length();i++){JSONObject e=episodes.getJSONObject(i);if(e.optInt("number_abs")==n){matched=e;count++;}}
         if(count!=1||matched.optInt("season")<1||matched.optInt("number")!=n||matched.optJSONObject("ids")==null||matched.optJSONObject("ids").optLong("trakt")<=0)return null;
         if(target.optInt("season")>0&&target.optInt("season")!=matched.optInt("season"))return null;
-        String date=EpisodeMatch.sourceDate(target),aired=EpisodeMatch.isoDate(matched.optString("first_aired"));if(!date.isEmpty()&&!aired.isEmpty()&&!date.equals(aired))return null;
         int season=matched.optInt("season");JSONArray anchors=new JSONArray();boolean before=false,after=false;
         HashMap<String,Integer> sourceCounts=new HashMap<>(),catalogCounts=new HashMap<>();HashMap<String,JSONObject> catalogTitles=new HashMap<>();HashSet<Long> catalogIds=new HashSet<>();
         for(int i=0;i<source.length();i++){String key=SonyCatalog.titleKey(source.getJSONObject(i).optString("episode_name"));sourceCounts.put(key,sourceCounts.containsKey(key)?sourceCounts.get(key)+1:1);}

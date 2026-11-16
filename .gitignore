@@ -35,6 +35,7 @@ session.bin
 /.android-sdk/
 build/
 build-tests/
+/native/build-*/
 .gradle/
 local.properties
 __pycache__/

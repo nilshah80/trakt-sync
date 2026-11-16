@@ -10,7 +10,7 @@ final class NowPlayingLease {
     String viewing="";double retryAt,lastReport;
     NowPlayingLease(Store s,Gateway g){store=s;gateway=g;}
     static boolean eligible(JSONObject active,String phase,boolean enabled,double now){
-        if(!enabled||active==null||active.optBoolean("ended")||!"playing".equals(phase)||!"PLAYING".equals(active.optString("state"))||!"start".equals(active.optString("last_action"))||active.optBoolean("seek_pending")||active.optBoolean("netflix_seek_identity_pending")||active.optBoolean("now_playing_seek_retained"))return false;
+        if(!enabled||active==null||active.optBoolean("ended")||!"playing".equals(phase)||!"PLAYING".equals(active.optString("state"))||!"start".equals(active.optString("last_action"))||active.optBoolean("seek_pending")||active.optBoolean("netflix_seek_identity_pending")||active.optBoolean("apple_seek_identity_pending")||active.optBoolean("now_playing_seek_retained"))return false;
         double age=now-active.optDouble("last_seen"),duration=active.optDouble("duration"),position=active.optDouble("position");
         return Double.isFinite(age)&&age>= -2&&age<=15&&Double.isFinite(duration)&&duration>0&&Double.isFinite(position)&&position>=0&&position<duration;
     }

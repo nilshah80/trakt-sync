@@ -12,7 +12,7 @@ import org.json.JSONObject;
 
 /** Account identity refreshed once/minute; device-local playback sampled by the native worker. */
 final class NetflixSource {
-    static final Uri URI=Uri.parse("content://dev.watchsync.netflix.account/status");
+    static final Uri URI=Uri.parse("content://dev.watchsync.shield.accounts.netflix/status");
     final RetryGate readerRetries=new RetryGate();final NetflixSeekProof seekProof=new NetflixSeekProof();long lastReaderStatus;double identityWaitAt;boolean wasPlaying,localPlaying;
     final Context context;final Store store;double lastRefresh=-1000,resetAt,lastPosition=-1,lastTime;JSONObject accepted,lastPoint;String lastToken="",resetOldId="",localSessionId="";int sessionChanges;android.media.session.MediaSession.Token retainedSession;
     JSONObject playingCheckpoint;boolean restoreCheckpoint,seekRecheck,briefPause;double pauseSince,retentionAt,nextEpisodeWaitAt;
