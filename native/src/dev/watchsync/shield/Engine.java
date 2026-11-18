@@ -13,6 +13,7 @@ final class Engine {
     JSONObject active,previous;
     String candidate="";
     int count;
+    double catalogBoundaryAt;
     Engine(Store store)throws Exception{this.store=store;active=store.get("active");}
     static JSONArray merge(JSONArray input)throws Exception {
         ArrayList<double[]> intervals=new ArrayList<>();for(int i=0;i<input.length();i++){JSONArray pair=input.getJSONArray(i);double s=pair.getDouble(0),e=pair.getDouble(1);if(Double.isFinite(s)&&Double.isFinite(e)&&e>s)intervals.add(new double[]{s,e});}
@@ -73,6 +74,14 @@ final class Engine {
     void process(JSONObject p,JSONObject mapping)throws Exception {
         if(!supported(p.optString("app"))){confirm("other:"+p.optString("app"));if(count>=2)finish("application_changed");return;}
         if("AD_HOLD".equals(p.optString("state"))||"IDENTITY_HOLD".equals(p.optString("state"))){previous=null;
+            String boundary=CatalogBoundary.change(active,p);
+            if(!boundary.isEmpty()){
+                double at=p.getDouble("time");String key="catalog_boundary:"+boundary;
+                if(candidate.equals(key)&&at>catalogBoundaryAt&&at-catalogBoundaryAt<=30)count++;else{candidate=key;count=1;}
+                catalogBoundaryAt=at;
+                if(count>=2){finish("catalog_unresolved_item_changed");store.event("catalog_boundary_confirmed",MediaTarget.mapping(active.getJSONObject("mapping")).proof(new JSONObject().put("next_app",p.getString("app")).put("next_provider_id",p.getString("provider_id")).put("progress",progress())));}else queue("pause");
+                return;
+            }
             // A verified different local player is an application boundary even
             // before that player's account connector resolves its new title.
             if("Netflix".equals(p.optString("app"))&&p.optBoolean("local_playback_verified")&&active!=null&&!active.optBoolean("ended")&&!active.getJSONObject("mapping").optString("provider_id").startsWith("netflix:")){confirm("verified_local_application:Netflix");if(count>=2)finish("verified_local_application_changed");else queue("pause");return;}

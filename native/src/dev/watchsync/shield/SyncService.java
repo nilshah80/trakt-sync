@@ -21,7 +21,7 @@ public final class SyncService extends Service {
     static volatile SyncService instance;
     static void wakeMetadata(){SyncService current=instance;if(current!=null)synchronized(current.signal){current.signal.notifyAll();}}
     final Object signal=new Object();
-    volatile boolean stopped,configurationChanged,powerTransition;
+    volatile boolean stopped,configurationChanged,powerTransition,checkTraktNowPlaying;
     volatile long manualEpisodeId;
     Store store;Vault vault;Thread worker;PlexWebhooks webhooks;
     final BroadcastReceiver power=new BroadcastReceiver(){public void onReceive(Context c,Intent i){powerTransition=true;synchronized(signal){signal.notifyAll();}}};
@@ -33,6 +33,7 @@ public final class SyncService extends Service {
         if(store==null||vault==null)return START_NOT_STICKY;
         if(intent!=null&&"dev.watchsync.CONFIGURE_PLEX_WEBHOOKS".equals(intent.getAction()))webhooks.configure();
         if(intent!=null&&"dev.watchsync.CHECK_PLEX_WEBHOOKS".equals(intent.getAction()))webhooks.diagnose();
+        if(intent!=null&&"dev.watchsync.CHECK_TRAKT_NOW_PLAYING".equals(intent.getAction()))checkTraktNowPlaying=true;
         if(intent!=null&&"dev.watchsync.MARK_WATCHED".equals(intent.getAction()))manualEpisodeId=intent.getLongExtra("episode_id",0);
         // Debug-only recovery probe, protected by the service's signature DUMP permission.
         if(intent!=null&&"dev.watchsync.TEST_RESTART".equals(intent.getAction())
@@ -48,12 +49,21 @@ public final class SyncService extends Service {
     void waitFor(long millis){synchronized(signal){try{signal.wait(millis);}catch(InterruptedException ignored){}}}
     static boolean readNetflixSource(JSONObject point){return point==null||point.optString("app").isEmpty()||"Netflix".equals(point.optString("app"));}
     static boolean readNetflixSource(JSONObject point,String receiverApp){return readNetflixSource(point)&&(point!=null||receiverApp.isEmpty()||"Netflix".equals(receiverApp));}
+    static JSONObject watchingSummary(Http.Reply reply)throws Exception{
+        JSONObject out=new JSONObject().put("at",Store.now()).put("http_status",reply.code).put("read_only",true);
+        if(reply.code!=200)return out.put("phase",reply.code==204?"nothing_playing":"read_failed");
+        JSONObject body=reply.object();if(!MediaTarget.known(body))return out.put("phase","invalid_metadata");
+        String type=body.optJSONObject("movie")!=null?"movie":"episode";JSONObject item=body.getJSONObject(type);
+        out.put("phase","playing").put("media_type",type).put("media_id",item.getJSONObject("ids").getLong("trakt")).put("title",item.optString("title"));
+        if("episode".equals(type))out.put("season",item.optInt("season")).put("episode",item.optInt("number")).put("show",body.optJSONObject("show")==null?"":body.getJSONObject("show").optString("title"));return out;
+    }
     static JSONObject guardCatalog(JSONObject point,JSONObject mapping)throws Exception{
-        if(point==null||mapping!=null||!("Prime Video".equals(point.optString("app"))||"JioHotstar".equals(point.optString("app")))||!("PLAYING".equals(point.optString("state"))||"PAUSED".equals(point.optString("state"))))return point;
-        return new JSONObject(point.toString()).put("reported_state",point.getString("state")).put("state","IDENTITY_HOLD").put("hold_reason","Prime Video".equals(point.optString("app"))?"prime_catalog_unresolved":"hotstar_catalog_unresolved");
+        if(point==null||mapping!=null||!Engine.supported(point.optString("app"))||!("PLAYING".equals(point.optString("state"))||"PAUSED".equals(point.optString("state"))))return point;
+        String reason="Prime Video".equals(point.optString("app"))?"prime_catalog_unresolved":"JioHotstar".equals(point.optString("app"))?"hotstar_catalog_unresolved":"catalog_unresolved";
+        return new JSONObject(point.toString()).put("reported_state",point.getString("state")).put("state","IDENTITY_HOLD").put("catalog_pending",true).put("hold_reason",reason);
     }
     void loop(){
-        Engine engine=null;CastClient cast=null;Http http=new Http(vault);Catalog catalog=new Catalog(store,http);SonyCatalog sonyCatalog=new SonyCatalog(store,http);SonySource sonySource=new SonySource(this);HotstarSource hotstarSource=new HotstarSource(this);NetflixSource netflixSource=new NetflixSource(this,store);NetflixCatalog netflixCatalog=new NetflixCatalog(store,http);PrimeSource primeSource=new PrimeSource(this);PrimeCatalog primeCatalog=new PrimeCatalog(store,http);PlexSource plexSource=new PlexSource(this);PlexCatalog plexCatalog=new PlexCatalog(store,http);PlexServerSource plexServer=new PlexServerSource(this,store,webhooks.journal);AppleTVSource appleSource=new AppleTVSource(this,store,()->{synchronized(signal){signal.notifyAll();}});AppleTVCatalog appleCatalog=new AppleTVCatalog(store,http);Writer writer=new Writer(store,vault,http);NowPlayingLease lease=new NowPlayingLease(store,(path,authenticated)->http.trakt(path,null,authenticated));RetryGate catalogRetries=new RetryGate();int loopFailures=0;long errorDelay=0;boolean checked=false,lastExecute=false,lastInteractive=false;double lastFresh=Store.now(),lastStatus=0;String lastError="",phase="starting";JSONObject preflight=null;
+        Engine engine=null;CastClient cast=null;Http http=new Http(vault);Catalog catalog=new Catalog(store,http);SonyCatalog sonyCatalog=new SonyCatalog(store,http);SonySource sonySource=new SonySource(this);HotstarSource hotstarSource=new HotstarSource(this);NetflixSource netflixSource=new NetflixSource(this,store);NetflixCatalog netflixCatalog=new NetflixCatalog(store,http);PrimeSource primeSource=new PrimeSource(this);PrimeCatalog primeCatalog=new PrimeCatalog(store,http);PlexSource plexSource=new PlexSource(this);PlexCatalog plexCatalog=new PlexCatalog(store,http);PlexServerSource plexServer=new PlexServerSource(this,store,webhooks.journal);AppleTVSource appleSource=new AppleTVSource(this,store,()->{synchronized(signal){signal.notifyAll();}});AppleTVCatalog appleCatalog=new AppleTVCatalog(store,http);Writer writer=new Writer(store,vault,http);NowPlayingLease lease=new NowPlayingLease(store,(path,authenticated)->http.trakt(path,null,authenticated));RetryGate catalogRetries=new RetryGate();int loopFailures=0;long errorDelay=0;boolean checked=false,lastExecute=false,lastInteractive=false;double lastFresh=Store.now(),lastStatus=0,nextPreflight=0;String lastError="",phase="starting";JSONObject preflight=null;
         try{engine=new Engine(store);engine.recoverPrimeFinished();engine.forceControl();}catch(Exception e){android.util.Log.e("WatchSync","State load failed");stopSelf();return;}
         while(!stopped){
             long began=android.os.SystemClock.elapsedRealtime();boolean interactive=((PowerManager)getSystemService(POWER_SERVICE)).isInteractive();
@@ -63,12 +73,12 @@ public final class SyncService extends Service {
                 // Screen broadcasts can arrive immediately before CPU suspension. Process
                 // the transition even if execution resumes only after the screen is on.
                 if(powerTransition){powerTransition=false;engine.standby();plexServer.invalidate();appleSource.dirty=true;if(cast!=null)cast.close();}
-                if(configurationChanged){configurationChanged=false;checked=false;if(execute!=lastExecute)engine.forceControl();if(cast!=null)cast.close();cast=null;}
+                if(configurationChanged){configurationChanged=false;checked=false;nextPreflight=0;if(execute!=lastExecute)engine.forceControl();if(cast!=null)cast.close();cast=null;}
                 if(cast==null)cast=new CastClient(vault,store);
-                if(!checked){
-                    Http.Reply account=http.trakt("/users/settings",null,true);if(account.code!=200||!account.object().getJSONObject("user").getString("username").equals(config.getString("username")))throw new IllegalStateException("Account verification failed, HTTP "+account.code);
+                if(!checked&&Store.now()>=nextPreflight){int accountCode=0;try{
+                    Http.Reply account=http.trakt("/users/settings",null,true);accountCode=account.code;if(account.code!=200||!account.object().getJSONObject("user").getString("username").equals(config.getString("username")))throw new IllegalStateException("Account verification failed, HTTP "+account.code);
                     JSONObject receiver=cast.observe();boolean connected=cast.socket!=null&&cast.socket.isConnected();
-                    preflight=new JSONObject().put("at",Store.now()).put("app_uid",Process.myUid()).put("cast_loopback_connected",connected).put("cast_status_response_received",receiver!=null).put("trakt_account_http",account.code).put("credentials_encrypted",true).put("writer_enabled",execute);
+                    preflight=new JSONObject().put("at",Store.now()).put("ready",true).put("app_uid",Process.myUid()).put("cast_loopback_connected",connected).put("cast_status_response_received",receiver!=null).put("trakt_account_http",account.code).put("credentials_encrypted",true).put("writer_enabled",execute);
                     if(engine.active!=null&&!engine.active.optBoolean("ended")){
                         JSONObject m=engine.active.getJSONObject("mapping"),publicMeta;
                         if("netflix".equals(m.optString("provider")))publicMeta=m.getJSONObject("netflix_metadata");
@@ -80,7 +90,12 @@ public final class SyncService extends Service {
                         MediaTarget target=MediaTarget.mapping(m);Http.Reply episode=http.trakt("movie".equals(target.type)?"/movies/"+target.id:"/shows/"+m.getLong("show_trakt_id")+"/seasons/"+m.getInt("season")+"/episodes/"+m.getInt("episode"),null,false);if(episode.code!=200||episode.object().getJSONObject("ids").getLong("trakt")!=target.id)throw new IllegalStateException("Native Trakt identity preflight failed");if("plex".equals(m.optString("provider"))&&!PlexCatalog.guidAgrees(m.getString("plex_guid"),episode.object()))throw new IllegalStateException("Saved Plex and Trakt GUID conflict");preflight.put("public_catalog_verified",true).put("catalog",publicMeta).put("trakt_"+target.type+"_http",episode.code);
                     }
                     checked=true;lastExecute=execute;store.put("native_preflight",preflight);store.event("native_preflight",preflight);lastError="";
-                }
+                }catch(Exception e){
+                    // Keep observing and durably queueing known completions while
+                    // startup network verification retries. Writes still require it.
+                    checked=false;nextPreflight=Store.now()+60;preflight=preflightFailure(accountCode,e,nextPreflight);store.put("native_preflight",preflight);
+                }}
+                if(checkTraktNowPlaying){checkTraktNowPlaying=false;try{store.put("trakt_readback",watchingSummary(http.trakt("/users/me/watching",null,true)));}catch(Exception e){store.put("trakt_readback",new JSONObject().put("at",Store.now()).put("phase","read_failed").put("read_only",true));}}
                 if(manualEpisodeId>0){long target=manualEpisodeId;manualEpisodeId=0;engine.manualWatched(target);}
                 if(!interactive){
                     engine.standby();cast.close();phase="standby";
@@ -93,16 +108,17 @@ public final class SyncService extends Service {
                         if(mapping!=null&&"Prime Video".equals(point.optString("app")))primeSource.remember(point);if(mapping!=null&&"Plex".equals(point.optString("app"))&&!serverPlex)plexSource.remember(point);point=guardCatalog(point,mapping);store.put("last_source",point);engine.observe(point,mapping);phase=Engine.supported(point.optString("app"))?point.optString("state").toLowerCase(java.util.Locale.ROOT):"waiting_for_supported_playback";lastError="";
                     }else if(!(serverPlex&&plexServer.waiting)){engine.gap(Store.now()-lastFresh);phase="waiting_for_cast";if(Store.now()-lastFresh>30&&Store.now()-cast.connectedAt>30)cast.close();}
                 }
-                lease.tick(engine,phase,interactive&&execute);writer.tick();lastInteractive=interactive;loopFailures=0;errorDelay=0;
+                lease.tick(engine,phase,interactive&&execute&&checked);if(checked)writer.tick();lastInteractive=interactive;loopFailures=0;errorDelay=0;
                 if(Store.now()-lastStatus>=15){publish(engine,phase,interactive,true,preflight,lastError,cast);lastStatus=Store.now();}
             }catch(Exception e){loopFailures++;errorDelay=(long)Math.min(60000,5000*Math.pow(2,Math.min(4,loopFailures-1)));lastError=e.getClass().getSimpleName()+": "+e.getMessage();phase="retrying";try{engine.gap(Store.now()-lastFresh);publish(engine,phase,interactive,true,preflight,lastError,cast);store.event("retrying",new JSONObject().put("error",lastError));}catch(Exception ignored){}if(cast!=null)cast.close();}
             long interval=errorDelay>0?errorDelay:interactive?5000:20000;waitFor(Math.max(500,interval-(android.os.SystemClock.elapsedRealtime()-began)));
         }
-        try{engine.standby();writer.tick();publish(engine,"stopped",false,true,preflight,lastError,cast);}catch(Exception ignored){}appleSource.close();if(cast!=null)cast.close();
+        try{engine.standby();if(checked)writer.tick();publish(engine,"stopped",false,true,preflight,lastError,cast);}catch(Exception ignored){}appleSource.close();if(cast!=null)cast.close();
     }
+    static JSONObject preflightFailure(int code,Exception error,double retryAt)throws Exception{return new JSONObject().put("at",Store.now()).put("ready",false).put("trakt_account_http",code).put("error_type",error.getClass().getSimpleName()).put("retry_at",retryAt).put("observations_continue",true).put("writes_blocked",true);}
     void publish(Engine engine,String phase,boolean interactive,boolean ready,JSONObject preflight,String error,CastClient cast)throws Exception {
         JSONObject s=new JSONObject().put("updated_at_epoch",Store.now()).put("pid",Process.myPid()).put("uid",Process.myUid()).put("running",!stopped).put("phase",phase).put("interactive",interactive).put("configured",ready).put("writer_enabled",vault.execute()).put("credentials_encrypted",true).put("cast_host","127.0.0.1").put("mac_required",false).put("completion_policy","90_percent_progress_then_end_or_switch").put("observed_coverage_is_diagnostic",true).put("progress_percent",engine.progress()).put("coverage_percent",engine.coverage()).put("error",error).put("outbox",store.rows("SELECT action,status,count(*) AS count FROM outbox GROUP BY action,status")).put("review_count",store.rows("SELECT count(*) AS count FROM reviews").getJSONObject(0).getInt("count"));
-        s.put("apple_account",store.get("apple_account_status"));s.put("apple_player_label",store.get("apple_label_service"));s.put("now_playing_lease",store.get("now_playing_lease_status"));s.put("apple_tv",store.get("apple_tv_status"));s.put("plex_webhook",webhooks.status());s.put("plex_server",store.get("plex_server_status"));s.put("cast_authentication",store.get("cast_auth_status"));if(cast!=null)s.put("cast_observer",new JSONObject().put("error",cast.observationError).put("retry_at",cast.retryAt).put("connected",cast.socket!=null));s.put("internet_http",Http.metrics()).put("process_cpu_ms",Process.getElapsedCpuTime()).put("process_uptime_ms",android.os.SystemClock.elapsedRealtime()-Process.getStartElapsedRealtime());if(preflight!=null)s.put("preflight",preflight);JSONObject source=store.get("last_source");if(source!=null)s.put("source",source);
+        s.put("writer_ready",vault.execute()&&preflight!=null&&preflight.optBoolean("ready"));s.put("trakt_readback",store.get("trakt_readback"));s.put("apple_account",store.get("apple_account_status"));s.put("apple_player_label",store.get("apple_label_service"));s.put("now_playing_lease",store.get("now_playing_lease_status"));s.put("apple_tv",store.get("apple_tv_status"));s.put("plex_webhook",webhooks.status());s.put("plex_server",store.get("plex_server_status"));s.put("cast_authentication",store.get("cast_auth_status"));if(cast!=null)s.put("cast_observer",new JSONObject().put("error",cast.observationError).put("retry_at",cast.retryAt).put("connected",cast.socket!=null));s.put("internet_http",Http.metrics()).put("process_cpu_ms",Process.getElapsedCpuTime()).put("process_uptime_ms",android.os.SystemClock.elapsedRealtime()-Process.getStartElapsedRealtime());if(preflight!=null)s.put("preflight",preflight);JSONObject source=store.get("last_source");if(source!=null)s.put("source",source);
         s.put("recent_actions",store.rows("SELECT id,action,media_type,media_id,episode_id,progress,status,response,created FROM outbox ORDER BY id DESC LIMIT 8"));
         s.put("recent_events",store.rows("SELECT at,kind,data FROM events ORDER BY id DESC LIMIT 8"));
         if(engine.active!=null){JSONObject m=engine.active.getJSONObject("mapping");MediaTarget target=MediaTarget.mapping(m);s.put("media_type",target.type).put("media_id",target.id).put("title",m.optString("title",m.optString("cast_title"))).put("position_seconds",engine.active.optDouble("position")).put("ended",engine.active.optBoolean("ended")).put("completed",engine.active.optBoolean("completed"));if("movie".equals(target.type))s.put("movie",m.getString("title")).put("year",m.getInt("year")).put("trakt_movie_id",target.id);else s.put("show",m.optString("show")).put("episode","sonyliv".equals(m.optString("provider"))?"S"+m.optInt("season")+" E"+m.optInt("episode")+" "+m.optString("episode_name"):m.optString("cast_title")).put("trakt_episode_id",target.id);}

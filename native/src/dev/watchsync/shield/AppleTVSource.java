@@ -125,6 +125,7 @@ final class AppleTVSource implements java.io.Closeable {
         if(!"PLAYING".equals(playback)&&!"PAUSED".equals(playback))return transientHold(local,cast,"apple_buffering");
         if(cast!=null&&cast.has("duration")){double matched=PlaybackClocks.matchedCast(cast.optDouble("position"),state.getPosition()/1000.0,position);if(!Double.isFinite(matched)||Math.abs(cast.optDouble("duration")-duration)>1||!PlexSource.stateAgrees(cast.optString("state"),state.getState())||cast.optBoolean("ad_break")||!cast.optBoolean("seek_available"))return transientHold(local,cast,"apple_cast_local_disagreement");local.put("position",matched).put("time",cast.optDouble("time",Store.now()));}
         try{readRows();}catch(Exception e){return hold(local,"apple_tv_records_unavailable");}
+        account.peek(local);
         JSONObject accepted=observeLocal(local,null,ApplePlayerLabelService.buffer.bind(apple.getSessionToken(),local));
         if(programme!=null&&cast!=null&&!cast.optString("session_id").isEmpty()){programme.put("cast_session_id",cast.getString("session_id"));if(!"IDENTITY_HOLD".equals(accepted.optString("state")))accepted.put("cast_session_id",cast.getString("session_id"));}
         return accepted;
@@ -151,5 +152,5 @@ final class AppleTVSource implements java.io.Closeable {
         }
         previous=local;return seekHold(local);
     }
-    public void close(){if(registered)context.getContentResolver().unregisterContentObserver(observer);}
+    public void close(){if(registered)context.getContentResolver().unregisterContentObserver(observer);account.close();}
 }

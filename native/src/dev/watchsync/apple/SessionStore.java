@@ -15,5 +15,5 @@ final class SessionStore {
     void rotateCookies(String expected,String replacement)throws Exception{delegate.rotateCookies(expected,replacement);}
     void clear(){delegate.clear();AccountClient.shared=null;}
     static void write(File target,byte[] data)throws Exception{AccountSessionStore.write(target,data);}
-    static void status(Context c,JSONObject value)throws Exception{new AccountSessionStore(c,"apple").status(value);}
+    static void status(Context c,JSONObject value)throws Exception{new AccountSessionStore(c,"apple").status(value);try{c.getContentResolver().notifyChange(android.net.Uri.parse("content://"+c.getPackageName()+".accounts.apple/status"),null);}catch(RuntimeException ignored){}}
 }

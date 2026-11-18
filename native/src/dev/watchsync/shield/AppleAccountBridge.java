@@ -8,7 +8,8 @@ import org.json.JSONObject;
 
 /** Internal metadata only; Apple credentials remain in a dedicated account vault. */
 final class AppleAccountBridge {
-    static final Uri URI=Uri.parse("content://dev.watchsync.shield.accounts.apple/status");final Context context;final Store store;double lastRefresh=-1000,retryAt,recoveryUntil;int failures,recoveryRequests;
+    static final Uri URI=Uri.parse("content://dev.watchsync.shield.accounts.apple/status");final Context context;final Store store;double lastRefresh=-1000,retryAt,recoveryUntil,lastResultAt,lastPeek=-1000;int failures,recoveryRequests;boolean registered;volatile boolean dirty=true;JSONObject cached=new JSONObject();
+    final android.database.ContentObserver observer=new android.database.ContentObserver(null){public void onChange(boolean self){dirty=true;SyncService.wakeMetadata();}};
     AppleAccountBridge(Context c,Store s){context=c;store=s;}
     void beginRecovery(double now){if(now>=recoveryUntil){recoveryUntil=now+120;recoveryRequests=0;}}
     void recovered(){recoveryUntil=0;}
@@ -24,12 +25,38 @@ final class AppleAccountBridge {
         return true;
     }
     static boolean clockAgrees(JSONObject m,JSONObject local){double now=local.optDouble("time"),duration=m.optDouble("duration"),assetDuration=m.optDouble("asset_duration"),offset=m.optDouble("clock_offset"),bookmark=m.optDouble("bookmark"),content=m.optDouble("content_bookmark"),at=m.optDouble("engaged_at"),position=local.optDouble("position"),age=now-at;String state=local.optString("state");if(!fresh(m,now)||!AppleTVSource.publicId(m.optString("episode_id"))||!AppleTVSource.publicId(m.optString("series_id"))||m.optInt("season")<1||m.optInt("episode")<1||m.optString("series_name").isEmpty()||m.optString("episode_name").isEmpty()||!Double.isFinite(duration)||!Double.isFinite(assetDuration)||!Double.isFinite(offset)||!Double.isFinite(bookmark)||!Double.isFinite(content)||!Double.isFinite(position)||!Double.isFinite(age)||duration<=0||Math.abs(local.optDouble("duration")-duration)>1||assetDuration<duration-1||assetDuration>duration+900||position<0||position>assetDuration+2||bookmark<0||bookmark>assetDuration+1||content<0||content>duration+1||offset< -1||offset>900||Math.abs(bookmark-content-offset)>.01||age< -2||age>1800)return false;return "PLAYING".equals(state)?Math.abs(bookmark+Math.max(0,age)-position)<=5:"PAUSED".equals(state)&&age<=120&&Math.abs(bookmark-position)<=3;}
+    void acceptResult(JSONObject data,double now){
+        double at=data.optDouble("updated_at_epoch_ms")/1000;String phase=data.optString("phase");
+        if(!Double.isFinite(at)||at<=0||at==lastResultAt)return;lastResultAt=at;
+        if("account_metadata".equals(phase)||"session_saved".equals(phase)){failures=0;retryAt=0;}
+        else if("sign_in_required".equals(phase))retryAt=Math.max(retryAt,at+900);
+        else if("read_failed".equals(phase)){
+            String reason=data.optString("failure_reason");boolean network="network_read_failed".equals(reason)||"reader_unavailable".equals(reason);
+            if(network)failures++;double delay=network?Math.min(900,60*Math.pow(2,Math.min(failures-1,4))):recovering(now)?20:60;
+            retryAt=Math.max(retryAt,at+delay);
+        }
+    }
+    void report(JSONObject data,JSONObject local,double now)throws Exception{
+        JSONObject status=new JSONObject().put("phase",data.optString("phase","waiting_for_account_metadata")).put("at",now).put("last_refresh",lastRefresh).put("retry_at",retryAt).put("reader_result_at",lastResultAt).put("playing_refresh_seconds",60).put("current_refresh_seconds",interval(local,now)).put("recovery_until",recoveryUntil).put("recovery_requests",recoveryRequests).put("credentials_in_account_vault",true);
+        if(data.has("failure_reason"))status.put("failure_reason",data.optString("failure_reason"));
+        if(data.has("cache_revalidations"))status.put("cache_revalidations",data.optInt("cache_revalidations"));
+        JSONArray rejected=data.optJSONArray("candidate_rejections");if(rejected!=null)status.put("rejected_candidates",rejected.length());store.put("apple_account_status",status);
+    }
+    JSONObject peek(JSONObject local)throws Exception{
+        double now=Store.now();
+        try{
+            if(!registered){context.getContentResolver().registerContentObserver(URI,true,observer);registered=true;}
+            if(dirty||now-lastPeek>=15){dirty=false;try(Cursor c=context.getContentResolver().query(URI,null,null,null,null)){if(c!=null&&c.moveToFirst())cached=new JSONObject(c.getString(0));}lastPeek=now;acceptResult(cached,now);report(cached,local,now);}
+            return cached;
+        }catch(Exception e){dirty=true;if(now>=retryAt){failures++;retryAt=now+Math.min(900,60*Math.pow(2,Math.min(failures-1,4)));}store.put("apple_account_status",new JSONObject().put("phase","account_reader_unavailable").put("at",now).put("retry_at",retryAt));return new JSONObject().put("phase","account_reader_unavailable");}
+    }
     JSONArray poll(JSONObject local,String known)throws Exception{
-        double now=Store.now();JSONObject data=new JSONObject();try{try(Cursor c=context.getContentResolver().query(URI,null,null,null,null)){if(c!=null&&c.moveToFirst())data=new JSONObject(c.getString(0));}
-            String phase=data.optString("phase");if("account_metadata".equals(phase)||"session_saved".equals(phase)){failures=0;retryAt=0;}else if("sign_in_required".equals(phase))retryAt=Math.max(retryAt,data.optDouble("updated_at_epoch_ms")/1000+900);
-            boolean recovery=recovering(now);double interval=interval(local,now);if(now-lastRefresh>=interval&&now>=retryAt){Bundle extras=new Bundle();extras.putDouble("expected_duration",local.optDouble("duration",0));extras.putBoolean("recovery",recovery);context.getContentResolver().call(URI,"refresh",known,extras);lastRefresh=now;if(recovery)recoveryRequests++;}
-            store.put("apple_account_status",new JSONObject().put("phase",phase.isEmpty()?"waiting_for_account_metadata":phase).put("at",now).put("last_refresh",lastRefresh).put("retry_at",retryAt).put("playing_refresh_seconds",60).put("current_refresh_seconds",interval).put("recovery_until",recoveryUntil).put("recovery_requests",recoveryRequests).put("credentials_in_account_vault",true));
-        }catch(Exception e){if(now>=retryAt){failures++;retryAt=now+Math.min(900,60*Math.pow(2,Math.min(failures-1,4)));}store.put("apple_account_status",new JSONObject().put("phase","account_reader_unavailable").put("at",now).put("retry_at",retryAt));return new JSONArray();}
+        double now=Store.now();JSONObject data=peek(local);
+        try{
+            boolean recovery=recovering(now);if(now-lastRefresh>=interval(local,now)&&now>=retryAt){Bundle extras=new Bundle();extras.putDouble("expected_duration",local.optDouble("duration",0));extras.putBoolean("recovery",recovery);context.getContentResolver().call(URI,"refresh",known,extras);lastRefresh=now;if(recovery)recoveryRequests++;}
+            report(data,local,now);
+        }catch(Exception e){if(now>=retryAt){failures++;retryAt=now+Math.min(900,60*Math.pow(2,Math.min(failures-1,4)));}store.put("apple_account_status",new JSONObject().put("phase","account_reader_unavailable").put("at",now).put("retry_at",retryAt));}
         JSONArray rows=data.optJSONArray("native_metadata"),result=new JSONArray();if(rows!=null)for(int i=0;i<Math.min(rows.length(),4);i++){JSONObject m=rows.optJSONObject(i);if(m!=null&&fresh(m,local.optDouble("time")))result.put(m);}return result;
     }
+    void close(){if(registered)context.getContentResolver().unregisterContentObserver(observer);}
 }
