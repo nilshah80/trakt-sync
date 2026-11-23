@@ -43,7 +43,7 @@ final class NowPlayingLease {
         JSONArray sent=store.rows("SELECT created,progress,response FROM outbox WHERE viewing=? AND action='start' AND status='sent' ORDER BY id DESC LIMIT 1",viewing);if(sent.length()!=1)return false;
         JSONObject start=sent.getJSONObject(0),budget=store.get("lease_budget:"+viewing);int count=budget==null?0:budget.optInt("refreshes");double actual=active.getDouble("duration"),runtime;
         try{runtime=runtime(active.getJSONObject("mapping"),now);}catch(Exception e){retryAt=Math.max(retryAt,now+900);report("runtime_unavailable",actual,0,retryAt,count,now);return false;}
-        if(!mismatch(actual,runtime)){report("runtime_matches",actual,runtime,Double.POSITIVE_INFINITY,count,now);return false;}
+        if(!mismatch(actual,runtime)&&!active.optBoolean("progress_is_lower_bound")){report("runtime_matches",actual,runtime,Double.POSITIVE_INFINITY,count,now);return false;}
         double accepted=start.getDouble("created");try{accepted=new JSONObject(start.optString("response","{}")).optDouble("accepted_at",accepted);}catch(Exception ignored){}
         double due=dueAt(accepted,start.getDouble("progress"),runtime);if(count>=20){report("refresh_budget_exhausted",actual,runtime,due,count,now);return false;}
         if(now<due||now<accepted+15||!Double.isFinite(due)){report("waiting_for_expiry",actual,runtime,due,count,now);return false;}

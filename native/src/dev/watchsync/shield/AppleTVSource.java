@@ -22,11 +22,11 @@ final class AppleTVSource implements java.io.Closeable {
     static final Uri PROGRAMS=Uri.parse("content://android.media.tv/watch_next_program");
     static final String PERMISSION="android.permission.READ_TV_LISTINGS";
     static final String[] COLUMNS={"package_name","title","episode_title","season_display_number","episode_display_number","duration_millis","last_playback_position_millis","last_engagement_time_utc_millis","watch_next_type","type","intent_uri","content_id"};
-    final Context context;final Store store;final ContentObserver observer;final AppleAccountBridge account;
+    final Context context;final Store store;final ContentObserver observer;final AppleAccountBridge account;final AppleResumeAnchor resumeAnchor;
     volatile boolean dirty=true;boolean registered;double readAt;long queries;JSONArray rows=new JSONArray(),recordSummaries=new JSONArray();int appleRecordCount;
     JSONObject programme,previous,terminal,seekProgramme,boundaryProgramme;String candidate="";double candidateAt,lastBoundaryAt,seekAt;int confirmations;boolean acquisitionStarted;
     android.media.session.MediaSession.Token retainedSession;String localSessionId="";int sessionChanges;
-    AppleTVSource(Context c,Store s,Runnable wake){context=c;store=s;account=new AppleAccountBridge(c,s);observer=new ContentObserver(null){public void onChange(boolean self){dirty=true;wake.run();}};}
+    AppleTVSource(Context c,Store s,Runnable wake){context=c;store=s;account=new AppleAccountBridge(c,s);resumeAnchor=new AppleResumeAnchor(c);observer=new ContentObserver(null){public void onChange(boolean self){dirty=true;wake.run();}};}
     String sessionId(android.media.session.MediaSession.Token token){if(retainedSession==null||!retainedSession.equals(token)){retainedSession=token;localSessionId="apple:"+java.util.UUID.randomUUID().toString();sessionChanges++;}return localSessionId;}
     static boolean publicId(String id){return id!=null&&id.matches("umc\\.cmc\\.[a-z0-9]{10,64}");}
     static HashSet<String> ids(String text){HashSet<String> result=new HashSet<>();Matcher m=Pattern.compile("umc\\.cmc\\.[a-z0-9]{10,64}").matcher(text==null?"":text);while(m.find())result.add(m.group());return result;}
@@ -73,7 +73,7 @@ final class AppleTVSource implements java.io.Closeable {
         }catch(Exception e){dirty=true;rows=new JSONArray();throw e;}rows=result;readAt=Store.now();
     }
     void report(String phase,JSONObject local,JSONObject selected)throws Exception{
-        JSONObject s=new JSONObject().put("phase",phase).put("at",Store.now()).put("local_only",true).put("tv_queries",queries).put("apple_episode_rows",rows.length()).put("safety_poll_seconds",60).put("change_observer",true).put("session_changes_since_process_start",sessionChanges);
+        JSONObject s=new JSONObject().put("phase",phase).put("at",Store.now()).put("local_only",true).put("tv_queries",queries).put("apple_episode_rows",rows.length()).put("safety_poll_seconds",60).put("change_observer",true).put("session_changes_since_process_start",sessionChanges).put("resume_anchor",resumeAnchor.status);
         JSONArray candidates=new JSONArray();for(int i=0;i<Math.min(rows.length(),8);i++){JSONObject row=rows.getJSONObject(i),item=new JSONObject(row.toString());if(local!=null){double age=local.optDouble("time")-row.optDouble("engaged_at");item.put("bookmark_age_seconds",age).put("duration_delta_seconds",local.optDouble("duration")-row.optDouble("duration")).put("projected_clock_delta_seconds",row.optDouble("bookmark")+Math.max(0,age)-local.optDouble("position")).put("clock_agrees",clockAgrees(row,local));}candidates.put(item);}s.put("candidates",candidates).put("candidates_truncated",rows.length()>8).put("identity_confirmations",confirmations).put("record_summaries",recordSummaries).put("total_apple_records",appleRecordCount);
         if(local!=null)s.put("session_id",local.optString("session_id")).put("state",local.optString("state")).put("position",local.optDouble("position")).put("duration",local.optDouble("duration"));
         if(selected!=null){s.put("episode_id",selected.optString("episode_id"));double engaged=selected.optDouble("engaged_at");if(Double.isFinite(engaged))s.put("bookmark_age_seconds",Store.now()-engaged);}store.put("apple_tv_status",s);
@@ -102,7 +102,23 @@ final class AppleTVSource implements java.io.Closeable {
         }
         previous=local;return seekHold(local);
     }
-    JSONObject point(JSONObject local,JSONObject meta)throws Exception{String labelKey=ApplePlayerLabel.key(meta),id=publicId(meta.optString("episode_id"))?"apple_tv:"+meta.getString("episode_id"):labelKey;JSONObject base=programme==null?seekProgramme:programme;if(base!=null&&identityAgrees(base.optJSONObject("apple_tv_metadata"),meta)){id=base.optString("provider_id",id);JSONObject prior=base.getJSONObject("apple_tv_metadata");if(programme!=null&&prior.optBoolean("account_event_bound")&&!meta.optBoolean("account_event_bound"))meta=prior;}else if(store.mapping(labelKey)!=null)id=labelKey;JSONObject p=new JSONObject(local.toString()).put("provider_id",id).put("title","S"+meta.getInt("season")+" E"+meta.getInt("episode")+" "+meta.getString("episode_name")).put("apple_tv_metadata",new JSONObject(meta.toString())).put("source",meta.optBoolean("account_event_bound")?"native_apple_tv_signed_account_and_mediasession":ApplePlayerLabel.verifiedMetadata(meta)?"native_apple_tv_player_label_and_mediasession":"native_apple_tv_watch_next_and_mediasession");if(meta.optBoolean("account_event_bound"))p.put("asset_position",local.optDouble("position")).put("position",Math.max(0,Math.min(meta.getDouble("duration"),local.getDouble("position")-meta.getDouble("clock_offset"))));return p;}
+    JSONObject point(JSONObject local,JSONObject meta)throws Exception{
+        String labelKey=ApplePlayerLabel.key(meta),id=publicId(meta.optString("episode_id"))?"apple_tv:"+meta.getString("episode_id"):labelKey;JSONObject base=programme==null?seekProgramme:programme;
+        if(base!=null&&identityAgrees(base.optJSONObject("apple_tv_metadata"),meta)){
+            id=base.optString("provider_id",id);JSONObject prior=base.getJSONObject("apple_tv_metadata");
+            if(programme!=null&&prior.optBoolean("account_event_bound")&&!meta.optBoolean("account_event_bound"))meta=prior;
+            if(AppleAccountBridge.sameZeroEvent(prior,meta)){meta=new JSONObject(meta.toString()).put("zero_start_verified",true).put("content_offset_upper_bound",prior.getDouble("content_offset_upper_bound")).put("initial_event_lag_seconds",prior.getDouble("initial_event_lag_seconds"));}
+        }else if(store.mapping(labelKey)!=null)id=labelKey;
+        JSONObject p=new JSONObject(local.toString()).put("provider_id",id).put("title","S"+meta.getInt("season")+" E"+meta.getInt("episode")+" "+meta.getString("episode_name")).put("apple_tv_metadata",new JSONObject(meta.toString())).put("source",meta.optBoolean("account_event_bound")?"native_apple_tv_signed_account_and_mediasession":ApplePlayerLabel.verifiedMetadata(meta)?"native_apple_tv_player_label_and_mediasession":"native_apple_tv_watch_next_and_mediasession");
+        if(meta.optBoolean("account_event_bound")){
+            boolean minimum=meta.optBoolean("content_cursor_pending");if(minimum&&!meta.optBoolean("zero_start_verified"))throw new SecurityException("Unverified Apple zero start");
+            double offset=meta.getDouble(minimum?"content_offset_upper_bound":"clock_offset");
+            double raw=local.getDouble("position"),duration=meta.getDouble("duration"),cap=local.getDouble("duration");boolean clamped=!minimum&&offset>0&&"PLAYING".equals(local.optString("state"))&&raw>=cap&&raw<=cap+2;
+            double position=clamped?cap-offset-7:raw-offset;
+            p.put("asset_position",raw).put("position",Math.max(0,Math.min(duration,position))).put("progress_is_lower_bound",minimum||clamped).put("progress_basis",minimum?"asset_duration_bounds":clamped?"android_duration_clamp":"signed_content_cursor");
+        }
+        return p;
+    }
     static boolean castTerminal(JSONObject cast,JSONObject programme){return cast!=null&&programme!=null&&"Apple TV".equals(cast.optString("app"))&&"IDLE".equals(cast.optString("state"))&&!programme.optString("cast_session_id").isEmpty()&&programme.optString("cast_session_id").equals(cast.optString("session_id"))&&Math.abs(programme.optDouble("duration")-cast.optDouble("duration"))<=1&&cast.optDouble("time")>=programme.optDouble("time")-2;}
     JSONObject ended(String reason)throws Exception{if(terminal==null)terminal=new JSONObject(programme.toString()).put("state","IDLE").put("idle_reason",reason);return new JSONObject(terminal.toString()).put("time",Store.now());}
     JSONObject poll(JSONObject cast)throws Exception{
@@ -119,7 +135,7 @@ final class AppleTVSource implements java.io.Closeable {
         if(!explicit&&state.getState()!=PlaybackState.STATE_PLAYING)return null;
         String playback=state.getState()==PlaybackState.STATE_PLAYING?"PLAYING":state.getState()==PlaybackState.STATE_PAUSED?"PAUSED":"BUFFERING";
         double duration=media.getLong(MediaMetadata.METADATA_KEY_DURATION)/1000.0,position=PrimeSource.project(state.getPosition()/1000.0,state.getState(),state.getPlaybackSpeed(),android.os.SystemClock.elapsedRealtime()-state.getLastPositionUpdateTime());
-        JSONObject local=new JSONObject().put("app","Apple TV").put("time",Store.now()).put("state",playback).put("position",position).put("duration",duration).put("speed",state.getPlaybackSpeed()).put("session_id",sessionId(apple.getSessionToken()));
+        JSONObject local=new JSONObject().put("app","Apple TV").put("time",Store.now()).put("elapsed_realtime_ms",android.os.SystemClock.elapsedRealtime()).put("state",playback).put("position",position).put("duration",duration).put("speed",state.getPlaybackSpeed()).put("session_id",sessionId(apple.getSessionToken()));
         if(context.checkSelfPermission(PERMISSION)!=PackageManager.PERMISSION_GRANTED)return hold(local,"apple_tv_listing_permission_required");
         if(!registered){try{context.getContentResolver().registerContentObserver(PROGRAMS,true,observer);registered=true;}catch(SecurityException e){return hold(local,"apple_tv_observer_permission_required");}}
         if(!"PLAYING".equals(playback)&&!"PAUSED".equals(playback))return transientHold(local,cast,"apple_buffering");
@@ -132,14 +148,28 @@ final class AppleTVSource implements java.io.Closeable {
     }
     /** Isolated tests replay this state machine without account or playback access. */
     JSONObject observeLocal(JSONObject local,JSONArray accountRows,JSONObject observation)throws Exception{
+        return observeLocal(local,accountRows,observation,null);
+    }
+    JSONObject observeLocal(JSONObject local,JSONArray accountRows,JSONObject observation,JSONObject rawAnchor)throws Exception{
         double duration=local.optDouble("duration");
         boolean rawBoundary=previous!=null&&(!previous.optString("session_id").equals(local.optString("session_id"))||boundary(previous,local)||Math.abs(previous.optDouble("duration")-duration)>1);
         if(!acquisitionStarted||rawBoundary){account.beginRecovery(local.optDouble("time"));acquisitionStarted=true;}
         if(rawBoundary)beginBoundary(local);
         JSONObject selected;try{selected=select(rows,local,lastBoundaryAt);}catch(IllegalArgumentException e){programme=previous=seekProgramme=null;candidate="";return hold(local,"apple_ambiguous_bookmarks");}
-        if(selected==null||programme!=null&&programme.getJSONObject("apple_tv_metadata").optBoolean("account_event_bound")){
-            String known=programme==null?null:programme.getJSONObject("apple_tv_metadata").optString("episode_id");if(accountRows==null)accountRows=account.poll(local,known);
+        {
+            // A fresh signed event also supplies the content/asset offset when
+            // Watch Next recovered first. Keep the existing bounded read cadence.
+            String known=programme==null?(selected==null?null:selected.optString("episode_id")):programme.getJSONObject("apple_tv_metadata").optString("episode_id");if(accountRows==null)accountRows=account.poll(local,known);
             for(int i=0;i<accountRows.length();i++){JSONObject row=accountRows.getJSONObject(i);if(!AppleAccountBridge.eligible(row,local,lastBoundaryAt)&&!AppleAccountBridge.continuesAccepted(programme,previous,local,row))continue;if(selected!=null&&!identityAgrees(selected,row)){programme=previous=seekProgramme=null;return hold(local,"apple_local_account_identity_conflict");}selected=row;}
+        }
+        if((selected==null||!selected.optBoolean("account_event_bound"))&&accountRows!=null&&accountRows.length()>0){
+            JSONObject known=store.get("active");
+            for(int i=0;i<accountRows.length();i++){
+                JSONObject event=accountRows.getJSONObject(i);if(!AppleResumeAnchor.known(known,event)){known=store.get("resume:apple_tv:"+event.optString("episode_id"));if(!AppleResumeAnchor.known(known,event))known=store.get("resume:"+ApplePlayerLabel.key(event));}
+                if(AppleResumeAnchor.known(known,event)&&AppleAccountBridge.fresh(event,local.optDouble("time"))){JSONObject recovered=AppleResumeAnchor.select(known,rows,accountRows,local,rawAnchor==null?resumeAnchor.read(account.interval(local,Store.now())):rawAnchor,lastBoundaryAt);if(recovered!=null){if(selected!=null&&!identityAgrees(selected,recovered)){programme=previous=seekProgramme=null;return hold(local,"apple_local_account_identity_conflict");}selected=recovered;break;}}
+            }
+            boolean zero=false;for(int i=0;i<accountRows.length();i++)if(accountRows.getJSONObject(i).optBoolean("content_cursor_pending"))zero=true;
+            if(zero&&(selected==null||!selected.optBoolean("account_event_bound"))){JSONObject initial=AppleResumeAnchor.zeroStart(accountRows,local,rawAnchor==null?resumeAnchor.read(account.interval(local,Store.now())):rawAnchor,lastBoundaryAt);if(initial!=null){if(selected!=null&&!identityAgrees(selected,initial)){programme=previous=seekProgramme=null;return hold(local,"apple_local_account_identity_conflict");}selected=initial;}}
         }
         boolean labelVerified=false;if(ApplePlayerLabel.fresh(observation,local,lastBoundaryAt)){JSONObject ui=ApplePlayerLabel.metadata(observation,rows,duration);boolean oldNearEnd=boundaryProgramme!=null&&programme==null&&boundaryProgramme.optDouble("position")>=duration*.9&&local.optDouble("position")<=Math.max(180,duration*.1)&&identityAgrees(boundaryProgramme.optJSONObject("apple_tv_metadata"),ui);if(ui!=null&&!oldNearEnd){selected=ui;labelVerified=true;}}
         if(selected!=null){String key=ApplePlayerLabel.key(selected)+"|"+local.getString("session_id");if(!candidate.equals(key)){candidate=key;confirmations=1;candidateAt=local.getDouble("time");}else confirmations++;

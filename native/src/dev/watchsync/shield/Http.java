@@ -48,7 +48,7 @@ final class Http {
             if(refreshed.code!=200)throw new IllegalStateException("OAuth refresh HTTP "+refreshed.code);
             JSONObject tokens=refreshed.object();config.put("access_token",tokens.getString("access_token")).put("refresh_token",tokens.getString("refresh_token")).put("created_at",tokens.getDouble("created_at")).put("expires_in",tokens.getDouble("expires_in"));vault.save(config);
         }
-        JSONObject headers=new JSONObject().put("Content-Type","application/json").put("User-Agent","ShieldWatchSync-Android/0.9.5").put("trakt-api-version","2").put("trakt-api-key",config.getString("client_id"));
+        JSONObject headers=new JSONObject().put("Content-Type","application/json").put("User-Agent","ShieldWatchSync-Android/0.9.12").put("trakt-api-version","2").put("trakt-api-key",config.getString("client_id"));
         if(authenticated)headers.put("Authorization","Bearer "+config.getString("access_token"));
         return call("https://api.trakt.tv"+endpoint,headers,payload,2_000_000);
     }

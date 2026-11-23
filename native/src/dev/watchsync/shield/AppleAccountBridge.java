@@ -17,10 +17,16 @@ final class AppleAccountBridge {
     double interval(JSONObject local,double now){return "PLAYING".equals(local.optString("state"))?(recovering(now)?20:60):180;}
     static boolean fresh(JSONObject m,double now){double at=m.optDouble("account_read_at");return m.optBoolean("account_event_bound")&&"dev.watchsync.shield".equals(m.optString("reader_package"))&&Double.isFinite(at)&&now-at>=-2&&now-at<=125;}
     static boolean eligible(JSONObject m,JSONObject local,double boundary){return clockAgrees(m,local)&&m.optDouble("engaged_at")>=boundary-2;}
+    static boolean sameZeroEvent(JSONObject accepted,JSONObject row){
+        if(accepted==null||!accepted.optBoolean("zero_start_verified")||!accepted.optBoolean("content_cursor_pending")||!row.optBoolean("content_cursor_pending")||!AppleTVSource.identityAgrees(accepted,row))return false;
+        for(String field:new String[]{"engaged_at","bookmark","asset_duration"}){double a=accepted.optDouble(field),b=row.optDouble(field);if(!Double.isFinite(a)||!Double.isFinite(b)||Math.abs(a-b)>.001)return false;}
+        return true;
+    }
     /** Renew only an already verified, uninterrupted viewing; this cannot acquire an episode. */
     static boolean continuesAccepted(JSONObject programme,JSONObject previous,JSONObject local,JSONObject row){
         if(programme==null||previous==null||!programme.optString("session_id").equals(local.optString("session_id"))||!previous.optString("session_id").equals(local.optString("session_id"))||AppleTVSource.boundary(previous,local)||Math.abs(programme.optDouble("duration")-local.optDouble("duration"))>1||!("PLAYING".equals(local.optString("state"))||"PAUSED".equals(local.optString("state")))||!fresh(row,local.optDouble("time")))return false;
         JSONObject accepted=programme.optJSONObject("apple_tv_metadata");if(accepted==null||!accepted.optBoolean("account_event_bound")||!AppleTVSource.identityAgrees(accepted,row))return false;
+        if(sameZeroEvent(accepted,row))return true;
         for(String field:new String[]{"engaged_at","bookmark","content_bookmark","asset_duration","clock_offset"}){double a=accepted.optDouble(field),b=row.optDouble(field);if(!Double.isFinite(a)||!Double.isFinite(b)||Math.abs(a-b)>.001)return false;}
         return true;
     }

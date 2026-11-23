@@ -19,8 +19,17 @@ final class HotstarSource {
     static JSONObject ids(String value)throws Exception{
         URI uri=new URI(value==null?"":value);String host=uri.getHost();
         if(!"https".equals(uri.getScheme())||host==null||!host.toLowerCase(Locale.ROOT).endsWith(".cdn.hotstar.com")||uri.getUserInfo()!=null)throw new IllegalArgumentException("Unrecognized Hotstar media origin");
-        Matcher m=Pattern.compile("/hotstarint/v3/([0-9]{8,12})/([0-9]{8,12})/").matcher(uri.getPath()==null?"":uri.getPath());
-        if(!m.find()||m.group(1).equals(m.group(2)))throw new IllegalArgumentException("Hotstar canonical episode path unavailable");
+        String path=uri.getRawPath()==null?"":uri.getRawPath();
+        Matcher m=Pattern.compile("^/(?:videos/)?hotstarint/v3/([0-9]{8,12})/([0-9]{8,12})/").matcher(path);
+        // The alternate CDN layout keeps the same public show/episode pair
+        // before its version marker. Ignore the asset suffix and signed query.
+        if(!m.find())m=Pattern.compile("^/videos/hotstar/[A-Za-z0-9_-]{1,128}/([0-9]{8,12})/([0-9]{8,12})/v3/").matcher(path);
+        else return pair(m);
+        if(!m.find())throw new IllegalArgumentException("Hotstar canonical episode path unavailable");
+        return pair(m);
+    }
+    private static JSONObject pair(Matcher m)throws Exception{
+        if(m.group(1).equals(m.group(2)))throw new IllegalArgumentException("Hotstar series reused as episode");
         return new JSONObject().put("show_id",m.group(1)).put("episode_id",m.group(2));
     }
     static boolean labelsAgree(String castId,String castTitle,String localId,String localTitle){return (castId.isEmpty()||castId.equals(localId))&&(castTitle.isEmpty()||Catalog.normalized(castTitle).equals(Catalog.normalized(localTitle)));}

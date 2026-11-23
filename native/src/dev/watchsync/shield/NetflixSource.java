@@ -13,7 +13,7 @@ import org.json.JSONObject;
 /** Account identity refreshed once/minute; device-local playback sampled by the native worker. */
 final class NetflixSource {
     static final Uri URI=Uri.parse("content://dev.watchsync.shield.accounts.netflix/status");
-    final RetryGate readerRetries=new RetryGate();final NetflixSeekProof seekProof=new NetflixSeekProof();long lastReaderStatus;double identityWaitAt;boolean wasPlaying,localPlaying;
+    final RetryGate readerRetries=new RetryGate();final NetflixSeekProof seekProof=new NetflixSeekProof();final NetflixHistoryProof historyProof=new NetflixHistoryProof();long lastReaderStatus;double identityWaitAt;boolean wasPlaying,localPlaying;
     final Context context;final Store store;double lastRefresh=-1000,resetAt,lastPosition=-1,lastTime;JSONObject accepted,lastPoint;String lastToken="",resetOldId="",localSessionId="";int sessionChanges;android.media.session.MediaSession.Token retainedSession;
     JSONObject playingCheckpoint;boolean restoreCheckpoint,seekRecheck,briefPause;double pauseSince,retentionAt,nextEpisodeWaitAt;
     NetflixSource(Context c,Store s){
@@ -48,7 +48,7 @@ final class NetflixSource {
     static boolean eligibleHint(JSONObject hint,JSONObject accepted,double position,double now,double readAt,double reset,String oldId){if(hint==null)return false;String id=""+hint.optLong("netflix_id");boolean same=accepted!=null&&accepted.optLong("netflix_id")==hint.optLong("netflix_id");if(!same&&(reset<=0||oldId.isEmpty()||oldId.equals(id)))return false;return coherent(hint,position,now,readAt,reset,oldId)||same&&now-readAt>=0&&now-readAt<=95&&Math.abs(position-hint.optDouble("metadata_bookmark_raw"))<=150;}
     static double refreshInterval(boolean known,boolean playing,double waiting){return NetflixRefreshPolicy.interval(known,playing,waiting,0,0,false);}
     JSONObject snapshot()throws Exception{try(Cursor c=context.getContentResolver().query(URI,null,null,null,null)){return c!=null&&c.moveToFirst()?new JSONObject(c.getString(0)):new JSONObject();}}
-    JSONObject hold(String reason,double now)throws Exception{return new JSONObject().put("app","Netflix").put("state","IDENTITY_HOLD").put("time",now).put("hold_reason",reason).put("local_playback_verified",localPlaying).put("same_episode_seek_pending",seekRecheck&&resetAt>0).put("keep_current_now_playing",NetflixSeekRetention.mayRetain(seekRecheck,localPlaying,briefPause,retentionAt,now)).put("retention_started_at",retentionAt).put("retained_provider_id",playingCheckpoint==null?"":playingCheckpoint.optString("provider_id")).put("seek_identity_proof",seekProof.status().put("reset_at",resetAt).put("expected_episode_id",resetOldId).put("current_local_position",lastPosition).put("session_changes_since_process_start",sessionChanges));}
+    JSONObject hold(String reason,double now)throws Exception{return new JSONObject().put("app","Netflix").put("state","IDENTITY_HOLD").put("time",now).put("hold_reason",reason).put("local_playback_verified",localPlaying).put("same_episode_seek_pending",seekRecheck&&resetAt>0).put("keep_current_now_playing",NetflixSeekRetention.mayRetain(seekRecheck,localPlaying,briefPause,retentionAt,now)).put("retention_started_at",retentionAt).put("retained_provider_id",playingCheckpoint==null?"":playingCheckpoint.optString("provider_id")).put("legacy_history_proof",historyProof.status()).put("seek_identity_proof",seekProof.status().put("reset_at",resetAt).put("expected_episode_id",resetOldId).put("current_local_position",lastPosition).put("session_changes_since_process_start",sessionChanges));}
     JSONObject poll()throws Exception{
         localPlaying=false;briefPause=false;double now=Store.now();MediaSessionManager manager=(MediaSessionManager)context.getSystemService(Context.MEDIA_SESSION_SERVICE);MediaController selected=null;boolean otherPlaying=false;for(MediaController c:manager.getActiveSessions(new ComponentName(context,PlaybackAccess.class)))if("com.netflix.ninja".equals(c.getPackageName()))selected=c;else{PlaybackState other=c.getPlaybackState();if(other!=null&&other.getState()==PlaybackState.STATE_PLAYING)otherPlaying=true;}
         if(selected==null){nextEpisodeWaitAt=0;if(lastPoint==null)return null;return new JSONObject(lastPoint.toString()).put("time",now).put("state","IDLE").put("idle_reason","LOCAL_SESSION_ENDED");}
@@ -63,15 +63,26 @@ final class NetflixSource {
         if(lastPosition>=0&&(position<lastPosition-15||(now-lastTime<=15&&position-lastPosition>now-lastTime+15))){boolean continuing=NetflixSeekRetention.continuesSeek(playingCheckpoint,"netflix:"+oldId,token,seekRecheck,retentionAt,now);resetAt=now;identityWaitAt=now;if(!oldId.isEmpty())resetOldId=oldId;boolean boundary=NetflixSeekRetention.sameEpisodeSeek(playingCheckpoint,"netflix:"+resetOldId,token,now)&&NetflixSeekRetention.episodeBoundary(playingCheckpoint,position);if(boundary&&nextEpisodeWaitAt==0)nextEpisodeWaitAt=now;seekRecheck=(continuing||NetflixSeekRetention.sameEpisodeSeek(playingCheckpoint,"netflix:"+resetOldId,token,now))&&!NetflixSeekRetention.episodeBoundary(playingCheckpoint,position);if(!continuing)retentionAt=now;accepted=null;seekProof.clear();store.event("netflix_clock_reset",new JSONObject().put("from",lastPosition).put("to",position).put("retain_now_playing",seekRecheck));}lastPosition=position;lastTime=now;
         boolean playing=code==PlaybackState.STATE_PLAYING,paused=code==PlaybackState.STATE_PAUSED;if(accepted==null&&(identityWaitAt==0||playing&&!wasPlaying))identityWaitAt=now;wasPlaying=playing;
         JSONObject data;try{data=snapshot();}catch(Exception e){return hold("signed_account_connector_unavailable",now);}JSONObject reader=data.optJSONObject("reader");if(reader!=null&&reader.optLong("updated_at_epoch_ms")>lastReaderStatus){lastReaderStatus=reader.optLong("updated_at_epoch_ms");String phase=reader.optString("phase");if(phase.equals("account_candidates")||phase.equals("session_saved"))readerRetries.success("reader");else if(phase.equals("sign_in_required")||phase.equals("profile_required"))readerRetries.failed("reader",Math.min(now,lastReaderStatus/1000.0),900);else if(phase.equals("rate_limited"))readerRetries.failed("reader",Math.min(now,lastReaderStatus/1000.0),300);else if(phase.equals("read_failed")||phase.equals("account_unavailable")||phase.equals("history_unavailable")||phase.equals("history_format_changed")||phase.equals("account_page_changed")||phase.equals("time_limit"))readerRetries.failed("reader",Math.min(now,lastReaderStatus/1000.0));}
-        JSONArray samples=data.optJSONArray("samples");JSONObject newest=null,seekCandidate=null,hint=null;double readAt=0;
+        JSONArray samples=data.optJSONArray("samples");JSONObject newest=null,seekCandidate=null,hint=null;double readAt=0;boolean legacyVerified=false;
         if(samples!=null&&samples.length()>0){
             JSONObject sample=samples.getJSONObject(0);readAt=sample.optDouble("updated_at_epoch_ms")/1000;
             JSONArray candidates=sample.optJSONArray("candidates");if(candidates!=null&&candidates.length()>0)newest=candidates.getJSONObject(0);
             JSONObject h=sample.optJSONObject("metadata_hint"),pinned=sample.optJSONObject("known_episode_candidate");hint=h==null?null:h.optJSONObject("candidate");
+            if(NetflixHistoryProof.legacy(sample.optString("history_source"))){
+                String known=accepted==null?resetOldId:""+accepted.optLong("netflix_id");
+                if(historyProof.observe(newest,accepted,localPlaying,position,now,readAt,resetAt,known,token)){
+                    legacyVerified=true;
+                    newest=new JSONObject(newest.toString()).put("legacy_progress_correlated",true);
+                    if(accepted==null){resetAt=0;resetOldId="";seekProof.clear();store.event("netflix_legacy_progress_correlated",new JSONObject().put("netflix_id",newest.optLong("netflix_id")).put("proof",historyProof.status()));}
+                }else newest=null;
+                // Current-episode hints and pinned candidates cannot bypass the
+                // legacy route's repeated, device-bound progress proof.
+                pinned=null;hint=null;
+            }else historyProof.clear();
             restoreUnfinishedHint(hint,position,now,readAt);
             seekCandidate=seekCandidate(pinned,hint,newest,resetOldId,position,now,readAt);
             String known=accepted==null?resetOldId:""+accepted.optLong("netflix_id");
-            if(newest!=null&&!activityEligible(newest,known,resetAt,now))newest=null;
+            if(newest!=null&&!legacyVerified&&!activityEligible(newest,known,resetAt,now))newest=null;
             if(eligibleHint(pinned,accepted,position,now,readAt,resetAt,resetOldId))newest=pinned;
             if((newest==null||!coherent(newest,position,now,readAt,resetAt,resetOldId))&&eligibleHint(hint,accepted,position,now,readAt,resetAt,resetOldId))newest=hint;
         }

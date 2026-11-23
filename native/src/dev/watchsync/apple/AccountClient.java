@@ -82,8 +82,15 @@ final class AccountClient {
         if(expected.isEmpty()||!expected.equals(actual))throw new ValidationFailure("event_asset_conflict",checks);
         if(!Double.isFinite(duration)||Math.abs(duration-identity.optDouble("duration"))>1||duration<=0)throw new ValidationFailure("event_content_runtime_conflict",checks);
         if(!Double.isFinite(assetDuration)||assetDuration<duration-1||assetDuration>duration+900)throw new ValidationFailure("event_asset_runtime_conflict",checks);
-        if(!Double.isFinite(asset)||!Double.isFinite(content)||asset<0||content<0||asset>assetDuration+1||content>duration+1||asset-content< -1||asset-content>900)throw new ValidationFailure("event_cursor_conflict",checks);
         if(!Double.isFinite(occurred)||occurred<=0||occurred>at+2)throw new ValidationFailure("event_timestamp_conflict",checks);
+        // A bound zero-start event identifies an asset, but cannot establish an
+        // offset before promos have played. Never manufacture a content cursor.
+        boolean missingContent=!event.has("contentPlayCursorInSeconds")||event.isNull("contentPlayCursorInSeconds");
+        if(asset==0&&(missingContent||content==0)&&!event.optBoolean("isDone")){
+            JSONObject result=new JSONObject(identity.toString());result.remove("expected_external_id");
+            return result.put("bookmark",0).put("asset_duration",assetDuration).put("content_cursor_pending",true).put("engaged_at",occurred).put("account_read_at",at).put("account_event_bound",true).put("reader_package","dev.watchsync.shield").put("account_completed",false);
+        }
+        if(!Double.isFinite(asset)||!Double.isFinite(content)||asset<0||content<0||asset>assetDuration+1||content>duration+1||asset-content< -1||asset-content>900)throw new ValidationFailure("event_cursor_conflict",checks);
         JSONObject result=new JSONObject(identity.toString());result.remove("expected_external_id");return result.put("bookmark",asset).put("content_bookmark",content).put("asset_duration",assetDuration).put("clock_offset",asset-content).put("engaged_at",occurred).put("account_read_at",at).put("account_event_bound",true).put("reader_package","dev.watchsync.shield").put("account_completed",event.optBoolean("isDone"));
     }
     static JSONArray candidates(JSONArray items,String known,double duration)throws Exception{
