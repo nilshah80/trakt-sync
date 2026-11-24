@@ -27,9 +27,9 @@ final class NowPlayingLease {
     double runtime(JSONObject mapping,double now)throws Exception{
         MediaTarget target=MediaTarget.mapping(mapping);boolean movie="movie".equals(target.type);String key="trakt_runtime:"+(movie?"movie:":"")+target.id;JSONObject cached=store.get(key);
         if(cached!=null&&now-cached.optDouble("at")>=0&&now-cached.optDouble("at")<86400&&cached.optDouble("seconds")>0)return cached.getDouble("seconds");
-        Http.Reply reply=gateway.get(movie?"/movies/"+target.id+"?extended=full":"/shows/"+mapping.getLong("show_trakt_id")+"/seasons/"+mapping.getInt("season")+"/episodes/"+mapping.getInt("episode")+"?extended=full",false);
+        Http.Reply reply=gateway.get(movie?"/movies/"+target.id+"?extended=full":EpisodeCoordinates.path(mapping)+"?extended=full",false);
         if(reply.code!=200){if(reply.code==429)retryAt=now+reply.retryAfter;throw new IllegalStateException("Runtime catalog HTTP "+reply.code);}JSONObject ep=reply.object();double seconds=ep.optDouble("runtime",0)*60;
-        if(ep.optJSONObject("ids")==null||ep.getJSONObject("ids").optLong("trakt")!=target.id||(movie?!PrimeMovieCatalog.matches(mapping,ep):ep.optInt("season")!=mapping.optInt("season")||ep.optInt("number")!=mapping.optInt("episode"))||!Double.isFinite(seconds)||seconds<=0||seconds>86400)throw new IllegalArgumentException("Runtime catalog identity unavailable");
+        if(ep.optJSONObject("ids")==null||ep.getJSONObject("ids").optLong("trakt")!=target.id||(movie?!PrimeMovieCatalog.matches(mapping,ep):!EpisodeCoordinates.matches(mapping,ep))||!Double.isFinite(seconds)||seconds<=0||seconds>86400)throw new IllegalArgumentException("Runtime catalog identity unavailable");
         store.put(key,new JSONObject().put("at",now).put("seconds",seconds));return seconds;
     }
     void report(String phase,double actual,double runtime,double due,int count,double now)throws Exception{

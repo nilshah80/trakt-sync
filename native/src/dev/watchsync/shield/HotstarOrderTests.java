@@ -12,13 +12,13 @@ final class HotstarOrderTests {
     static JSONObject point(double at,double pos)throws Exception{return CatalogOutageTests.point("JioHotstar",1,at,pos).put("hotstar_show_id","12345678").put("duration",2400).put("title","S1 E4 Playing title").put("source","native_hotstar_matching_mediasession_and_cast");}
     static JSONObject mapping(int id,String method)throws Exception{return new JSONObject().put("provider_id","87654321").put("provider_show_id","12345678").put("cast_title","S1 E4 Playing title").put("show","Example").put("duration",2400).put("trakt_episode_id",id).put("episode_match_method",method).put("episode_order_policy",method.equals("exact_title_season_order")?1:0);}
     static final class Fake implements Catalog.Gateway {
-        int calls;JSONArray list;JSONObject numbered;int seasonCode=200;
+        int calls;JSONArray list;JSONObject numbered;int seasonCode=200,numberCode=200;
         Fake()throws Exception{list=season();numbered=episode(4,"Following title");}
         public JSONObject title(String id)throws Exception{calls++;check(id.equals("87654321"),"Wrong canonical provider ID");return provider();}
         public Http.Reply trakt(String path)throws Exception{
             calls++;
             if(path.startsWith("/search/show?"))return new Http.Reply(200,new JSONArray().put(new JSONObject().put("show",new JSONObject().put("title","Example").put("ids",new JSONObject().put("trakt",1)))).toString(),60);
-            if(path.equals("/shows/1/seasons/1/episodes/4?extended=full"))return new Http.Reply(200,numbered.toString(),60);
+            if(path.equals("/shows/1/seasons/1/episodes/4?extended=full"))return new Http.Reply(numberCode,numbered.toString(),60);
             check(path.equals("/shows/1/seasons/1?extended=full"),"Unbounded or unexpected catalog route");return new Http.Reply(seasonCode,list.toString(),60);
         }
     }

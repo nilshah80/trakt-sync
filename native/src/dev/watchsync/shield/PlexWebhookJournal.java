@@ -14,7 +14,7 @@ final class PlexWebhookJournal {
         String event=raw.optString("event");if(!supported(event))return null;
         JSONObject server=raw.optJSONObject("Server"),player=raw.optJSONObject("Player"),account=raw.optJSONObject("Account"),meta=raw.optJSONObject("Metadata");
         if(server==null||player==null||account==null||meta==null||!binding.optString("server").equals(server.optString("uuid"))||!binding.optString("player").equals(player.optString("uuid"))||!accountMatches(account,binding))throw new SecurityException("Webhook identity rejected");
-        String guid=meta.optString("guid");if(!"episode".equals(meta.optString("type"))||!PlexSource.episodeGuid(guid))return null;
+        String guid=meta.optString("guid"),type=meta.optString("type");if(!("episode".equals(type)&&PlexSource.episodeGuid(guid)||"movie".equals(type)&&PlexSource.movieGuid(guid)))return null;
         JSONObject out=new JSONObject().put("event",event).put("guid",guid).put("received",at);
         double offset=meta.optDouble("viewOffset",Double.NaN),duration=meta.optDouble("duration",Double.NaN);
         if(Double.isFinite(duration)&&duration>0&&duration<=43200000)out.put("duration",duration/1000);

@@ -52,6 +52,13 @@ __pycache__/
 htmlcov/
 
 # macOS and editor temporary files
+/tmp/
+/temp/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
 .DS_Store
 ._*
 *.swp

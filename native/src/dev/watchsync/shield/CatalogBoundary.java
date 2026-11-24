@@ -23,9 +23,15 @@ final class CatalogBoundary {
         if(prime)return PrimeCatalog.validGti(p.optString("prime_gti"))&&id.equals("prime:"+p.optString("prime_gti"))&&"native_prime_matching_mediasession_and_pinned_cast".equals(source)?id:"";
         if("Sony LIV".equals(app))return p.optString("asset_stem").matches("(?i)Show_.+_Ep[0-9]+")&&id.equals("sony:"+p.optString("asset_stem"))&&"native_media_session_and_cast".equals(source)?id:"";
         if("Netflix".equals(app)){JSONObject m=p.optJSONObject("netflix_metadata");return m!=null&&m.optLong("netflix_id")>0&&id.equals("netflix:"+m.optLong("netflix_id"))&&m.optBoolean("metadata_exact_episode_id")&&"native_netflix_mediasession_and_signed_account_metadata".equals(source)?id:"";}
-        if("Plex".equals(app)){String guid=p.optString("plex_guid");return PlexSource.episodeGuid(guid)&&id.equals("plex:"+guid.substring("plex://episode/".length()))&&("native_plex_bound_server_session".equals(source)||"native_plex_matching_mediasession_and_pinned_cast".equals(source))?id:"";}
+        if("Plex".equals(app)){
+            String guid=p.optString("plex_guid");
+            if(PlexSource.episodeGuid(guid))return id.equals(PlexSource.providerId(guid))&&("native_plex_bound_server_session".equals(source)||"native_plex_matching_mediasession_and_pinned_cast".equals(source))?id:"";
+            if(!PlexSource.movieGuid(guid)||!"native_plex_bound_server_session".equals(source))return "";
+            try{PlexMovieCatalog.live(p,p.getJSONObject("plex_metadata"));return id;}catch(Exception invalid){return "";}
+        }
         if("Apple TV".equals(app)){
             JSONObject m=p.optJSONObject("apple_tv_metadata");if(m==null||!("native_apple_tv_signed_account_and_mediasession".equals(source)||"native_apple_tv_player_label_and_mediasession".equals(source)||"native_apple_tv_watch_next_and_mediasession".equals(source)))return "";
+            if(AppleTVSource.movie(m)){try{AppleMovieCatalog.live(p,m);return id;}catch(Exception invalid){return "";}}
             boolean canonical=AppleTVSource.publicId(m.optString("episode_id"))&&AppleTVSource.publicId(m.optString("series_id"));return canonical&&id.equals("apple_tv:"+m.optString("episode_id"))||(canonical||ApplePlayerLabel.verifiedMetadata(m))&&id.equals(ApplePlayerLabel.key(m))?id:"";
         }
         return "";

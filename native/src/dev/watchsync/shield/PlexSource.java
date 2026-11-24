@@ -16,6 +16,12 @@ final class PlexSource {
     PlexSource(Context c){context=c;}
     static boolean publicGuid(String value){return value!=null&&value.matches("plex://(?:episode|movie)/[0-9a-f]{24}");}
     static boolean episodeGuid(String value){return publicGuid(value)&&value.startsWith("plex://episode/");}
+    static boolean movieGuid(String value){return publicGuid(value)&&value.startsWith("plex://movie/");}
+    static String providerId(String guid){if(episodeGuid(guid))return "plex:"+guid.substring("plex://episode/".length());if(movieGuid(guid))return "plex:movie:"+guid.substring("plex://movie/".length());throw new IllegalArgumentException("Invalid Plex content GUID");}
+    static JSONObject parseMovie(String guid,String title,int year,double duration)throws Exception{
+        if(!movieGuid(guid)||title==null||title.trim().isEmpty()||year<1888||year>2100||!Double.isFinite(duration)||duration<=0||duration>43200)throw new IllegalArgumentException("Plex movie identity unavailable");
+        return new JSONObject().put("media_type","movie").put("plex_guid",guid).put("title",title.trim()).put("year",year).put("duration",duration).put("provenance","Canonical movie GUID, title, year and runtime from the authenticated Shield-bound Plex server session");
+    }
     static JSONObject parse(String guid,String title,String subtitle,double duration)throws Exception{
         if(!episodeGuid(guid)||title==null||title.trim().isEmpty()||!Double.isFinite(duration)||duration<=0)throw new IllegalArgumentException("Plex TV episode identity unavailable");
         Matcher m=Pattern.compile("^S([0-9]+)\\s*[•·]\\s*E([0-9]+)\\s*[•·]\\s*(.+?)\\s*[•·]\\s*([0-9]+)m$",Pattern.CASE_INSENSITIVE).matcher(subtitle==null?"":subtitle.trim());
