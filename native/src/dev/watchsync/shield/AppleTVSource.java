@@ -28,6 +28,8 @@ final class AppleTVSource implements java.io.Closeable {
     android.media.session.MediaSession.Token retainedSession;String localSessionId="";int sessionChanges;
     AppleTVSource(Context c,Store s,Runnable wake){context=c;store=s;account=new AppleAccountBridge(c,s);resumeAnchor=new AppleResumeAnchor(c);observer=new ContentObserver(null){public void onChange(boolean self){dirty=true;wake.run();}};}
     String sessionId(android.media.session.MediaSession.Token token){if(retainedSession==null||!retainedSession.equals(token)){retainedSession=token;localSessionId="apple:"+java.util.UUID.randomUUID().toString();sessionChanges++;}return localSessionId;}
+    static boolean competingPlayback(int state){return state==PlaybackState.STATE_PLAYING||state==PlaybackState.STATE_BUFFERING||state==PlaybackState.STATE_CONNECTING||state==PlaybackState.STATE_FAST_FORWARDING||state==PlaybackState.STATE_REWINDING||state==PlaybackState.STATE_SKIPPING_TO_NEXT||state==PlaybackState.STATE_SKIPPING_TO_PREVIOUS||state==PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM;}
+    static boolean localStateAllowed(int state,boolean retained){return state==PlaybackState.STATE_PLAYING||retained&&(state==PlaybackState.STATE_PAUSED||competingPlayback(state));}
     static boolean publicId(String id){return id!=null&&id.matches("umc\\.cmc\\.[a-z0-9]{10,64}");}
     static boolean movie(JSONObject m){return m!=null&&"movie".equals(m.optString("media_type"));}
     static String contentId(JSONObject m){return m==null?"":movie(m)?m.optString("movie_id"):m.optString("episode_id");}
@@ -145,7 +147,7 @@ final class AppleTVSource implements java.io.Closeable {
     JSONObject ended(String reason)throws Exception{if(terminal==null)terminal=new JSONObject(programme.toString()).put("state","IDLE").put("idle_reason",reason);return new JSONObject(terminal.toString()).put("time",Store.now());}
     JSONObject poll(JSONObject cast)throws Exception{
         MediaSessionManager manager=(MediaSessionManager)context.getSystemService(Context.MEDIA_SESSION_SERVICE);MediaController apple=null;String other="";
-        for(MediaController c:manager.getActiveSessions(new ComponentName(context,PlaybackAccess.class))){PlaybackState p=c.getPlaybackState();if(PACKAGE.equals(c.getPackageName())){if(apple!=null)return hold(null,"apple_multiple_local_sessions");apple=c;}else if(p!=null&&p.getState()==PlaybackState.STATE_PLAYING)other=c.getPackageName();}
+        for(MediaController c:manager.getActiveSessions(new ComponentName(context,PlaybackAccess.class))){PlaybackState p=c.getPlaybackState();if(PACKAGE.equals(c.getPackageName())){if(apple!=null)return hold(null,"apple_multiple_local_sessions");apple=c;}else if(p!=null&&competingPlayback(p.getState()))other=c.getPackageName();}
         boolean explicit=cast!=null&&"Apple TV".equals(cast.optString("app"));
         if(!other.isEmpty()){programme=previous=terminal=seekProgramme=boundaryProgramme=null;lastBoundaryAt=zeroBoundaryAt=0;boundaryReason="none";acquisitionStarted=false;candidate="";return explicit?new JSONObject().put("app",other).put("time",Store.now()):null;}
         if(apple==null){seekProgramme=boundaryProgramme=null;lastBoundaryAt=zeroBoundaryAt=0;boundaryReason="none";acquisitionStarted=false;if(programme!=null){previous=null;return ended("LOCAL_APPLE_SESSION_REMOVED");}return explicit?hold(null,"apple_local_session_unavailable"):null;}
@@ -154,7 +156,7 @@ final class AppleTVSource implements java.io.Closeable {
         if(terminal!=null){if(state.getState()!=PlaybackState.STATE_PLAYING)return ended(terminal.optString("idle_reason"));programme=previous=terminal=seekProgramme=boundaryProgramme=null;lastBoundaryAt=zeroBoundaryAt=0;boundaryReason="none";acquisitionStarted=false;candidate="";confirmations=0;}
         if(state.getState()==PlaybackState.STATE_STOPPED||state.getState()==PlaybackState.STATE_NONE){seekProgramme=null;if(programme!=null)return ended("LOCAL_APPLE_SESSION_STOPPED");return explicit?hold(null,"apple_stopped_without_identity"):null;}
         if(media==null)return explicit?hold(null,"apple_local_metadata_unavailable"):null;
-        if(!explicit&&state.getState()!=PlaybackState.STATE_PLAYING)return null;
+        if(!explicit&&!localStateAllowed(state.getState(),retainedSession!=null&&retainedSession.equals(apple.getSessionToken())))return null;
         String playback=state.getState()==PlaybackState.STATE_PLAYING?"PLAYING":state.getState()==PlaybackState.STATE_PAUSED?"PAUSED":"BUFFERING";
         double duration=media.getLong(MediaMetadata.METADATA_KEY_DURATION)/1000.0,position=PrimeSource.project(state.getPosition()/1000.0,state.getState(),state.getPlaybackSpeed(),android.os.SystemClock.elapsedRealtime()-state.getLastPositionUpdateTime());
         JSONObject local=new JSONObject().put("app","Apple TV").put("time",Store.now()).put("elapsed_realtime_ms",android.os.SystemClock.elapsedRealtime()).put("state",playback).put("position",position).put("duration",duration).put("speed",state.getPlaybackSpeed()).put("session_id",sessionId(apple.getSessionToken())).put("clock_basis","android_projected");
