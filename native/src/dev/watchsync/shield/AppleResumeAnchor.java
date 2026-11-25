@@ -63,7 +63,8 @@ final class AppleResumeAnchor {
             if(!known(viewing,row)||Math.abs(anchor.getDouble("anchor_at")-row.getDouble("engaged_at"))>5||Math.abs(anchor.getDouble("position")-row.getDouble("bookmark"))>3)return false;
             JSONObject prior=viewing.optJSONObject("last_apple_tv_metadata");if(prior==null)prior=viewing.getJSONObject("mapping").getJSONObject("apple_tv_metadata");
             if(!prior.optBoolean("account_event_bound")||!AppleTVSource.identityAgrees(prior,row))return false;
-            for(String key:new String[]{"engaged_at","bookmark","content_bookmark","asset_duration","clock_offset"}){double a=prior.optDouble(key),b=row.optDouble(key);if(!Double.isFinite(a)||!Double.isFinite(b)||Math.abs(a-b)>.001)return false;}
+            if(!AppleAccountBridge.sameEventTime(prior,row))return false;
+            for(String key:new String[]{"bookmark","content_bookmark","asset_duration","clock_offset"}){double a=prior.optDouble(key),b=row.optDouble(key);if(!Double.isFinite(a)||!Double.isFinite(b)||Math.abs(a-b)>.001)return false;}
             return true;
         }catch(Exception e){return false;}
     }

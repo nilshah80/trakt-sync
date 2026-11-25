@@ -21,7 +21,7 @@ final class AccountClient {
     interface Gateway {String get(String path,boolean authenticated)throws Exception;}
     static final String ORIGIN="https://tv.apple.com",CONFIG="/api/uts/v3/configurations",SHELF="/api/uts/v3/shelves/uts.col.UpNext";
     static final String AGENT="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-    final SessionStore store;final Gateway gateway;String cookies,developerToken="",stage="session";JSONObject parameters;long configuredAt,requests,bytes,readDeadline;int readRequests;final LinkedHashMap<String,JSONObject> identities=new LinkedHashMap<>();static AccountClient shared;
+    final SessionStore store;final Gateway gateway;String cookies,developerToken="",stage="session";JSONObject parameters;long configuredAt,requests,bytes,readDeadline;int readRequests;double serverClockOffset=Double.NaN,serverClockAt;final LinkedHashMap<String,JSONObject> identities=new LinkedHashMap<>();static AccountClient shared;
     static final class ValidationFailure extends SecurityException {
         final String code;final JSONObject checks;
         ValidationFailure(String code,JSONObject checks){super(code);this.code=code;this.checks=checks;}
@@ -52,10 +52,13 @@ final class AccountClient {
         String address=ORIGIN+path;if(!allowed(address,"GET"))throw new SecurityException("Read destination refused");
         if(authenticated&&cookie(cookies,"media-user-token").isEmpty())throw new IllegalStateException("sign_in_required");
         if(readDeadline>0&&(android.os.SystemClock.elapsedRealtime()>=readDeadline||++readRequests>12))throw new java.io.IOException("Apple metadata read budget exhausted");
+        boolean eventRead=authenticated&&new URI(address).getPath().endsWith("/personalized-flags");if(eventRead)serverClockOffset=Double.NaN;
         if(gateway!=null){requests++;String value=gateway.get(path,authenticated);bytes+=value.getBytes(StandardCharsets.UTF_8).length;return value;}
         HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(12000);c.setReadTimeout(15000);c.setRequestMethod("GET");c.setRequestProperty("Cache-Control","no-cache");c.setRequestProperty("User-Agent",AGENT);c.setRequestProperty("Accept",path.equals("/in")?"text/html":"application/json");
         if(authenticated){if(cookie(cookies,"media-user-token").isEmpty())throw new IllegalStateException("sign_in_required");c.setRequestProperty("Cookie",cookies);c.setRequestProperty("media-user-token",cookie(cookies,"media-user-token"));c.setRequestProperty("Authorization","Bearer "+developerToken);c.setRequestProperty("Origin",ORIGIN);c.setRequestProperty("Referer",ORIGIN+"/");}
+        double sent=System.currentTimeMillis()/1000.0;long began=android.os.SystemClock.elapsedRealtime();
         requests++;try{int code=c.getResponseCode();if(code==401||code==403)throw new IllegalStateException("sign_in_required");if(code!=200)throw new IllegalStateException("Account GET HTTP "+code);
+            if(eventRead){serverClockAt=System.currentTimeMillis()/1000.0;serverClockOffset=clockSample(c.getHeaderFieldDate("Date",0)/1000.0,c.getHeaderField("Age")==null?0:c.getHeaderFieldLong("Age",-1),sent,serverClockAt,(android.os.SystemClock.elapsedRealtime()-began)/1000.0);}
             if(authenticated){java.util.ArrayList<String> values=new java.util.ArrayList<>();for(Map.Entry<String,List<String>> h:c.getHeaderFields().entrySet())if("Set-Cookie".equalsIgnoreCase(h.getKey()))values.addAll(h.getValue());String merged=mergeCookies(cookies,values);if(!merged.equals(cookies)){store.rotateCookies(cookies,merged);cookies=merged;}}
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] chunk=new byte[8192];int n;while((n=in.read(chunk))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedException();if(readDeadline>0&&android.os.SystemClock.elapsedRealtime()>=readDeadline)throw new java.io.IOException("Apple metadata read budget exhausted");bytes+=n;if(out.size()+n>4*1024*1024)throw new IllegalStateException("Response exceeded bounded read");out.write(chunk,0,n);}return new String(out.toByteArray(),StandardCharsets.UTF_8);}
         }finally{c.disconnect();}
@@ -118,7 +121,18 @@ final class AccountClient {
         if(found.size()>3)throw new SecurityException("Apple acquisition candidates exceed bounded budget");
         java.util.ArrayList<JSONObject> sorted=new java.util.ArrayList<>(found.values());java.util.Collections.sort(sorted,(a,b)->Long.compare(b.optLong("timestamp"),a.optLong("timestamp")));return new JSONArray(sorted);
     }
-    JSONObject flags(String id)throws Exception{stage="event";return new JSONObject(get("/api/uts/v3/contents/"+id+"/personalized-flags"+query(parameters),true));}
+    static double clockSample(double date,long age,double sent,double received,double elapsed){
+        double offset=date+.5-(sent+received)/2;
+        return Double.isFinite(date)&&date>0&&age==0&&Double.isFinite(sent)&&Double.isFinite(received)&&Double.isFinite(elapsed)&&elapsed>=0&&elapsed<=2&&received>=sent&&Math.abs(received-sent-elapsed)<=.2&&Math.abs(offset)<=300?offset:Double.NaN;
+    }
+    static JSONObject clockedEvent(JSONObject identity,JSONObject response,double at)throws Exception{
+        JSONObject sample=response.optJSONObject("_watchsync_clock");double offset=sample==null?Double.NaN:sample.optDouble("offset"),measured=sample==null?Double.NaN:sample.optDouble("at");
+        if(!Double.isFinite(offset)||Math.abs(offset)>300||!Double.isFinite(measured)||at-measured< -2||at-measured>30)return event(identity,response,at);
+        JSONObject normalized=new JSONObject(response.toString()),e=normalized.getJSONObject("data").getJSONObject("contentPersonalizedInfo").getJSONObject("lastPlayEvent");double raw=e.optDouble("occurredAt")/1000;
+        if(!Double.isFinite(raw)||raw<=0)throw new ValidationFailure("event_timestamp_conflict",new JSONObject());
+        e.put("occurredAt",(raw-offset)*1000);return event(identity,normalized,at).put("source_event_at",raw).put("server_clock_offset_seconds",offset).put("server_clock_measured_at",measured).put("event_time_basis","https_response_date");
+    }
+    JSONObject flags(String id)throws Exception{stage="event";JSONObject flags=new JSONObject(get("/api/uts/v3/contents/"+id+"/personalized-flags"+query(parameters),true));flags.remove("_watchsync_clock");if(Double.isFinite(serverClockOffset))flags.put("_watchsync_clock",new JSONObject().put("offset",serverClockOffset).put("at",serverClockAt));return flags;}
     JSONObject freshIdentity(JSONObject item)throws Exception{stage="content";return identity(item,new JSONObject(get("/api/uts/v3/"+("Movie".equals(item.optString("type"))?"movies/":"episodes/")+item.getString("id")+query(parameters),true)));}
     void remember(JSONObject meta){if(identities.size()>=32&&!identities.containsKey(contentId(meta)))identities.remove(identities.keySet().iterator().next());identities.put(contentId(meta),meta);}
     static boolean cachedAgrees(JSONObject meta,JSONObject item){JSONObject p=item.optJSONObject("playable");return p!=null&&contentId(meta).equals(item.optString("id"))&&("movie".equals(meta.optString("media_type"))?"Movie".equals(item.optString("type"))&&meta.optString("title").equals(item.optString("title")):"Episode".equals(item.optString("type"))&&meta.optInt("season")==item.optInt("seasonNumber")&&meta.optInt("episode")==item.optInt("episodeNumber")&&meta.optString("series_name").equals(item.optString("showTitle")))&&Math.abs(meta.optDouble("duration")-p.optDouble("duration"))<=1&&meta.optString("expected_external_id").equals(p.optString("externalId"));}
@@ -140,7 +154,7 @@ final class AccountClient {
         JSONObject cached=publicId(known)?identities.get(known):null,retryFlags=null;double retryAt=0;
         if(cached!=null&&durationHint(cached,duration)){
             stage="known_event";retryFlags=flags(known);retryAt=System.currentTimeMillis()/1000.0;
-            try{rows.put(event(cached,retryFlags,retryAt));return result(rows,rejected,0);}
+            try{rows.put(clockedEvent(cached,retryFlags,retryAt));return result(rows,rejected,0);}
             catch(ValidationFailure|org.json.JSONException e){identities.remove(known);rejected.put(rejection(e,stage));revalidations=1;}
         }
         stage="shelf";JSONObject shelf=new JSONObject(get(SHELF+query(parameters),true)),data=shelf.optJSONObject("data"),s=data==null?null:data.optJSONObject("shelf");JSONArray items=candidates(s==null?null:s.optJSONArray("items"),known,duration);
@@ -153,8 +167,8 @@ final class AccountClient {
                 JSONObject personal=id.equals(known)&&retryFlags!=null?retryFlags:flags(id);double at=id.equals(known)&&retryFlags!=null?retryAt:System.currentTimeMillis()/1000.0;
                 if(!hasEvent(personal))continue;
                 JSONObject row;
-                stage="event";try{row=event(meta,personal,at);}
-                catch(ValidationFailure e){if(!reused||revalidations>=1)throw e;identities.remove(id);rejected.put(rejection(e,stage));revalidations++;meta=freshIdentity(item);stage="event";row=event(meta,personal,at);}
+                stage="event";try{row=clockedEvent(meta,personal,at);}
+                catch(ValidationFailure e){if(!reused||revalidations>=1)throw e;identities.remove(id);rejected.put(rejection(e,stage));revalidations++;meta=freshIdentity(item);stage="event";row=clockedEvent(meta,personal,at);}
                 // A rejected first event must never poison the long-lived identity cache.
                 remember(meta);rows.put(row);
             }catch(ValidationFailure|org.json.JSONException e){identities.remove(id);rejected.put(rejection(e,stage));}
