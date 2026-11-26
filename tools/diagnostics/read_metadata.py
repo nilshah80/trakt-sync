@@ -52,7 +52,7 @@ def redact_uri_queries(data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device", default="192.0.2.10:5555")
+    parser.add_argument("--device", required=True, help="Authorized ADB serial from adb devices -l (IP:port or USB serial)")
     parser.add_argument("--package", default="in.startv.hotstar", help="Package name, or * for all active media sessions")
     parser.add_argument("--reference", default="")
     parser.add_argument("--samples", type=int, default=1)

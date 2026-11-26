@@ -32,7 +32,7 @@ def now():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--host", default="192.0.2.10")
+    parser.add_argument("--host", required=True, help="TV address on your local network")
     parser.add_argument("--samples", type=int, default=12)
     parser.add_argument("--interval", type=float, default=5)
     parser.add_argument("--reference", default="")
@@ -79,7 +79,7 @@ def main():
     print(f"Saving Cast observations to {folder}", flush=True)
     try:
         cast = pychromecast.get_chromecast_from_host(
-            (args.host, 8009, UUID(int=0), "SHIELD Android TV", "Shield"),
+            (args.host, 8009, UUID(int=0), "Android TV", "Watch Sync diagnostics"),
             tries=2, retry_wait=1, timeout=4)
         # BaseController.send_message otherwise launches Default Media Receiver
         # when no current app exposes the media namespace. Observation must never launch.

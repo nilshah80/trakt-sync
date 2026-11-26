@@ -35,7 +35,7 @@ def request_trakt_readback(device, status):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device", default="192.0.2.10:5555")
+    parser.add_argument("--device", required=True, help="Authorized ADB serial from adb devices -l (IP:port or USB serial)")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     folder = args.output or ROOT / "captures" / ("monitor_" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))

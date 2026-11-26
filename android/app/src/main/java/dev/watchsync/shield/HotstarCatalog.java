@@ -20,14 +20,12 @@ final class HotstarCatalog {
     }
 
     final Store store;
-    final Http http;
     final Gateway gateway;
     final HashMap<String, Double> failedUntil = new HashMap<>();
     final HashSet<String> orderValidated = new HashSet<>();
 
     HotstarCatalog(Store store, Http http) {
         this.store = store;
-        this.http = http;
         gateway =
                 new Gateway() {
                     public JSONObject title(String id) throws Exception {
@@ -42,7 +40,6 @@ final class HotstarCatalog {
 
     HotstarCatalog(Store store, Gateway gateway) {
         this.store = store;
-        this.http = null;
         this.gateway = gateway;
     }
 
@@ -78,9 +75,12 @@ final class HotstarCatalog {
                 URI url = new URI(d.optString("url"));
                 Matcher path =
                         Pattern.compile("/in/shows/[^/]+/(\\d+)/[^/]+/(\\d+)/watch/?")
-                                .matcher(url.getPath() == null ? "" : url.getPath());
+                                .matcher(url.getRawPath() == null ? "" : url.getRawPath());
                 if ("https".equals(url.getScheme())
                         && "www.hotstar.com".equals(url.getHost())
+                        && url.getUserInfo() == null
+                        && (url.getPort() == -1 || url.getPort() == 443)
+                        && url.getFragment() == null
                         && path.matches()
                         && id.equals(path.group(2))) roots.add(path.group(1));
             }
@@ -142,7 +142,8 @@ final class HotstarCatalog {
                 new JSONObject()
                         .put(
                                 "User-Agent",
-                                "ShieldWatchSyncMetadataBot/0.1 (Googlebot-compatible; public metadata only)")
+                                "ShieldWatchSyncMetadataBot/0.1 (Googlebot-compatible; public"
+                                    + " metadata only)")
                         .put("Accept", "text/html");
         Http.Reply reply = Http.call("https://www.hotstar.com/in/" + id, headers, null, 4_000_000);
         if (reply.code != 200) throw new IllegalStateException("Public catalog HTTP " + reply.code);
@@ -273,7 +274,8 @@ final class HotstarCatalog {
             return null;
         }
         if ("movie".equals(provider.optString("media_type")))
-            return new HotstarMovieCatalog(store, http).resolve(point, provider);
+            return new HotstarMovieCatalog(store, path -> gateway.trakt(path))
+                    .resolve(point, provider);
         if (!numbered) {
             store.review(point, "Regular TV episode label unavailable");
             return null;
@@ -367,7 +369,8 @@ final class HotstarCatalog {
                     } else if (order.shifted) {
                         store.review(
                                 point,
-                                "Known season numbering differs; title variant needs two exact adjacent anchors");
+                                "Known season numbering differs; title variant needs two exact"
+                                    + " adjacent anchors");
                         continue;
                     }
                 }
@@ -399,7 +402,8 @@ final class HotstarCatalog {
                         .put("public_catalog_metadata", provider)
                         .put(
                                 "provenance",
-                                "Native automatic public canonical episode + structured TV metadata + unique exact Trakt match")
+                                "Native automatic public canonical episode + structured TV metadata"
+                                    + " + unique exact Trakt match")
                         .put("resolved_at", Store.now());
         m.put("episode_order_policy", 2)
                 .put("trakt_season", exact.get(0).getInt("season"))

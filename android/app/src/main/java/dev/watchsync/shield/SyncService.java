@@ -548,6 +548,8 @@ public class SyncService extends Service {
                                 } else catalogRetries.success(resolutionKey);
                             }
                         }
+                        if (mapping != null && "JioHotstar".equals(point.optString("app")))
+                            hotstarSource.remember(point, mapping);
                         if (mapping != null && "Prime Video".equals(point.optString("app")))
                             primeSource.remember(point);
                         if (mapping != null && "Plex".equals(point.optString("app")) && !serverPlex)
@@ -657,7 +659,8 @@ public class SyncService extends Service {
                         .put(
                                 "outbox",
                                 store.rows(
-                                        "SELECT action,status,count(*) AS count FROM outbox GROUP BY action,status"))
+                                        "SELECT action,status,count(*) AS count FROM outbox GROUP"
+                                            + " BY action,status"))
                         .put(
                                 "review_count",
                                 store.rows("SELECT count(*) AS count FROM reviews")
@@ -699,7 +702,9 @@ public class SyncService extends Service {
         s.put(
                 "recent_actions",
                 store.rows(
-                        "SELECT id,action,media_type,media_id,episode_id,progress,status,response,created FROM outbox ORDER BY id DESC LIMIT 8"));
+                        "SELECT"
+                            + " id,action,media_type,media_id,episode_id,progress,status,response,created"
+                            + " FROM outbox ORDER BY id DESC LIMIT 8"));
         s.put(
                 "recent_events",
                 store.rows("SELECT at,kind,data FROM events ORDER BY id DESC LIMIT 8"));
@@ -742,7 +747,8 @@ public class SyncService extends Service {
                                         ? "Playback paused"
                                         : phase.equals("setup_required")
                                                 ? "Setup required"
-                                                : "Watching for Netflix, JioHotstar, Sony LIV, Prime Video, Plex or Apple TV playback";
+                                                : "Watching for Netflix, JioHotstar, Sony LIV,"
+                                                      + " Prime Video, Plex or Apple TV playback";
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
                 .notify(1, notification(note));
     }

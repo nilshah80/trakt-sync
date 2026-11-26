@@ -24,15 +24,13 @@ public final class SelfTestRunner extends Instrumentation {
     int passed, failed;
     StringBuilder failures = new StringBuilder();
     String scope = "";
-    String liveCastPin = "", liveHotstarEpisode = "", liveHotstarPrior = "";
+    String liveCastPin = "";
 
     public void onCreate(Bundle args) {
         super.onCreate(args);
         if (args != null) {
             scope = args.getString("scope", "");
             liveCastPin = args.getString("live_cast_pin", "");
-            liveHotstarEpisode = args.getString("live_hotstar_episode", "");
-            liveHotstarPrior = args.getString("live_hotstar_prior", "");
         }
         start();
     }
@@ -105,7 +103,9 @@ public final class SelfTestRunner extends Instrumentation {
     boolean pauseCleared(double progress, String action, Http.Reply watching) throws Exception {
         fresh();
         db.db.execSQL(
-                "INSERT INTO outbox(id,viewing,action,episode_id,media_id,media_type,progress,status) VALUES(1,'fixture',?,1,1,'episode',?,'needs_review')",
+                "INSERT INTO"
+                    + " outbox(id,viewing,action,episode_id,media_id,media_type,progress,status)"
+                    + " VALUES(1,'fixture',?,1,1,'episode',?,'needs_review')",
                 new Object[] {action, progress});
         Writer writer =
                 new Writer(
@@ -290,7 +290,10 @@ public final class SelfTestRunner extends Instrumentation {
                     (method
                                     + " "
                                     + path
-                                    + " HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: "
+                                    + " HTTP/1.1\r\n"
+                                    + "Host: localhost\r\n"
+                                    + "Content-Type: application/json\r\n"
+                                    + "Content-Length: "
                                     + body.length
                                     + "\r\n\r\n")
                             .getBytes(StandardCharsets.US_ASCII));
@@ -314,13 +317,6 @@ public final class SelfTestRunner extends Instrumentation {
             return;
         }
 
-        if (!liveHotstarEpisode.isEmpty() || !liveHotstarPrior.isEmpty()) {
-            test(
-                    "Live public Hotstar catalog contract",
-                    () -> HotstarIdentityTests.live(this, liveHotstarPrior, liveHotstarEpisode));
-            finishTests();
-            return;
-        }
         test(
                 "early FINISHED remains partial",
                 () -> {
@@ -1663,7 +1659,8 @@ public final class SelfTestRunner extends Instrumentation {
                     check(rejected, "Ambiguous session selected");
                 });
         test(
-                "Plex server episode source is independent of missing Cast and redacts private data",
+                "Plex server episode source is independent of missing Cast and redacts private"
+                    + " data",
                 () -> {
                     JSONObject raw =
                             new JSONObject()
@@ -1952,13 +1949,18 @@ public final class SelfTestRunner extends Instrumentation {
                     b.write(
                             ("--"
                                             + boundary
-                                            + "\r\nContent-Disposition: form-data; name=\"thumb\"; filename=\"x.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n")
+                                            + "\r\n"
+                                            + "Content-Disposition: form-data; name=\"thumb\";"
+                                            + " filename=\"x.jpg\"\r\n"
+                                            + "Content-Type: image/jpeg\r\n\r\n")
                                     .getBytes(StandardCharsets.US_ASCII));
                     b.write(new byte[65536]);
                     b.write(
                             ("\r\n--"
                                             + boundary
-                                            + "\r\nContent-Disposition: form-data; name=\"payload\"\r\n\r\n"
+                                            + "\r\n"
+                                            + "Content-Disposition: form-data;"
+                                            + " name=\"payload\"\r\n\r\n"
                                             + hook("media.play", PLEX_A, 20).toString()
                                             + "\r\n--"
                                             + boundary
@@ -2034,7 +2036,8 @@ public final class SelfTestRunner extends Instrumentation {
                             "Existing callback lost");
                     check(
                             PlexAccount.hookUrls(
-                                                            "<MediaContainer><webhook url=\"https://example/a\"/></MediaContainer>")
+                                                            "<MediaContainer><webhook"
+                                                                + " url=\"https://example/a\"/></MediaContainer>")
                                                     .size()
                                             == 1
                                     && PlexAccount.hookUrls("{\"urls\":[]}").isEmpty(),
@@ -2271,7 +2274,8 @@ public final class SelfTestRunner extends Instrumentation {
                             "Dead listener disabled polling recovery");
                 });
         test(
-                "Verified Netflix local handoff completes prior Prime without waiting for account identity",
+                "Verified Netflix local handoff completes prior Prime without waiting for account"
+                    + " identity",
                 () -> {
                     fresh();
                     JSONObject m = mapping("prime:a");
@@ -2446,7 +2450,8 @@ public final class SelfTestRunner extends Instrumentation {
                             "Different account progression accepted");
                 });
         test(
-                "Netflix repeated aging snapshot cannot erase proof before the next coherent update",
+                "Netflix repeated aging snapshot cannot erase proof before the next coherent"
+                    + " update",
                 () -> {
                     NetflixSeekProof p = new NetflixSeekProof();
                     JSONObject m =
@@ -2496,7 +2501,8 @@ public final class SelfTestRunner extends Instrumentation {
                                     "Session token not strongly retained");
                             check(
                                     id.equals(source.sessionId(copy)),
-                                    "Same session changed identity after parcel/controller recreation");
+                                    "Same session changed identity after parcel/controller"
+                                        + " recreation");
                         } finally {
                             parcel.recycle();
                         }
@@ -2551,7 +2557,8 @@ public final class SelfTestRunner extends Instrumentation {
                             "Restart lost pending same-episode identity fence");
                 });
         test(
-                "Netflix long live hold restores its bound identity without trusting an old unattended viewing",
+                "Netflix long live hold restores its bound identity without trusting an old"
+                    + " unattended viewing",
                 () -> {
                     fresh();
                     double now = Store.now();
@@ -2615,7 +2622,8 @@ public final class SelfTestRunner extends Instrumentation {
                             "A valid one-minute endpoint shift blocked captured playback");
                 });
         test(
-                "Netflix minute jitter allowance cannot accept a substantially slower account clock",
+                "Netflix minute jitter allowance cannot accept a substantially slower account"
+                    + " clock",
                 () -> {
                     NetflixSeekProof p = new NetflixSeekProof();
                     JSONObject m =
@@ -2681,7 +2689,8 @@ public final class SelfTestRunner extends Instrumentation {
                             "Long-window allowance applied to a short window");
                 });
         test(
-                "Netflix stale different activity cannot replace the current episode when clocks coincide",
+                "Netflix stale different activity cannot replace the current episode when clocks"
+                    + " coincide",
                 () -> {
                     JSONObject old =
                             new JSONObject()
@@ -2745,7 +2754,8 @@ public final class SelfTestRunner extends Instrumentation {
                             source.resetOldId.equals("12")
                                     && source.accepted == null
                                     && source.seekProof.agreements == 0,
-                            "Old unfinished context bypassed the fresh three-bookmark proof or expired");
+                            "Old unfinished context bypassed the fresh three-bookmark proof or"
+                                + " expired");
                 });
         test(
                 "Netflix unfinished hint rejects completed future and incoherent resume entries",
@@ -2810,7 +2820,8 @@ public final class SelfTestRunner extends Instrumentation {
                             "Wrong old ID accepted");
                 });
         test(
-                "Netflix recent playing viewing seeds a guarded restart without requiring a new seek",
+                "Netflix recent playing viewing seeds a guarded restart without requiring a new"
+                    + " seek",
                 () -> {
                     fresh();
                     double now = Store.now();
@@ -3066,7 +3077,9 @@ public final class SelfTestRunner extends Instrumentation {
                     check(
                             Boolean.TRUE.equals(
                                     PlexWebhookDiagnostic.enabled(
-                                            "<MediaContainer><Setting id=\"WebHooksEnabled\" value=\"true\"/><Setting id=\"token\" value=\"private\"/></MediaContainer>")),
+                                            "<MediaContainer><Setting id=\"WebHooksEnabled\""
+                                                + " value=\"true\"/><Setting id=\"token\""
+                                                + " value=\"private\"/></MediaContainer>")),
                             "XML setting not read");
                 });
         test(
@@ -3083,7 +3096,9 @@ public final class SelfTestRunner extends Instrumentation {
                     boolean rejected = false;
                     try {
                         PlexWebhookDiagnostic.enabled(
-                                "<MediaContainer><Setting id=\"WebHooksEnabled\" value=\"true\"/><Setting id=\"webHooksEnabled\" value=\"false\"/></MediaContainer>");
+                                "<MediaContainer><Setting id=\"WebHooksEnabled\""
+                                    + " value=\"true\"/><Setting id=\"webHooksEnabled\""
+                                    + " value=\"false\"/></MediaContainer>");
                     } catch (IllegalArgumentException e) {
                         rejected = true;
                     }
@@ -3095,7 +3110,8 @@ public final class SelfTestRunner extends Instrumentation {
                     boolean rejected = false;
                     try {
                         PlexWebhookDiagnostic.enabled(
-                                "<!DOCTYPE x [<!ENTITY token SYSTEM 'file:///private'>]><MediaContainer/>");
+                                "<!DOCTYPE x [<!ENTITY token SYSTEM"
+                                    + " 'file:///private'>]><MediaContainer/>");
                     } catch (IllegalArgumentException e) {
                         rejected = true;
                     }

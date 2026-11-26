@@ -60,7 +60,7 @@ final class CatalogBoundary {
                             && ("native_hotstar_pinned_cast".equals(source)
                                     || "native_hotstar_matching_mediasession_and_cast"
                                             .equals(source)
-                                    || "native_hotstar_public_episode_and_mediasession_and_cast"
+                                    || "native_hotstar_bound_asset_and_mediasession_and_cast"
                                             .equals(source))
                     ? id
                     : "";

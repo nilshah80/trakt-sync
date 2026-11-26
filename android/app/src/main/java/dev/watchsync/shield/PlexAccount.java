@@ -73,7 +73,7 @@ class PlexAccount {
                         .put("X-Plex-Product", "Shield Watch Sync")
                         .put("X-Plex-Version", BuildConfig.VERSION_NAME)
                         .put("X-Plex-Platform", "Android")
-                        .put("X-Plex-Device", "Shield TV")
+                        .put("X-Plex-Device", android.os.Build.MODEL)
                         .put("X-Plex-Device-Name", "Shield Watch Sync")
                         .put("X-Plex-Client-Identifier", c.getString("client_id"));
         if (!token.isEmpty()) h.put("X-Plex-Token", token);

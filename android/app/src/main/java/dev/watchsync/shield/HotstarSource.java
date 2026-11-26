@@ -41,11 +41,13 @@ final class HotstarSource {
 
     static JSONObject ids(String value) throws Exception {
         URI uri = new URI(value == null ? "" : value);
-        String host = uri.getHost();
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
         if (!"https".equals(uri.getScheme())
-                || host == null
-                || !host.toLowerCase(Locale.ROOT).endsWith(".cdn.hotstar.com")
-                || uri.getUserInfo() != null)
+                || !(host.endsWith(".cdn.hotstar.com")
+                        || host.matches("hses[0-9]{1,2}\\.hotstar\\.com"))
+                || uri.getUserInfo() != null
+                || uri.getPort() != -1 && uri.getPort() != 443
+                || uri.getFragment() != null)
             throw new IllegalArgumentException("Unrecognized Hotstar media origin");
         String path = uri.getRawPath() == null ? "" : uri.getRawPath();
         Matcher m =
@@ -146,6 +148,48 @@ final class HotstarSource {
         return poll(cast, () -> localSessions());
     }
 
+    void remember(JSONObject point, JSONObject mapping) throws Exception {
+        if (identity == null
+                || "movie".equals(mapping.optString("media_type"))
+                || !"native_hotstar_pinned_cast".equals(point.optString("source"))) return;
+        try {
+            remember(point, mapping, () -> localSessions());
+        } catch (SecurityException unavailable) {
+            // Rich Cast identity remains usable without optional local metadata access.
+        }
+    }
+
+    void remember(JSONObject point, JSONObject mapping, LocalSessions sessions) throws Exception {
+        if (identity == null
+                || "movie".equals(mapping.optString("media_type"))
+                || !"native_hotstar_pinned_cast".equals(point.optString("source"))) return;
+        JSONArray locals = sessions.read();
+        JSONObject match = null;
+        for (int i = 0; i < locals.length(); i++) {
+            JSONObject local = locals.getJSONObject(i);
+            if (!"in.startv.hotstar".equals(local.optString("package"))) continue;
+            if (match != null
+                    || local.optBoolean("ad_break")
+                    || !point.optString("title").equals(local.optString("title"))
+                    || !Double.isFinite(
+                            PlaybackClocks.matchedCast(
+                                    point.optDouble("position"),
+                                    local.optDouble("raw_position"),
+                                    local.optDouble("projected_position")))
+                    || !Double.isFinite(local.optDouble("duration"))
+                    || Math.abs(point.optDouble("duration") - local.optDouble("duration")) > 1
+                    || !PlaybackClocks.stateAgrees(
+                            point.optString("state"), local.optInt("state_code"))) return;
+            match = local;
+        }
+        if (match != null)
+            identity.bind(
+                    match.optString("uri"),
+                    point.optString("title"),
+                    point,
+                    mapping.optJSONObject("public_catalog_metadata"));
+    }
+
     JSONObject poll(JSONObject cast, LocalSessions sessions) throws Exception {
         if ("IDLE".equals(cast.optString("state"))) {
             if (!held
@@ -235,7 +279,7 @@ final class HotstarSource {
                             .put(
                                     "source",
                                     recovered
-                                            ? "native_hotstar_public_episode_and_mediasession_and_cast"
+                                            ? "native_hotstar_bound_asset_and_mediasession_and_cast"
                                             : "native_hotstar_matching_mediasession_and_cast");
         }
         if (result == null) return hold(cast, "hotstar_local_metadata_unavailable");

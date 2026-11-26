@@ -88,6 +88,42 @@ final class HotstarMovieTests {
 
     static void run(SelfTestRunner r) {
         r.test(
+                "Hotstar catalog routes explicit Movie metadata through the same verified gateway",
+                () -> {
+                    r.fresh();
+                    HotstarCatalog catalog =
+                            new HotstarCatalog(
+                                    r.db,
+                                    new HotstarCatalog.Gateway() {
+                                        public JSONObject title(String id) throws Exception {
+                                            check(
+                                                    ID.equals(id),
+                                                    "Movie request changed provider identity");
+                                            return meta(r);
+                                        }
+
+                                        public Http.Reply trakt(String path) throws Exception {
+                                            return new Http.Reply(
+                                                    200,
+                                                    path.startsWith("/search/movie?")
+                                                            ? new JSONArray()
+                                                                    .put(
+                                                                            new JSONObject()
+                                                                                    .put(
+                                                                                            "movie",
+                                                                                            movie()))
+                                                                    .toString()
+                                                            : movie().toString(),
+                                                    60);
+                                        }
+                                    });
+                    JSONObject result = catalog.resolve(point());
+                    check(
+                            result.getLong("trakt_movie_id") == 1395659
+                                    && "movie".equals(result.getString("media_type")),
+                            "Shared catalog failed explicit Movie routing");
+                });
+        r.test(
                 "Hotstar Movie fixture has explicit type canonical ID year and runtime",
                 () -> {
                     JSONObject m = meta(r);

@@ -32,7 +32,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--enable-writer", action="store_true")
     parser.add_argument("--replace-credentials", action="store_true", help="Explicitly replace revoked/reauthorized Trakt credentials for the same account")
-    parser.add_argument("--device", default="192.0.2.10:5555")
+    parser.add_argument("--device", required=True, help="Authorized ADB serial from adb devices -l (IP:port or USB serial)")
     parser.add_argument("--cast-pin-file", type=Path, required=True, help="Verified receiver SHA-256 certificate fingerprint")
     parser.add_argument("--import-legacy-state", type=Path)
     args = parser.parse_args()
@@ -51,7 +51,7 @@ def main():
     state = legacy_state(args.import_legacy_state) if args.import_legacy_state else {"kv": {}, "mappings": []}
     payload = json.dumps({"config": config, "state": state, "replace_credentials": args.replace_credentials}).encode()
     command = ["adb", "-s", args.device]
-    remote = "run-as " + PACKAGE + " sh -c 'umask 077; cat > files/bootstrap.json'"
+    remote = "run-as " + PACKAGE + " sh -c 'umask 077; mkdir -p files; cat > files/bootstrap.json'"
     subprocess.run([*command, "shell", "-T", remote], input=payload, capture_output=True, check=True, timeout=20)
     result = subprocess.run([*command, "shell", "am", "start-foreground-service", "-n", PACKAGE + "/.SyncService",
                              "-a", "dev.watchsync.IMPORT"], capture_output=True, text=True, check=True, timeout=20)

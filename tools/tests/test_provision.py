@@ -22,7 +22,7 @@ class ProvisionTests(unittest.TestCase):
                 root = Path(folder)
                 pin = root / "pin.txt"
                 pin.write_text("a" * 64)
-                argv = ["provision", "--enable-writer", "--cast-pin-file", str(pin)]
+                argv = ["provision", "--device", "test-tv:5555", "--enable-writer", "--cast-pin-file", str(pin)]
                 if replace:
                     argv.append("--replace-credentials")
                 with patch.object(provision, "ROOT", root), patch.object(provision, "load_env", return_value=env), \
@@ -34,6 +34,7 @@ class ProvisionTests(unittest.TestCase):
                 self.assertEqual(payload["config"]["refresh_token"], env["TRAKT_REFRESH_TOKEN"])
                 self.assertNotIn("fixture-private", output.getvalue())
                 for call in run.call_args_list:
+                    self.assertEqual(call.args[0][:3], ["adb", "-s", "test-tv:5555"])
                     self.assertNotIn("fixture-private", str(call.args))
 
 
