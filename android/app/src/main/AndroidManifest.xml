@@ -1,0 +1,33 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.watchsync.shield" android:versionCode="78" android:versionName="0.5.1">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+  <uses-permission android:name="android.permission.READ_TV_LISTINGS"/>
+  <uses-permission android:name="android.permission.DUMP"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+  <queries><package android:name="com.netflix.ninja"/><package android:name="com.plexapp.android"/><package android:name="com.apple.atve.androidtv.appletv"/></queries>
+  <uses-feature android:name="android.software.leanback" android:required="true"/>
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+  <application android:label="Shield Watch Sync" android:icon="@mipmap/watchsync_launcher" android:banner="@mipmap/watchsync_banner" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:debuggable="true" android:usesCleartextTraffic="false">
+    <activity android:name=".MainActivity" android:exported="true" android:icon="@mipmap/watchsync_launcher" android:banner="@mipmap/watchsync_banner">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <activity android:name=".PlexWebhookActivity" android:exported="true"/>
+    <activity android:name=".PlexLinkActivity" android:exported="true"/>
+    <activity android:name=".AccountsActivity" android:exported="false"/>
+    <activity android:name="dev.watchsync.netflix.SignInActivity" android:exported="false" android:process=":netflix_signin" android:windowSoftInputMode="adjustResize"/>
+    <activity android:name="dev.watchsync.apple.SignInActivity" android:exported="false" android:process=":apple_signin" android:windowSoftInputMode="adjustResize"/>
+    <service android:name="dev.watchsync.netflix.ReadService" android:exported="false" android:process=":netflix_reader" android:stopWithTask="false"/>
+    <service android:name="dev.watchsync.apple.ReadService" android:exported="false" android:process=":apple_reader" android:stopWithTask="false"/>
+    <provider android:name="dev.watchsync.netflix.AccountProvider" android:authorities="dev.watchsync.shield.accounts.netflix" android:exported="false" android:process=":netflix_reader"/>
+    <provider android:name="dev.watchsync.apple.AccountProvider" android:authorities="dev.watchsync.shield.accounts.apple" android:exported="false" android:process=":apple_reader"/>
+    <service android:name=".SyncService" android:exported="true" android:permission="android.permission.DUMP" android:stopWithTask="false"/>
+    <service android:name=".PlaybackAccess" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter></service>
+    <service android:name=".ApplePlayerLabelService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:label="Apple TV playback metadata">
+      <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+      <meta-data android:name="android.accessibilityservice" android:resource="@xml/apple_playback_accessibility"/>
+    </service>
+    <receiver android:name=".BootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter></receiver>
+  </application>
+</manifest>

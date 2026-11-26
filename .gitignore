@@ -3,7 +3,6 @@
 .env.*
 !.env.example
 *.env.lock
-/native/private/
 *.p12
 *.jks
 *.keystore
@@ -20,7 +19,6 @@ session.bin
 /poc_results.json
 /RUNNING_POC.txt
 /Personal_Watch_Sync_PoC_Plan.pdf
-/diagnostics/hotstar_catalog_cache.json
 *.log
 *.db
 *.db-*
@@ -35,7 +33,6 @@ session.bin
 /.android-sdk/
 build/
 build-tests/
-/native/build-*/
 .gradle/
 local.properties
 __pycache__/
@@ -64,3 +61,7 @@ htmlcov/
 *.swp
 *.swo
 *~
+
+# Android signing and reference files after the source-layout migration
+/android/private/
+/docs/reference/Personal_Watch_Sync_PoC_Plan.pdf

@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Build the Java Android app or isolated instrumentation tests with the pinned SDK."""
+
+import argparse
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+ANDROID = ROOT / "android"
+APP = ANDROID / "app"
+MAIN = APP / "src/main"
+TEST = APP / "src/androidTest"
+SDK = ROOT / ".android-sdk"
+TOOLS = SDK / "build-tools/35.0.0"
+PLATFORM = SDK / "platforms/android-30/android.jar"
+NS = "{http://schemas.android.com/apk/res/android}"
+
+
+def run(*args):
+    subprocess.run([str(arg) for arg in args], cwd=ROOT, check=True)
+
+
+def manifest(build, tests, reader, debug):
+    ET.register_namespace("android", NS[1:-1])
+    tree = ET.parse(MAIN / "AndroidManifest.xml")
+    root = tree.getroot()
+    app = root.find("application")
+    app.set(NS + "debuggable", "true" if tests or debug else "false")
+    if tests:
+        package = "dev.watchsync.shield.tests" + ("." + reader if reader else "")
+        runner = (f"dev.watchsync.{reader}.AccountClientTests" if reader
+                  else "dev.watchsync.shield.SelfTestRunner")
+        root.set("package", package)
+        for child in list(app):
+            app.remove(child)
+        app.set(NS + "label", "Watch Sync isolated tests")
+        ET.SubElement(app, "service", {NS + "name": "dev.watchsync.shield.LifecycleTestService", NS + "exported": "false"})
+        instrument = ET.SubElement(root, "instrumentation")
+        instrument.set(NS + "name", runner)
+        instrument.set(NS + "targetPackage", package)
+    else:
+        for instrument in root.findall("instrumentation"):
+            root.remove(instrument)
+    target = build / "AndroidManifest.xml"
+    tree.write(target, encoding="utf-8", xml_declaration=True)
+    return target
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--tests-only", action="store_true")
+    mode.add_argument("--reader-tests", choices=("netflix", "apple"))
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--debug", action="store_true", help="Allow ADB provisioning/run-as during development")
+    variant.add_argument("--release", action="store_true", help="Build a non-debuggable APK (explicit only)")
+    args = parser.parse_args()
+    tests = args.tests_only or bool(args.reader_tests)
+    debug = not args.release
+    if tests and (args.debug or args.release):
+        parser.error("Instrumentation packages have their own isolated build mode")
+    name = ("tests-" + args.reader_tests if args.reader_tests else "tests") if tests else ("debug" if debug else "release")
+    build = APP / "build" / name
+    if not PLATFORM.is_file() or not (TOOLS / "aapt2").is_file():
+        parser.error("SDK missing; run tools/android/setup_sdk.py first")
+    if build.exists():
+        shutil.rmtree(build)
+    for directory in (build / "classes", build / "generated", build / "dex", ANDROID / "private"):
+        directory.mkdir(parents=True, exist_ok=True)
+    run(TOOLS / "aapt2", "compile", "--dir", MAIN / "res", "-o", build / "resources.zip")
+    run(TOOLS / "aapt2", "link", "-o", build / "resources.apk", "--manifest",
+        manifest(build, tests, args.reader_tests, debug), "-I", PLATFORM,
+        "--java", build / "generated", "--custom-package", "dev.watchsync.shield", build / "resources.zip")
+    version = ET.parse(MAIN / "AndroidManifest.xml").getroot().get(NS + "versionName")
+    generated = build / "generated/dev/watchsync/shield/BuildConfig.java"
+    generated.parent.mkdir(parents=True, exist_ok=True)
+    generated.write_text("package dev.watchsync.shield;\npublic final class BuildConfig {\n"
+                         + "    public static final String VERSION_NAME = " + json.dumps(version) + ";\n}\n")
+    sources = sorted((MAIN / "java").rglob("*.java"))
+    if tests:
+        sources += sorted((TEST / "java").rglob("*.java"))
+    sources += sorted((build / "generated").rglob("*.java"))
+    run("javac", "--release", "8", "-classpath", PLATFORM, "-d", build / "classes", *sources)
+    run("java", "-cp", TOOLS / "lib/d8.jar", "com.android.tools.r8.D8", "--lib", PLATFORM,
+        "--min-api", "26", "--output", build / "dex", *sorted((build / "classes").rglob("*.class")))
+    unsigned = build / "unsigned.apk"
+    unsigned.write_bytes((build / "resources.apk").read_bytes())
+    with zipfile.ZipFile(unsigned, "a", zipfile.ZIP_DEFLATED) as archive:
+        archive.write(build / "dex/classes.dex", "classes.dex")
+        if tests:
+            for item in sorted((TEST / "assets").rglob("*")):
+                if item.is_file():
+                    archive.write(item, "assets/" + str(item.relative_to(TEST / "assets")))
+    aligned = build / "aligned.apk"
+    run(TOOLS / "zipalign", "-p", "-f", "4", unsigned, aligned)
+    keystore = ANDROID / "private/debug.p12"
+    if not keystore.exists():
+        run("keytool", "-genkeypair", "-keystore", keystore, "-storepass", "android", "-keypass", "android",
+            "-alias", "androiddebugkey", "-keyalg", "RSA", "-keysize", "2048", "-validity", "3650",
+            "-dname", "CN=Shield Watch Sync")
+        keystore.chmod(0o600)
+    apk_name = "watchsync-isolated-tests.apk" if tests else ("watchsync-shield-debug.apk" if debug else "watchsync-shield.apk")
+    apk = build / apk_name
+    run(TOOLS / "apksigner", "sign", "--ks", keystore, "--ks-pass", "pass:android",
+        "--ks-key-alias", "androiddebugkey", "--out", apk, aligned)
+    run(TOOLS / "apksigner", "verify", "--verbose", apk)
+    print("APK:", apk)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as failure:
+        raise SystemExit(failure.returncode) from None
