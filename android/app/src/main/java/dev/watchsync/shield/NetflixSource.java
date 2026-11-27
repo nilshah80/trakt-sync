@@ -223,6 +223,107 @@ final class NetflixSource {
                 || same && continuousIdentity(hint, accepted, position, now, readAt);
     }
 
+    static boolean legacyHintEligible(
+            JSONObject hint,
+            JSONObject pinned,
+            JSONObject accepted,
+            JSONObject prior,
+            double reset,
+            String oldId,
+            double now) {
+        if (!episodeIdentity(hint) || !episodeIdentity(pinned)) return false;
+        if (hint.optLong("netflix_id") == pinned.optLong("netflix_id")
+                && (hint.optInt("season") != pinned.optInt("season")
+                        || hint.optInt("episode") != pinned.optInt("episode")
+                        || !hint.optString("show").equals(pinned.optString("show")))) return false;
+        if (accepted != null) {
+            return accepted.optBoolean("legacy_bound_metadata_correlated")
+                    && hint.optLong("netflix_id") == accepted.optLong("netflix_id")
+                    && hint.optLong("netflix_id") == pinned.optLong("netflix_id")
+                    && hint.optInt("season") == accepted.optInt("season")
+                    && hint.optInt("episode") == accepted.optInt("episode")
+                    && hint.optString("show").equals(accepted.optString("show"));
+        }
+        if (reset <= 0
+                || now < reset
+                || now - reset > 900
+                || oldId.isEmpty()
+                || !oldId.equals("" + pinned.optLong("netflix_id"))
+                || prior == null
+                || prior.optBoolean("ended")
+                || prior.optBoolean("completed")) return false;
+        JSONObject mapping = prior.optJSONObject("mapping");
+        double duration = mapping == null ? 0 : mapping.optDouble("duration");
+        if (mapping == null
+                || !(duration > 0 && duration <= 86400)
+                || !mapping.optString("provider_id").equals("netflix:" + oldId)
+                || mapping.optInt("season") != pinned.optInt("season")
+                || mapping.optInt("episode") != pinned.optInt("episode")
+                || mapping.optString("show").isEmpty()
+                || !MediaNames.normalized(mapping.optString("show"))
+                        .equals(MediaNames.normalized(pinned.optString("show")))
+                || !hint.optString("show").equals(pinned.optString("show"))
+                || Math.abs(duration - pinned.optDouble("metadata_duration_raw")) > 1) return false;
+        if (hint.optLong("netflix_id") == pinned.optLong("netflix_id"))
+            return hint.optInt("season") == pinned.optInt("season")
+                    && hint.optInt("episode") == pinned.optInt("episode");
+        // Only the exact published successor in this series can bridge a stale
+        // activity row. A title guess, skipped episode or partial viewing cannot.
+        double priorPosition = prior.optDouble("position");
+        return Double.isFinite(priorPosition)
+                && priorPosition <= duration + 5
+                && priorPosition / duration >= .9
+                && hint.optInt("season") == pinned.optInt("season")
+                && hint.optInt("episode") == pinned.optInt("episode") + 1;
+    }
+
+    JSONObject legacyIdentity(
+            JSONObject activity,
+            JSONObject hint,
+            JSONObject pinned,
+            double position,
+            double now,
+            double readAt,
+            String token)
+            throws Exception {
+        String known = accepted == null ? resetOldId : "" + accepted.optLong("netflix_id");
+        boolean bound =
+                legacyHintEligible(
+                        hint, pinned, accepted, store.get("active"), resetAt, known, now);
+        JSONObject candidate = bound ? hint : activity;
+        boolean verified =
+                bound
+                        ? accepted != null
+                                        && continuousIdentity(hint, accepted, position, now, readAt)
+                                || historyProof.correlate(
+                                        hint, localPlaying, position, now, readAt, resetAt, token)
+                        : historyProof.observe(
+                                activity,
+                                accepted,
+                                localPlaying,
+                                position,
+                                now,
+                                readAt,
+                                resetAt,
+                                known,
+                                token);
+        if (!verified) return null;
+        JSONObject result =
+                new JSONObject(candidate.toString()).put("legacy_progress_correlated", true);
+        if (bound) result.put("legacy_bound_metadata_correlated", true);
+        if (accepted == null) {
+            resetAt = 0;
+            resetOldId = "";
+            seekProof.clear();
+            store.event(
+                    "netflix_legacy_progress_correlated",
+                    new JSONObject()
+                            .put("netflix_id", result.optLong("netflix_id"))
+                            .put("proof", historyProof.status()));
+        }
+        return result;
+    }
+
     JSONObject snapshot() throws Exception {
         try (Cursor c = context.getContentResolver().query(URI, null, null, null, null)) {
             return c != null && c.moveToFirst() ? new JSONObject(c.getString(0)) : new JSONObject();
@@ -439,32 +540,8 @@ final class NetflixSource {
                     pinned = sample.optJSONObject("known_episode_candidate");
             hint = h == null ? null : h.optJSONObject("candidate");
             if (NetflixHistoryProof.legacy(sample.optString("history_source"))) {
-                String known = accepted == null ? resetOldId : "" + accepted.optLong("netflix_id");
-                if (historyProof.observe(
-                        newest,
-                        accepted,
-                        localPlaying,
-                        position,
-                        now,
-                        readAt,
-                        resetAt,
-                        known,
-                        token)) {
-                    legacyVerified = true;
-                    newest =
-                            new JSONObject(newest.toString())
-                                    .put("legacy_progress_correlated", true);
-                    if (accepted == null) {
-                        resetAt = 0;
-                        resetOldId = "";
-                        seekProof.clear();
-                        store.event(
-                                "netflix_legacy_progress_correlated",
-                                new JSONObject()
-                                        .put("netflix_id", newest.optLong("netflix_id"))
-                                        .put("proof", historyProof.status()));
-                    }
-                } else newest = null;
+                newest = legacyIdentity(newest, hint, pinned, position, now, readAt, token);
+                legacyVerified = newest != null;
                 // Current-episode hints and pinned candidates cannot bypass the
                 // legacy route's repeated, device-bound progress proof.
                 pinned = null;

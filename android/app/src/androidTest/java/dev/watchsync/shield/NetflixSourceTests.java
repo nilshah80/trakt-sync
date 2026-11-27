@@ -15,7 +15,218 @@ final class NetflixSourceTests {
         PlaybackState.STATE_CONNECTING
     };
 
+    static JSONObject episode(long id, int number, double bookmark) throws Exception {
+        return NetflixHistoryProofTests.meta(bookmark)
+                .put("netflix_id", id)
+                .put("show", "Synthetic Series")
+                .put("episode", number);
+    }
+
+    static NetflixSource legacySource(SelfTestRunner r) throws Exception {
+        r.fresh();
+        NetflixSource source = new NetflixSource(r.getTargetContext(), r.db);
+        r.db.put(
+                "active",
+                new JSONObject()
+                        .put(
+                                "mapping",
+                                new JSONObject()
+                                        .put("provider_id", "netflix:12")
+                                        .put("show", "Synthetic Series")
+                                        .put("season", 1)
+                                        .put("episode", 6)
+                                        .put("duration", 2700))
+                        .put("position", 2500)
+                        .put("last_seen", 1995));
+        source.resetAt = 2000;
+        source.resetOldId = "12";
+        source.localPlaying = true;
+        return source;
+    }
+
     static void run(SelfTestRunner r) {
+        r.test(
+                "Netflix legacy bound hints reject missing or conflicting prior identity",
+                () -> {
+                    for (String invalid :
+                            new String[] {
+                                "cold", "no-reset", "future-reset", "expired", "other-provider",
+                                "partial", "ended", "completed", "wrong-pinned", "wrong-series",
+                                "skip", "season", "hidden", "runtime", "old-coordinates"
+                            }) {
+                        NetflixSource source = legacySource(r);
+                        JSONObject hint = episode(13, 7, 60), pinned = episode(12, 6, 2500);
+                        JSONObject prior = r.db.get("active");
+                        switch (invalid) {
+                            case "cold":
+                                prior = null;
+                                break;
+                            case "no-reset":
+                                source.resetAt = 0;
+                                break;
+                            case "future-reset":
+                                source.resetAt = 2200;
+                                break;
+                            case "expired":
+                                source.resetAt = 1000;
+                                break;
+                            case "other-provider":
+                                prior.getJSONObject("mapping").put("provider_id", "plex:12");
+                                break;
+                            case "partial":
+                                prior.put("position", 1200);
+                                break;
+                            case "ended":
+                                prior.put("ended", true);
+                                break;
+                            case "completed":
+                                prior.put("completed", true);
+                                break;
+                            case "wrong-pinned":
+                                pinned.put("netflix_id", 99);
+                                break;
+                            case "wrong-series":
+                                hint.put("show", "Another Series");
+                                break;
+                            case "skip":
+                                hint.put("episode", 8);
+                                break;
+                            case "season":
+                                hint.put("season", 2);
+                                break;
+                            case "hidden":
+                                hint.put("hidden_episode_numbers", true);
+                                break;
+                            case "runtime":
+                                pinned.put("metadata_duration_raw", 2600);
+                                break;
+                            case "old-coordinates":
+                                prior.getJSONObject("mapping").put("episode", 5);
+                                break;
+                        }
+                        SelfTestRunner.check(
+                                !NetflixSource.legacyHintEligible(
+                                        hint, pinned, null, prior, source.resetAt, "12", 2060),
+                                "Invalid bound hint accepted: " + invalid);
+                    }
+                });
+        r.test(
+                "Netflix legacy bound metadata cannot bypass playback and publication clock proof",
+                () -> {
+                    for (String invalid :
+                            new String[] {
+                                "paused",
+                                "empty-token",
+                                "token-change",
+                                "duplicate",
+                                "frozen",
+                                "stale",
+                                "future",
+                                "unrelated-clock"
+                            }) {
+                        NetflixSource source = legacySource(r);
+                        if (invalid.equals("paused")) source.localPlaying = false;
+                        for (int mark : new int[] {60, 120, 180}) {
+                            double bookmark =
+                                    invalid.equals("frozen") || invalid.equals("duplicate")
+                                            ? 60
+                                            : mark;
+                            double position =
+                                    invalid.equals("unrelated-clock") ? mark + 600 : mark + 20;
+                            double read = 2000 + mark;
+                            if (invalid.equals("duplicate")) read = 2060;
+                            if (invalid.equals("stale")) read -= 200;
+                            if (invalid.equals("future")) read += 10;
+                            String token =
+                                    invalid.equals("empty-token")
+                                            ? ""
+                                            : invalid.equals("token-change") && mark == 180
+                                                    ? "other-token"
+                                                    : "local-token";
+                            SelfTestRunner.check(
+                                    source.legacyIdentity(
+                                                    episode(12, 6, 2500),
+                                                    episode(13, 7, bookmark),
+                                                    episode(12, 6, 2500),
+                                                    position,
+                                                    2000 + mark,
+                                                    read,
+                                                    token)
+                                            == null,
+                                    "Invalid clock gained autoplay identity: " + invalid);
+                        }
+                    }
+                });
+        r.test(
+                "Netflix legacy known resume needs proof and established hint continuity stays"
+                    + " fresh",
+                () -> {
+                    NetflixSource source = legacySource(r);
+                    for (int mark : new int[] {60, 120, 180}) {
+                        JSONObject result =
+                                source.legacyIdentity(
+                                        episode(12, 6, 2500),
+                                        episode(12, 6, mark),
+                                        episode(12, 6, mark),
+                                        mark + 20,
+                                        2000 + mark,
+                                        2000 + mark,
+                                        "local-token");
+                        SelfTestRunner.check(
+                                (result != null) == (mark == 180),
+                                "Known resume skipped proof or failed to restore");
+                        if (result != null) source.accepted = result;
+                    }
+                    SelfTestRunner.check(
+                            source.legacyIdentity(
+                                            episode(12, 6, 2500),
+                                            episode(12, 6, 180),
+                                            episode(12, 6, 180),
+                                            205,
+                                            2185,
+                                            2185,
+                                            "local-token")
+                                    != null,
+                            "Verified metadata needed another three publications");
+                    JSONObject conflict =
+                            source.legacyIdentity(
+                                    episode(12, 6, 2500),
+                                    episode(12, 7, 180),
+                                    episode(12, 6, 180),
+                                    205,
+                                    2190,
+                                    2190,
+                                    "local-token");
+                    SelfTestRunner.check(
+                            conflict == null || conflict.optInt("episode") == 6,
+                            "Conflicting numbering reused verified identity");
+                });
+        r.test(
+                "Netflix legacy autoplay correlates exact next-episode metadata despite stale"
+                    + " activity",
+                () -> {
+                    NetflixSource source = legacySource(r);
+                    for (int mark : new int[] {60, 120, 180}) {
+                        JSONObject result =
+                                source.legacyIdentity(
+                                        episode(12, 6, 2500),
+                                        episode(13, 7, mark),
+                                        episode(12, 6, 2500),
+                                        mark + 20,
+                                        2000 + mark,
+                                        2000 + mark,
+                                        "local-token");
+                        SelfTestRunner.check(
+                                (result != null) == (mark == 180),
+                                "Hint bypassed proof or stale activity blocked correlated"
+                                    + " autoplay");
+                        if (result != null)
+                            SelfTestRunner.check(
+                                    result.optLong("netflix_id") == 13,
+                                    "Previous episode reused for autoplay");
+                    }
+                });
+
         r.test(
                 "Netflix seek and skip states are buffering, never terminal",
                 () -> {

@@ -55,13 +55,24 @@ public final class NetflixHistoryProof {
         if (accepted != null
                 && accepted.optLong("netflix_id") == meta.optLong("netflix_id")
                 && resetAt == 0) return true;
-        if (!playing
-                || session.isEmpty()
-                || meta.optLong("netflix_id") <= 0
-                || !NetflixSource.coherent(meta, position, now, readAt, 0, "")) {
+        return correlate(meta, playing, position, now, readAt, resetAt, session);
+    }
+
+    // Callers must establish a verified prior identity before using metadata
+    // without an activity event. Clock proof still requires three publications.
+    boolean correlate(
+            JSONObject meta,
+            boolean playing,
+            double position,
+            double now,
+            double readAt,
+            double resetAt,
+            String session) {
+        if (!playing || session.isEmpty() || !NetflixSource.episodeIdentity(meta)) {
             clear();
             return false;
         }
+        String id = "" + meta.optLong("netflix_id");
         if (!candidate.equals(id) || !token.equals(session) || reset != resetAt) {
             clock.clear();
             candidate = id;
@@ -69,6 +80,8 @@ public final class NetflixHistoryProof {
             reset = resetAt;
             began = resetAt > 0 ? resetAt : readAt;
         }
+        // The clock validates each distinct HTTP snapshot. Re-reading its aging
+        // bookmark must not erase already collected proof between publications.
         return clock.observe(meta, position, now, readAt, began, id, session);
     }
 

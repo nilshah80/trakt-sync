@@ -34,6 +34,64 @@ final class NetflixHistoryProofTests {
 
     static void run(SelfTestRunner r) {
         r.test(
+                "Netflix legacy proof survives aging duplicate snapshots between minute bookmarks",
+                () -> {
+                    NetflixHistoryProof proof = new NetflixHistoryProof();
+                    for (int mark = 60; mark <= 180; mark += 60) {
+                        double read = 1000 + mark, position = mark + 60;
+                        boolean verified =
+                                proof.observe(
+                                        meta(mark),
+                                        null,
+                                        true,
+                                        position,
+                                        read,
+                                        read,
+                                        0,
+                                        "",
+                                        "local-token");
+                        check(
+                                verified == (mark == 180),
+                                "Three advancing bookmarks were lost or accepted too early");
+                        if (mark < 180) {
+                            for (int age : new int[] {5, 20, 35, 50})
+                                check(
+                                        !proof.observe(
+                                                meta(mark),
+                                                null,
+                                                true,
+                                                position + age,
+                                                read + age,
+                                                read,
+                                                0,
+                                                "",
+                                                "local-token"),
+                                        "Repeated read became fresh proof");
+                        }
+                    }
+                });
+        r.test(
+                "Netflix legacy distinct incoherent snapshots still reset advancing proof",
+                () -> {
+                    NetflixHistoryProof proof = new NetflixHistoryProof();
+                    check(
+                            !proof.observe(
+                                    meta(60), null, true, 120, 1060, 1060, 0, "", "local-token"),
+                            "Initial snapshot accepted");
+                    check(
+                            !proof.observe(
+                                    meta(120), null, true, 180, 1120, 1120, 0, "", "local-token"),
+                            "Only two snapshots accepted");
+                    check(
+                            !proof.observe(
+                                    meta(120), null, true, 240, 1180, 1180, 0, "", "local-token"),
+                            "New incoherent snapshot accepted");
+                    check(
+                            !proof.observe(
+                                    meta(180), null, true, 240, 1185, 1185, 0, "", "local-token"),
+                            "Incoherent sample did not reset proof");
+                });
+        r.test(
                 "Netflix metadata bridge recognizes only the two approved activity routes",
                 () -> {
                     check(
@@ -119,7 +177,8 @@ final class NetflixHistoryProofTests {
                                 "Old account activity guessed current playback");
                 });
         r.test(
-                "Netflix legacy cold worker can correlate an older initial event to the live start origin",
+                "Netflix legacy cold worker can correlate an older initial event to the live start"
+                    + " origin",
                 () -> {
                     NetflixHistoryProof p = new NetflixHistoryProof();
                     check(
@@ -127,7 +186,8 @@ final class NetflixHistoryProofTests {
                             "Known live origin was replaced by a ten-minute account-age veto");
                 });
         r.test(
-                "Netflix legacy proof rejects missing bookmarks hidden numbering and different clocks",
+                "Netflix legacy proof rejects missing bookmarks hidden numbering and different"
+                    + " clocks",
                 () -> {
                     for (JSONObject m :
                             new JSONObject[] {
@@ -145,7 +205,8 @@ final class NetflixHistoryProofTests {
                     }
                 });
         r.test(
-                "Netflix legacy paused stale future and pre-boundary reads cannot identify playback",
+                "Netflix legacy paused stale future and pre-boundary reads cannot identify"
+                    + " playback",
                 () -> {
                     NetflixHistoryProof p = new NetflixHistoryProof();
                     check(
@@ -201,7 +262,8 @@ final class NetflixHistoryProofTests {
                             "New episode borrowed old bookmarks");
                 });
         r.test(
-                "Netflix legacy continuity of an already verified identity uses normal downstream freshness checks",
+                "Netflix legacy continuity of an already verified identity uses normal downstream"
+                    + " freshness checks",
                 () -> {
                     NetflixHistoryProof p = new NetflixHistoryProof();
                     check(
@@ -215,10 +277,12 @@ final class NetflixHistoryProofTests {
                                     0,
                                     "12",
                                     "local-token"),
-                            "Verified playing identity reacquired three snapshots on every refresh");
+                            "Verified playing identity reacquired three snapshots on every"
+                                + " refresh");
                 });
         r.test(
-                "Netflix legacy same-episode seek requires fresh correlated snapshots after the reset",
+                "Netflix legacy same-episode seek requires fresh correlated snapshots after the"
+                    + " reset",
                 () -> {
                     NetflixHistoryProof p = new NetflixHistoryProof();
                     check(
@@ -252,7 +316,8 @@ final class NetflixHistoryProofTests {
                                             2990,
                                             "12",
                                             "local-token"),
-                            "Known seek used stale activity as an identity guess or could not recover");
+                            "Known seek used stale activity as an identity guess or could not"
+                                + " recover");
                 });
         r.test(
                 "Netflix legacy new episode cannot reuse activity from before a local reset",
