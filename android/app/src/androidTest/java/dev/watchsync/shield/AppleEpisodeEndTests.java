@@ -71,7 +71,34 @@ final class AppleEpisodeEndTests {
 
     static void run(SelfTestRunner r) {
         r.test(
-                "Apple signed TV done event can bind a paused asset endpoint beyond the content cap",
+                "Apple repeated end-screen observation gaps retain qualified identity until signed"
+                        + " proof arrives",
+                () -> {
+                    r.fresh();
+                    AppleTVSource s = source(r);
+                    s.observeLocal(local(2010), new JSONArray(), null, anchor(2010));
+                    s.observeLocal(local(2050), new JSONArray(), null, anchor(2050));
+                    check(
+                            s.boundaryProgramme != null,
+                            "A second observation boundary discarded qualified completion"
+                                    + " identity");
+                    s.observeLocal(
+                            local(2055), new JSONArray().put(done(2055)), null, anchor(2055));
+                    JSONObject result =
+                            s.observeLocal(
+                                    local(2060),
+                                    new JSONArray().put(done(2060)),
+                                    null,
+                                    anchor(2060));
+                    check(
+                            "IDLE".equals(result.optString("state"))
+                                    && "SIGNED_APPLE_EPISODE_DONE"
+                                            .equals(result.optString("idle_reason")),
+                            "Delayed signed end proof failed after a repeated boundary");
+                });
+        r.test(
+                "Apple signed TV done event can bind a paused asset endpoint beyond the content"
+                        + " cap",
                 () -> {
                     r.fresh();
                     check(
@@ -122,7 +149,8 @@ final class AppleEpisodeEndTests {
                             }) check(select(r, e) == null, "Another title borrowed TV end proof");
                 });
         r.test(
-                "Apple TV done proof requires fresh trusted reader data and the observed reset shape",
+                "Apple TV done proof requires fresh trusted reader data and the observed reset"
+                        + " shape",
                 () -> {
                     r.fresh();
                     for (JSONObject e :
@@ -429,7 +457,8 @@ final class AppleEpisodeEndTests {
                                     && r.engine.active.optBoolean("completed")
                                     && r.engine.active.getDouble("position") == 2725
                                     && r.db.rows(
-                                                    "SELECT media_type FROM outbox WHERE action='stop'")
+                                                    "SELECT media_type FROM outbox WHERE"
+                                                            + " action='stop'")
                                             .getJSONObject(0)
                                             .getString("media_type")
                                             .equals("episode"),

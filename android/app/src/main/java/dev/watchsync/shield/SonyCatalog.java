@@ -9,10 +9,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Public, credential-free discovery. No per-show or per-episode mapping constants. */
-final class SonyCatalog {
+class SonyCatalog {
     static final String BASE = "https://apiv2.sonyliv.com/AGL/4.8/A/ENG/WEB/IN/MH/";
     final Store store;
     final Http http;
+    final java.util.LinkedHashMap<String, JSONObject> pages = new java.util.LinkedHashMap<>();
+    int pageCharacters;
 
     SonyCatalog(Store store, Http http) {
         this.store = store;
@@ -28,6 +30,59 @@ final class SonyCatalog {
                         5_000_000);
         if (r.code != 200) throw new IllegalStateException("Sony catalog HTTP " + r.code);
         return r.object().getJSONObject("resultObj");
+    }
+
+    /** Reuse bounded public pages across catalog-budget retries, never signed media URLs. */
+    JSONObject page(String path) throws Exception {
+        JSONObject cached = pages.get(path);
+        double now = Store.now();
+        if (cached != null && now >= cached.optDouble("at") && now - cached.optDouble("at") < 86400)
+            return cached.getJSONObject("result");
+        JSONObject raw = get(path);
+        ArrayList<JSONObject> records = new ArrayList<>();
+        metadata(raw, records);
+        JSONArray compact = new JSONArray();
+        for (JSONObject record : records) {
+            JSONObject m = new JSONObject();
+            for (String key :
+                    new String[] {
+                        "objectSubtype",
+                        "contentId",
+                        "episodeNumber",
+                        "title",
+                        "duration",
+                        "episodeTitle",
+                        "seasonNumber",
+                        "season",
+                        "year",
+                        "originalAirDate",
+                        "advertisingInfoList"
+                    }) if (record.has(key)) m.put(key, record.get(key));
+            JSONObject emf = record.optJSONObject("emfAttributes");
+            if (emf != null)
+                m.put(
+                        "emfAttributes",
+                        new JSONObject()
+                                .put("tv_sprite_image_url", emf.optString("tv_sprite_image_url"))
+                                .put(
+                                        "episode_series_sequence",
+                                        emf.optInt("episode_series_sequence")));
+            compact.put(new JSONObject().put("metadata", m));
+        }
+        JSONObject result =
+                new JSONObject().put("total", raw.optInt("total", -1)).put("records", compact);
+        int size = result.toString().length();
+        JSONObject prior = pages.remove(path);
+        if (prior != null) pageCharacters -= prior.optInt("characters");
+        if (size <= 1_000_000) {
+            pages.put(
+                    path,
+                    new JSONObject().put("at", now).put("result", result).put("characters", size));
+            pageCharacters += size;
+        }
+        while (pages.size() > 128 || pageCharacters > 1_000_000)
+            pageCharacters -= pages.remove(pages.keySet().iterator().next()).optInt("characters");
+        return result;
     }
 
     static void metadata(Object value, ArrayList<JSONObject> out) throws Exception {
@@ -125,7 +180,7 @@ final class SonyCatalog {
                             .put("complete", false);
             for (int from = 0; from < 1000; from += 15) {
                 JSONObject result =
-                        get(
+                        page(
                                 "TRAY/SEARCH/VOD?filter_parentId="
                                         + id
                                         + "&filter_contentType=VOD&from="
@@ -204,8 +259,10 @@ final class SonyCatalog {
                 || !Double.isFinite(duration)
                 || duration <= 0
                 || duration > 86400) return "";
-        String title = titleKey(metadata.optString("episode_name"));
-        if (!title.isEmpty() && title.equals(titleKey(episode.optString("title"))))
+        // Soft article/preposition variants are only order anchors, where
+        // multiple unique neighbours must independently prove the sequence.
+        String title = MediaNames.normalized(metadata.optString("episode_name"));
+        if (!title.isEmpty() && title.equals(MediaNames.normalized(episode.optString("title"))))
             return "exact_title_across_seasons";
         // A bundle/year or an iterated Trakt season is not canonical provider numbering.
         if (season < 1) return "";
@@ -338,7 +395,9 @@ final class SonyCatalog {
                         .put("catalog_url", meta.getString("catalog_url"))
                         .put(
                                 "provenance",
-                                "Native Sony session asset matched to public sprite/episode/title/duration; verified Trakt episode matching with informational runtime")
+                                "Native Sony session asset matched to public"
+                                        + " sprite/episode/title/duration; verified Trakt episode"
+                                        + " matching with informational runtime")
                         .put("resolved_at", Store.now());
         EpisodeMatch.annotate(store, mapping, e, matchMethod);
         store.mapping(mapping);

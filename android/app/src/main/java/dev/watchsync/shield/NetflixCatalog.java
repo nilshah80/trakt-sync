@@ -41,20 +41,21 @@ final class NetflixCatalog {
 
     JSONObject resolve(JSONObject p) throws Exception {
         String id = p.getString("provider_id");
+        JSONObject meta = p.getJSONObject("netflix_metadata");
+        if (!NetflixSource.episodeIdentity(meta)
+                || !id.equals("netflix:" + meta.optLong("netflix_id"))) {
+            store.review(p, "Netflix exact episode identity unavailable");
+            return null;
+        }
         JSONObject cached = store.mapping(id);
         if (cached != null) {
             if (cached.optString("cast_title").equals(p.optString("title"))
-                    && Math.abs(cached.optDouble("duration") - p.optDouble("duration")) <= 1)
-                return cached;
+                    && Math.abs(cached.optDouble("duration") - p.optDouble("duration")) <= 1
+                    && cached.optInt("season") == meta.optInt("season")
+                    && cached.optInt("episode") == meta.optInt("episode")
+                    && MediaNames.normalized(cached.optString("show"))
+                            .equals(MediaNames.normalized(meta.optString("show")))) return cached;
             store.review(p, "Netflix cached identity conflict");
-            return null;
-        }
-        JSONObject meta = p.getJSONObject("netflix_metadata");
-        if (!meta.optBoolean("metadata_exact_episode_id")
-                || meta.optBoolean("hidden_episode_numbers")
-                || meta.optInt("season") < 1
-                || meta.optInt("episode") < 1) {
-            store.review(p, "Netflix exact season/episode metadata unavailable");
             return null;
         }
         String showTitle = meta.getString("show"), episodeTitle = meta.getString("episode_title");
@@ -116,7 +117,8 @@ final class NetflixCatalog {
                         .put("netflix_metadata", meta)
                         .put(
                                 "provenance",
-                                "Fresh signed Netflix account metadata, exact episode ID and unique exact Trakt match")
+                                "Fresh signed Netflix account metadata, exact episode ID and unique"
+                                    + " exact Trakt match")
                         .put("resolved_at", Store.now());
         EpisodeMatch.annotate(store, m, exact.get(0), matchMethod);
         store.mapping(m);

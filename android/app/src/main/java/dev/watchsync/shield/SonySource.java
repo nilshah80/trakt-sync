@@ -39,7 +39,6 @@ final class SonySource {
     JSONObject poll(JSONObject cast) throws Exception {
         if (cast == null || !"Sony LIV".equals(cast.optString("app"))) return null;
         JSONObject terminal = terminal(cast);
-        if (terminal != null) return terminal;
         MediaSessionManager manager =
                 (MediaSessionManager) context.getSystemService(Context.MEDIA_SESSION_SERVICE);
         for (MediaController controller :
@@ -51,11 +50,18 @@ final class SonySource {
             return bind(cast, m, s);
         }
 
+        if (terminal != null) return terminal;
         held = true;
         return hold(cast, "session_unavailable");
     }
 
     JSONObject bind(JSONObject cast, MediaMetadata m, PlaybackState s) throws Exception {
+        if (m.getLong("android.media.metadata.ADVERTISEMENT") == 1) {
+            held = true;
+            return hold(cast, "local_advertisement");
+        }
+        JSONObject terminal = terminal(cast);
+        if (terminal != null) return terminal;
         String stem =
                 asset(
                         m.getString(MediaMetadata.METADATA_KEY_MEDIA_URI) == null
@@ -83,9 +89,7 @@ final class SonySource {
                         .put("duration", duration);
         // Observed Sony ads retain the episode URI and duration but reset the clock
         // and remove SEEK (Cast command bit 2). Missing proof is held conservatively.
-        if (cast.optBoolean("ad_break")
-                || !cast.optBoolean("seek_available")
-                || m.getLong("android.media.metadata.ADVERTISEMENT") == 1) {
+        if (cast.optBoolean("ad_break") || !cast.optBoolean("seek_available")) {
             held = true;
             return hold(p, "ad_or_nonseekable");
         }
@@ -116,6 +120,7 @@ final class SonySource {
     JSONObject terminal(JSONObject cast) throws Exception {
         if (programme == null
                 || held
+                || cast.optBoolean("ad_break")
                 || !"IDLE".equals(cast.optString("state"))
                 || !programme.optString("session_id").equals(cast.optString("session_id"))
                 || !programme.optString("series_title").equals(cast.optString("title"))

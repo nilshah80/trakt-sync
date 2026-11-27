@@ -15,7 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.UUID;
 
-/** Runs as the app UID on the real Shield; no network writes or playback controls. */
+/** Runs in the isolated test package UID; no network writes or playback controls. */
 public final class SelfTestRunner extends Instrumentation {
     interface Test {
         void run() throws Exception;
@@ -304,7 +304,37 @@ public final class SelfTestRunner extends Instrumentation {
         }
     }
 
+    void appleTests() {
+        AppleTVTests.run(this);
+        AppleOwnershipTests.run(this);
+        ApplePlayerLabelTests.run(this);
+        AppleAccountTests.run(this);
+        AppleResumeAnchorTests.run(this);
+        AppleZeroStartTests.run(this);
+        AppleMovieTests.run(this);
+        AppleMovieRecordTests.run(this);
+        AppleMovieEndTests.run(this);
+        AppleEpisodeEndTests.run(this);
+    }
+
     public void onStart() {
+        if ("second".equals(scope)) {
+            SecondPassTests.run(this);
+            finishTests();
+            return;
+        }
+        if (!"apple".equals(scope)) {
+            SecondPassTests.run(this);
+            ViewingResumeTests.run(this);
+            DeliveryReviewTests.run(this);
+            PlexIdentityTests.run(this);
+        }
+        if ("apple".equals(scope)) {
+            appleTests();
+            finishTests();
+            return;
+        }
+
         if ("review".equals(scope)) {
             VaultAccountTests.run(this);
             LifecycleTests.run(this);
@@ -1660,7 +1690,7 @@ public final class SelfTestRunner extends Instrumentation {
                 });
         test(
                 "Plex server episode source is independent of missing Cast and redacts private"
-                    + " data",
+                        + " data",
                 () -> {
                     JSONObject raw =
                             new JSONObject()
@@ -2275,7 +2305,7 @@ public final class SelfTestRunner extends Instrumentation {
                 });
         test(
                 "Verified Netflix local handoff completes prior Prime without waiting for account"
-                    + " identity",
+                        + " identity",
                 () -> {
                     fresh();
                     JSONObject m = mapping("prime:a");
@@ -2451,7 +2481,7 @@ public final class SelfTestRunner extends Instrumentation {
                 });
         test(
                 "Netflix repeated aging snapshot cannot erase proof before the next coherent"
-                    + " update",
+                        + " update",
                 () -> {
                     NetflixSeekProof p = new NetflixSeekProof();
                     JSONObject m =
@@ -2502,7 +2532,7 @@ public final class SelfTestRunner extends Instrumentation {
                             check(
                                     id.equals(source.sessionId(copy)),
                                     "Same session changed identity after parcel/controller"
-                                        + " recreation");
+                                            + " recreation");
                         } finally {
                             parcel.recycle();
                         }
@@ -2558,7 +2588,7 @@ public final class SelfTestRunner extends Instrumentation {
                 });
         test(
                 "Netflix long live hold restores its bound identity without trusting an old"
-                    + " unattended viewing",
+                        + " unattended viewing",
                 () -> {
                     fresh();
                     double now = Store.now();
@@ -2623,7 +2653,7 @@ public final class SelfTestRunner extends Instrumentation {
                 });
         test(
                 "Netflix minute jitter allowance cannot accept a substantially slower account"
-                    + " clock",
+                        + " clock",
                 () -> {
                     NetflixSeekProof p = new NetflixSeekProof();
                     JSONObject m =
@@ -2690,7 +2720,7 @@ public final class SelfTestRunner extends Instrumentation {
                 });
         test(
                 "Netflix stale different activity cannot replace the current episode when clocks"
-                    + " coincide",
+                        + " coincide",
                 () -> {
                     JSONObject old =
                             new JSONObject()
@@ -2755,7 +2785,7 @@ public final class SelfTestRunner extends Instrumentation {
                                     && source.accepted == null
                                     && source.seekProof.agreements == 0,
                             "Old unfinished context bypassed the fresh three-bookmark proof or"
-                                + " expired");
+                                    + " expired");
                 });
         test(
                 "Netflix unfinished hint rejects completed future and incoherent resume entries",
@@ -2821,7 +2851,7 @@ public final class SelfTestRunner extends Instrumentation {
                 });
         test(
                 "Netflix recent playing viewing seeds a guarded restart without requiring a new"
-                    + " seek",
+                        + " seek",
                 () -> {
                     fresh();
                     double now = Store.now();
@@ -3078,8 +3108,8 @@ public final class SelfTestRunner extends Instrumentation {
                             Boolean.TRUE.equals(
                                     PlexWebhookDiagnostic.enabled(
                                             "<MediaContainer><Setting id=\"WebHooksEnabled\""
-                                                + " value=\"true\"/><Setting id=\"token\""
-                                                + " value=\"private\"/></MediaContainer>")),
+                                                    + " value=\"true\"/><Setting id=\"token\""
+                                                    + " value=\"private\"/></MediaContainer>")),
                             "XML setting not read");
                 });
         test(
@@ -3097,8 +3127,8 @@ public final class SelfTestRunner extends Instrumentation {
                     try {
                         PlexWebhookDiagnostic.enabled(
                                 "<MediaContainer><Setting id=\"WebHooksEnabled\""
-                                    + " value=\"true\"/><Setting id=\"webHooksEnabled\""
-                                    + " value=\"false\"/></MediaContainer>");
+                                        + " value=\"true\"/><Setting id=\"webHooksEnabled\""
+                                        + " value=\"false\"/></MediaContainer>");
                     } catch (IllegalArgumentException e) {
                         rejected = true;
                     }
@@ -3111,7 +3141,7 @@ public final class SelfTestRunner extends Instrumentation {
                     try {
                         PlexWebhookDiagnostic.enabled(
                                 "<!DOCTYPE x [<!ENTITY token SYSTEM"
-                                    + " 'file:///private'>]><MediaContainer/>");
+                                        + " 'file:///private'>]><MediaContainer/>");
                     } catch (IllegalArgumentException e) {
                         rejected = true;
                     }
@@ -3443,15 +3473,7 @@ public final class SelfTestRunner extends Instrumentation {
         CompletionRecheckTests.run(this);
         CastAuthTests.run(this, liveCastPin);
         AccountSessionStoreTests.run(this);
-        AppleTVTests.run(this);
-        ApplePlayerLabelTests.run(this);
-        AppleAccountTests.run(this);
-        AppleResumeAnchorTests.run(this);
-        AppleZeroStartTests.run(this);
-        AppleMovieTests.run(this);
-        AppleMovieRecordTests.run(this);
-        AppleMovieEndTests.run(this);
-        AppleEpisodeEndTests.run(this);
+        appleTests();
         HotstarTests.run(this);
         HotstarIdentityTests.run(this);
         HotstarOrderTests.run(this);
@@ -3489,7 +3511,7 @@ public final class SelfTestRunner extends Instrumentation {
         result.putString("failures", failures.toString());
         result.putString(
                 "stream",
-                "Native app-UID safety tests: "
+                "Isolated native scenarios: "
                         + passed
                         + " passed, "
                         + failed

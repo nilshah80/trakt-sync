@@ -33,7 +33,9 @@ final class AppleResumeAnchorTests {
     static String dump(String state) {
         return "Sessions Stack - have 1 sessions:\n    lunaMediaSessionCompat "
                 + AppleTVSource.PACKAGE
-                + "/lunaMediaSessionCompat (userId=0)\n      ownerPid=9344, ownerUid=10035, userId=0\n      package="
+                + "/lunaMediaSessionCompat (userId=0)\n"
+                + "      ownerPid=9344, ownerUid=10035, userId=0\n"
+                + "      package="
                 + AppleTVSource.PACKAGE
                 + "\n      active=true\n      state=PlaybackState {"
                 + state
@@ -42,7 +44,8 @@ final class AppleResumeAnchorTests {
 
     static String dump() {
         return dump(
-                "state=3, position=1042000, buffered position=0, speed=1.0, updated=4000000, actions=1049471, custom actions=[], active item id=-1, error=null");
+                "state=3, position=1042000, buffered position=0, speed=1.0, updated=4000000,"
+                        + " actions=1049471, custom actions=[], active item id=-1, error=null");
     }
 
     static JSONObject anchor() throws Exception {
@@ -97,6 +100,29 @@ final class AppleResumeAnchorTests {
     }
 
     static void run(SelfTestRunner r) {
+        r.test(
+                "Apple original-state anchors use the expected package UID across Android users",
+                () -> {
+                    String secondary =
+                            dump().replace("userId=0", "userId=10")
+                                    .replace("ownerUid=10035", "ownerUid=1010035");
+                    JSONObject anchor = AppleResumeAnchor.parse(secondary, 1010035, 5000000, 3000);
+                    check(
+                            anchor != null && anchor.getInt("owner_uid") == 1010035,
+                            "Resume recovery assumes the primary Android user");
+                    check(
+                            AppleResumeAnchor.parse(dump() + secondary, 1010035, 5000000, 3000)
+                                    != null,
+                            "Another Android user's Apple session masked the expected owner");
+                    check(
+                            AppleResumeAnchor.parse(
+                                            secondary.replace("(userId=10)", "(userId=0)"),
+                                            1010035,
+                                            5000000,
+                                            3000)
+                                    == null,
+                            "Contradictory session user fields were accepted");
+                });
         r.test(
                 "Apple original-state parser keeps only playback anchor fields",
                 () -> {

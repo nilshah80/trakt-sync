@@ -33,11 +33,40 @@ final class PlexCatalog {
                 || PlexSource.publicGuid(published) && local.equals(published);
     }
 
+    /** All overlapping published IDs must agree; one match can repair a stale Plex GUID. */
+    static int externalAgreement(JSONObject metadata, JSONObject media) {
+        JSONObject local = metadata.optJSONObject("external_ids"),
+                remote = media.optJSONObject("ids");
+        if (local == null || remote == null) return 0;
+        int matches = 0;
+        for (String provider : new String[] {"tmdb", "tvdb", "imdb"}) {
+            String a = local.optString(provider),
+                    b = remote.isNull(provider) ? "" : remote.optString(provider);
+            if (a.isEmpty() || b.isEmpty()) continue;
+            if (!a.equals(b)) return -1;
+            matches++;
+        }
+        return matches > 0 ? 1 : 0;
+    }
+
+    static boolean identityAgrees(JSONObject metadata, JSONObject media) {
+        int external = externalAgreement(metadata, media);
+        return external >= 0
+                && (guidAgrees(metadata.optString("plex_guid"), media) || external > 0);
+    }
+
     static String matchMethod(JSONObject metadata, JSONObject episode, boolean uniqueShow) {
         if (!PlexSource.episodeGuid(metadata.optString("plex_guid"))
-                || !guidAgrees(metadata.optString("plex_guid"), episode)) return "";
-        boolean shared = !traktGuid(episode).isEmpty();
-        return EpisodeMatch.method(metadata, episode, uniqueShow, true, shared);
+                || !identityAgrees(metadata, episode)) return "";
+        boolean external = externalAgreement(metadata, episode) > 0;
+        String method =
+                EpisodeMatch.method(
+                        metadata,
+                        episode,
+                        uniqueShow,
+                        true,
+                        external || !traktGuid(episode).isEmpty());
+        return external && !method.isEmpty() ? "shared_external_episode_id" : method;
     }
 
     static JSONObject qualifiedSeries(String label) throws Exception {
@@ -105,6 +134,11 @@ final class PlexCatalog {
         JSONObject cached = store.mapping(id);
         if (cached != null) {
             if (PlexSource.identityAgrees(meta, verify(cached))
+                    && externalAgreement(
+                                    meta,
+                                    new JSONObject()
+                                            .put("ids", cached.optJSONObject("trakt_episode_ids")))
+                            >= 0
                     && point.optString("title").equals(cached.optString("cast_title")))
                 return cached;
             store.review(point, "Plex cached identity conflict");
@@ -169,6 +203,7 @@ final class PlexCatalog {
                                         : "terminal_year_qualified_label")
                         .put("show_trakt_id", selected.getJSONObject("ids").getLong("trakt"))
                         .put("trakt_episode_id", exact.get(0).getJSONObject("ids").getLong("trakt"))
+                        .put("trakt_episode_ids", exact.get(0).getJSONObject("ids"))
                         .put("season", season)
                         .put("episode", number)
                         .put("episode_name", meta.getString("episode_name"))
@@ -178,7 +213,9 @@ final class PlexCatalog {
                         .put("trakt_plex_guid_verified", !traktGuid(exact.get(0)).isEmpty())
                         .put(
                                 "provenance",
-                                "Matching local Plex playback metadata, exact series title or explicit terminal-year label, unique numbered Trakt episode and published Plex GUID check")
+                                "Matching local Plex playback metadata, exact series title or"
+                                    + " explicit terminal-year label, unique numbered Trakt episode"
+                                    + " and published Plex GUID check")
                         .put("resolved_at", Store.now());
         EpisodeMatch.annotate(store, m, exact.get(0), matchMethod);
         store.mapping(m);

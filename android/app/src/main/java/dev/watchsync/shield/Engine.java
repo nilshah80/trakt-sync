@@ -70,7 +70,8 @@ final class Engine {
     void queue(String action) throws Exception {
         if (active == null || action.equals(active.optString("last_action"))) return;
         store.db.execSQL(
-                "UPDATE outbox SET status='superseded' WHERE action!='stop' AND status IN ('pending','shadow')");
+                "UPDATE outbox SET status='superseded' WHERE action!='stop' AND status IN"
+                        + " ('pending','shadow')");
         MediaTarget target = MediaTarget.mapping(active.getJSONObject("mapping"));
         ContentValues v = new ContentValues();
         v.put("viewing", active.getString("viewing"));
@@ -122,6 +123,41 @@ final class Engine {
         previous = null;
         if (seconds >= 30 && active != null && !active.optBoolean("ended")) {
             commit(() -> queue("pause"));
+        }
+    }
+
+    /** A completed viewing needs a real restart, not another end-screen frame. */
+    static boolean rewatchRestart(JSONObject prior, JSONObject point, JSONObject probe) {
+        double position = point.optDouble("position"), duration = point.optDouble("duration");
+        if (position <= 30) return true;
+        if (prior == null
+                || probe == null
+                || position >= duration * .9
+                || position > prior.optDouble("position") - 30
+                || !point.optString("provider_id").equals(probe.optString("provider_id"))
+                || !point.optString("session_id").equals(probe.optString("session_id"))
+                || !"PLAYING".equals(probe.optString("state"))) return false;
+        boolean server = "native_plex_bound_server_session".equals(point.optString("source"));
+        double elapsed = point.optDouble("time") - probe.optDouble("time"),
+                movement = position - probe.optDouble("position"),
+                expected = elapsed * Math.max(0, probe.optDouble("speed", 1));
+        return elapsed > 0
+                && elapsed <= (server ? 150 : 15)
+                && movement > 0
+                && Math.abs(movement - expected) <= (server ? 12 : 2);
+    }
+
+    static boolean resumeCompatible(
+            JSONObject prior, JSONObject mapping, double duration, String title) {
+        try {
+            JSONObject old = prior.getJSONObject("mapping");
+            MediaTarget a = MediaTarget.mapping(old), b = MediaTarget.mapping(mapping);
+            return a.type.equals(b.type)
+                    && a.id == b.id
+                    && title.equals(old.optString("cast_title"))
+                    && Math.abs(duration - prior.getDouble("duration")) <= 1;
+        } catch (Exception invalid) {
+            return false;
         }
     }
 
@@ -427,11 +463,19 @@ final class Engine {
         if (active == null || active.optBoolean("ended")) {
             if (mapping == null || !state.equals("PLAYING") || count < 2) return;
             JSONObject prior = store.get("resume:" + pid);
-            if ((active != null && active.optBoolean("completed")
-                            || prior != null && prior.optBoolean("completed"))
-                    && position > 30) return;
+            JSONObject completed =
+                    prior != null && prior.optBoolean("completed")
+                            ? prior
+                            : active != null && active.optBoolean("completed") ? active : null;
+            if (completed != null && !rewatchRestart(completed, p, previous)) {
+                previous = p;
+                return;
+            }
             // Unfinished unique coverage survives breaks of any length; no 24-hour expiry.
-            boolean resume = prior != null && !prior.optBoolean("completed");
+            boolean resume =
+                    prior != null
+                            && !prior.optBoolean("completed")
+                            && resumeCompatible(prior, mapping, duration, title);
             active =
                     resume
                             ? prior
@@ -442,7 +486,10 @@ final class Engine {
                                     .put("intervals", new JSONArray())
                                     .put("position", position)
                                     .put("started_at", time);
-            active.put("ended", false).put("completed", false).put("last_action", JSONObject.NULL);
+            active.put("mapping", mapping)
+                    .put("ended", false)
+                    .put("completed", false)
+                    .put("last_action", JSONObject.NULL);
             previous = null;
             store.event(
                     resume ? "viewing_resumed" : "viewing_started",
@@ -521,6 +568,7 @@ final class Engine {
         }
         boolean retainedSeek = active.optBoolean("now_playing_seek_retained");
         active.put("position", position)
+                .put("source", p.optString("source"))
                 .put("last_seen", time)
                 .put("state", state)
                 .put("progress_is_lower_bound", p.optBoolean("progress_is_lower_bound"));

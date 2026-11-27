@@ -162,19 +162,23 @@ final class AppleTVTests {
         r.test(
                 "Apple verified local fallback starts once after unrelated or package-name routing",
                 () -> {
-                    for (String receiver : new String[] {"Roon", "Plex"}) {
+                    for (String receiver :
+                            new String[] {
+                                "Roon", "Plex", "Prime Video", "JioHotstar", "Sony LIV"
+                            }) {
                         r.fresh();
                         AppleTVSource s = new AppleTVSource(r.getTargetContext(), r.db, () -> {});
                         s.rows = new JSONArray().put(meta());
                         check(
                                 SyncService.readAppleSource(
-                                        new JSONObject()
-                                                .put(
-                                                        "app",
-                                                        receiver.equals("Plex")
-                                                                ? AppleTVSource.PACKAGE
-                                                                : receiver),
-                                        receiver),
+                                                new JSONObject()
+                                                        .put(
+                                                                "app",
+                                                                receiver.equals("Plex")
+                                                                        ? AppleTVSource.PACKAGE
+                                                                        : receiver),
+                                                receiver)
+                                        || s.updateLocalOwnership(1, 3, false, false),
                                 "Replay never reached local source");
                         r.engine.observe(
                                 s.observeLocal(
@@ -202,7 +206,8 @@ final class AppleTVTests {
                                                 .getJSONObject("mapping")
                                                 .getString("provider_id")
                                                 .equals("apple_tv:" + EP),
-                                "Proved local playback did not replace the unrelated receiver exactly once");
+                                "Proved local playback did not replace the unrelated receiver"
+                                        + " exactly once");
                     }
                 });
         r.test(
@@ -930,6 +935,47 @@ final class AppleTVTests {
                             "Apple controls or history guard failed");
                 });
         r.test(
+                "Apple Cast idle without explicit completion or during ads cannot authorize an end",
+                () -> {
+                    JSONObject programme = programme().put("cast_session_id", "cast-a");
+                    for (String reason : new String[] {"", "CANCELLED", "ERROR", "INTERRUPTED"}) {
+                        JSONObject terminal =
+                                new JSONObject()
+                                        .put("app", "Apple TV")
+                                        .put("state", "IDLE")
+                                        .put("session_id", "cast-a")
+                                        .put("duration", 1000)
+                                        .put("time", 1105)
+                                        .put("idle_reason", reason);
+                        check(
+                                !AppleTVSource.castTerminal(terminal, programme, 2),
+                                "Generic idle became a watched boundary: " + reason);
+                    }
+                    JSONObject ad =
+                            new JSONObject()
+                                    .put("app", "Apple TV")
+                                    .put("state", "IDLE")
+                                    .put("session_id", "cast-a")
+                                    .put("duration", 1000)
+                                    .put("time", 1105)
+                                    .put("idle_reason", "FINISHED")
+                                    .put("ad_break", true);
+                    check(
+                            !AppleTVSource.castTerminal(ad, programme, 2),
+                            "An advertisement ended the accepted programme");
+                    JSONObject finished = new JSONObject(ad.toString()).put("ad_break", false);
+                    for (int state : new int[] {3, 4, 5, 6, 8, 9, 10, 11})
+                        check(
+                                !AppleTVSource.castTerminal(finished, programme, state),
+                                "Cast idle bypassed a moving or unsettled local player");
+                    check(
+                            !AppleTVSource.castTerminal(
+                                    new JSONObject(finished.toString()).put("time", "Infinity"),
+                                    programme,
+                                    2),
+                            "Invalid terminal time authorized completion");
+                });
+        r.test(
                 "Apple bound Cast FINISHED preserves a terminal boundary",
                 () -> {
                     JSONObject p = programme().put("cast_session_id", "cast-a"),
@@ -941,7 +987,7 @@ final class AppleTVTests {
                                             .put("duration", 1000)
                                             .put("time", 1105)
                                             .put("idle_reason", "FINISHED");
-                    check(AppleTVSource.castTerminal(c, p), "Bound terminal signal rejected");
+                    check(AppleTVSource.castTerminal(c, p, 2), "Bound terminal signal rejected");
                 });
         r.test(
                 "Apple another Cast session cannot finish the accepted episode",
@@ -953,9 +999,10 @@ final class AppleTVTests {
                                             .put("state", "IDLE")
                                             .put("session_id", "cast-b")
                                             .put("duration", 1000)
-                                            .put("time", 1105);
+                                            .put("time", 1105)
+                                            .put("idle_reason", "FINISHED");
                     check(
-                            !AppleTVSource.castTerminal(c, p),
+                            !AppleTVSource.castTerminal(c, p, 2),
                             "Different session authorized completion");
                 });
         r.test(
@@ -968,8 +1015,9 @@ final class AppleTVTests {
                                             .put("state", "PAUSED")
                                             .put("session_id", "cast-a")
                                             .put("duration", 1000)
-                                            .put("time", 1105);
-                    check(!AppleTVSource.castTerminal(c, p), "Pause authorized history");
+                                            .put("time", 1105)
+                                            .put("idle_reason", "FINISHED");
+                    check(!AppleTVSource.castTerminal(c, p, 2), "Pause authorized history");
                 });
         r.test(
                 "Apple stale or changed-runtime terminal signal is rejected",
@@ -981,10 +1029,11 @@ final class AppleTVTests {
                                             .put("state", "IDLE")
                                             .put("session_id", "cast-a")
                                             .put("duration", 1000)
-                                            .put("time", 1000);
-                    check(!AppleTVSource.castTerminal(c, p), "Stale terminal accepted");
+                                            .put("time", 1000)
+                                            .put("idle_reason", "FINISHED");
+                    check(!AppleTVSource.castTerminal(c, p, 2), "Stale terminal accepted");
                     c.put("time", 1105).put("duration", 1050);
-                    check(!AppleTVSource.castTerminal(c, p), "Wrong runtime terminal accepted");
+                    check(!AppleTVSource.castTerminal(c, p, 2), "Wrong runtime terminal accepted");
                 });
         r.test(
                 "Apple explicit end creates a single qualified watched write",

@@ -181,6 +181,7 @@ class PlexServerSource {
             label = "S" + season + " E" + episode + " " + title;
         }
         JSONObject player = s.getJSONObject("Player"), session = s.optJSONObject("Session");
+        meta.put("external_ids", PlexSource.externalIds(s));
         String state = player.optString("state").toUpperCase(java.util.Locale.ROOT);
         if (state.equals("STOPPED")) state = "IDLE";
         if (!state.equals("PLAYING")
@@ -222,6 +223,56 @@ class PlexServerSource {
                 && listener != null
                 && listener.optBoolean("running")
                 && hooks.healthy();
+    }
+
+    void enrichIds(JSONObject selected, JSONObject server) throws Exception {
+        if (PlexSource.externalIds(selected).length() > 0) return;
+        String rating = selected.optString("ratingKey"), guid = selected.optString("guid");
+        if (!rating.matches("[1-9][0-9]{0,17}") || !PlexSource.publicGuid(guid)) return;
+        if (store.mapping(PlexSource.providerId(guid)) != null) return;
+        String key = "plex_external_ids:" + shortHash(server.getString("id") + "|" + guid);
+        JSONObject cached = store.get(key);
+        double now = Store.now();
+        if (cached != null
+                && now >= cached.optDouble("at")
+                && now - cached.optDouble("at") < cached.optInt("ttl")) {
+            selected.put("Guid", cached.getJSONArray("guids"));
+            return;
+        }
+        org.json.JSONArray guids = new org.json.JSONArray();
+        int ttl = 60;
+        try {
+            Http.Reply reply = account.metadata(server, baseIndex, rating);
+            if (reply.code != 200)
+                throw new IllegalStateException("Plex metadata HTTP " + reply.code);
+            JSONArray rows =
+                    reply.object().getJSONObject("MediaContainer").getJSONArray("Metadata");
+            if (rows.length() != 1) throw new IllegalArgumentException("Ambiguous Plex metadata");
+            JSONObject row = rows.getJSONObject(0);
+            if (!rating.equals(row.optString("ratingKey"))
+                    || !guid.equals(row.optString("guid"))
+                    || !selected.optString("type").equals(row.optString("type"))
+                    || !selected.optString("title").equals(row.optString("title"))
+                    || ("episode".equals(selected.optString("type"))
+                            ? selected.optInt("index") != row.optInt("index")
+                                    || selected.optInt("parentIndex") != row.optInt("parentIndex")
+                                    || !selected.optString("grandparentTitle")
+                                            .equals(row.optString("grandparentTitle"))
+                            : selected.optInt("year") != row.optInt("year")))
+                throw new IllegalArgumentException(
+                        "Plex metadata does not identify the selected item");
+            JSONObject ids = PlexSource.externalIds(row);
+            java.util.Iterator<String> keys = ids.keys();
+            while (keys.hasNext()) {
+                String provider = keys.next();
+                guids.put(new JSONObject().put("id", provider + "://" + ids.getString(provider)));
+            }
+            if (guids.length() > 0) ttl = 86400;
+        } catch (Exception unavailable) {
+            // Optional independent evidence: keep exact-GUID tracking usable.
+        }
+        store.put(key, new JSONObject().put("at", now).put("ttl", ttl).put("guids", guids));
+        selected.put("Guid", guids);
     }
 
     void report(String phase) throws Exception {
@@ -435,6 +486,7 @@ class PlexServerSource {
                 account.patch(new JSONObject().put("binding", binding), c.optDouble("linked_at"));
             }
             restoredEndpoint = true;
+            enrichIds(selected, server);
             JSONObject point = point(selected, server.getString("id"), now);
             boolean deliveryAgrees = PlexWebhookJournal.stateAgrees(pendingEvent, point);
             if (webhookHealthy()

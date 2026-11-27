@@ -16,6 +16,8 @@ import java.util.regex.Pattern;
 
 /** Original Apple playback-state anchors only; never changes a session or reads account secrets. */
 final class AppleResumeAnchor {
+    // Android's UID namespace allocates this range per OS user, on every device.
+    static final int UIDS_PER_ANDROID_USER = 100_000;
     final Context context;
     double lastRead = -1000;
     int reads;
@@ -36,19 +38,27 @@ final class AppleResumeAnchor {
                 Pattern.compile(
                         "(?ms)^\\s*\\S+\\s+"
                                 + Pattern.quote(AppleTVSource.PACKAGE)
-                                + "/[^\\r\\n]+\\(userId=0\\)\\s*\\n(.*?)(?=^\\s*\\S+\\s+[A-Za-z0-9_.]+/[^\\r\\n]+\\(userId=[0-9]+\\)|\\z)");
+                                + "/[^\\r"
+                                + "\\n"
+                                + "]+\\(userId=([0-9]+)\\)\\s*\\n"
+                                + "(.*?)(?=^\\s*\\S+\\s+[A-Za-z0-9_.]+/[^\\r"
+                                + "\\n"
+                                + "]+\\(userId=[0-9]+\\)|\\z)");
         Matcher block = blocks.matcher(dump);
         JSONObject found = null;
+        String expectedUser = Integer.toString(expectedUid / UIDS_PER_ANDROID_USER);
         while (block.find()) {
-            String text = block.group(1);
+            String text = block.group(2);
             if (!Pattern.compile("(?m)^\\s*active=true\\s*$").matcher(text).find()) continue;
             Matcher
                     owner =
-                            Pattern.compile("ownerPid=([0-9]+), ownerUid=([0-9]+), userId=0")
+                            Pattern.compile("ownerPid=([0-9]+), ownerUid=([0-9]+), userId=([0-9]+)")
                                     .matcher(text),
                     state =
                             Pattern.compile(
-                                            "state=PlaybackState \\{state=([0-9]+), position=(-?[0-9]+),.*?speed=([0-9.eE+\\-]+), updated=([0-9]+),")
+                                            "state=PlaybackState \\{state=([0-9]+),"
+                                                + " position=(-?[0-9]+),.*?speed=([0-9.eE+\\-]+),"
+                                                + " updated=([0-9]+),")
                                     .matcher(text);
             if (!Pattern.compile(
                                     "(?m)^\\s*package="
@@ -56,8 +66,10 @@ final class AppleResumeAnchor {
                                             + "\\s*$")
                             .matcher(text)
                             .find()
-                    || !owner.find()
-                    || Integer.parseInt(owner.group(2)) != expectedUid
+                    || !owner.find()) return null;
+            if (Integer.parseInt(owner.group(2)) != expectedUid) continue;
+            if (!expectedUser.equals(owner.group(3))
+                    || !expectedUser.equals(block.group(1))
                     || !state.find()
                     || found != null) return null;
             int code = Integer.parseInt(state.group(1));

@@ -88,6 +88,8 @@ final class PrimeSource {
             MediaMetadata m = controller.getMetadata();
             PlaybackState s = controller.getPlaybackState();
             if (m == null || s == null) return null;
+            if (m.getLong("android.media.metadata.ADVERTISEMENT") == 1)
+                return hold(programme, "prime_local_advertisement");
             String id = m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),
                     alexa =
                             m.getString(
@@ -110,18 +112,9 @@ final class PrimeSource {
     JSONObject poll(JSONObject cast) throws Exception {
         String id = cast.optString("provider_id");
         if (!PrimeCatalog.validGti(id)) return hold(cast, "prime_exact_gti_unavailable");
-        if ("IDLE".equals(cast.optString("state"))) {
-            if (programme != null
-                    && !held
-                    && ("prime:" + id).equals(programme.optString("provider_id"))
-                    && cast.optString("session_id").equals(programme.optString("session_id")))
-                return new JSONObject(programme.toString())
-                        .put("time", cast.getDouble("time"))
-                        .put("state", "IDLE")
-                        .put("idle_reason", cast.optString("idle_reason"));
-            return hold(cast, "prime_terminal_identity_unverified");
-        }
-        if (adHold(cast)) return hold(cast, "prime_ad_or_nonseekable");
+        if (cast.optBoolean("ad_break")) return hold(cast, "prime_advertisement");
+        boolean idle = "IDLE".equals(cast.optString("state"));
+        if (!idle && adHold(cast)) return hold(cast, "prime_ad_or_nonseekable");
         MediaSessionManager manager =
                 (MediaSessionManager) context.getSystemService(Context.MEDIA_SESSION_SERVICE);
         for (MediaController controller :
@@ -132,36 +125,61 @@ final class PrimeSource {
             MediaMetadata metadata = controller.getMetadata();
             PlaybackState state = controller.getPlaybackState();
             if (metadata == null || state == null) continue;
-            String local = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),
-                    alexa =
-                            metadata.getString(
-                                    "com.amazon.alexa.externalmediaplayer.metadata.PLAYBACK_SOURCE_ID");
-            if (local == null) local = alexa;
-            if (alexa != null && !id.equals(alexa)) return hold(cast, "prime_local_gti_conflict");
-            double position =
-                    PlaybackClocks.project(
-                            state.getPosition() / 1000.0,
-                            state.getState(),
-                            state.getPlaybackSpeed(),
-                            android.os.SystemClock.elapsedRealtime()
-                                    - state.getLastPositionUpdateTime());
-            if (!coherent(id, local, cast.optDouble("position"), position))
-                return hold(cast, "prime_identity_or_clock_disagreement");
-            String player = cast.optString("state");
-            if ("PLAYING".equals(player) && state.getState() != PlaybackState.STATE_PLAYING
-                    || "PAUSED".equals(player) && state.getState() != PlaybackState.STATE_PAUSED)
-                return hold(cast, "prime_state_disagreement");
-            double localDuration = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION) / 1000.0,
-                    reported = cast.optDouble("duration", -1);
-            if (reported <= 0) reported = localDuration;
-            held = false;
-            return new JSONObject(cast.toString())
-                    .put("provider_id", "prime:" + id)
-                    .put("prime_gti", id)
-                    .put("reported_duration", reported)
-                    .put("local_position", position)
-                    .put("source", "native_prime_matching_mediasession_and_pinned_cast");
+            return bind(cast, metadata, state);
         }
+        if (idle) return terminal(cast);
         return hold(cast, "prime_local_session_unavailable");
+    }
+
+    JSONObject terminal(JSONObject cast) throws Exception {
+        String id = cast.optString("provider_id");
+        if (!cast.optBoolean("ad_break")
+                && "IDLE".equals(cast.optString("state"))
+                && PrimeCatalog.validGti(id)
+                && programme != null
+                && !held
+                && ("prime:" + id).equals(programme.optString("provider_id"))
+                && cast.optString("session_id").equals(programme.optString("session_id")))
+            return new JSONObject(programme.toString())
+                    .put("time", cast.getDouble("time"))
+                    .put("state", "IDLE")
+                    .put("idle_reason", cast.optString("idle_reason"));
+        return hold(cast, "prime_terminal_identity_unverified");
+    }
+
+    JSONObject bind(JSONObject cast, MediaMetadata metadata, PlaybackState state) throws Exception {
+        String id = cast.optString("provider_id");
+        if (metadata.getLong("android.media.metadata.ADVERTISEMENT") == 1)
+            return hold(cast, "prime_local_advertisement");
+        if ("IDLE".equals(cast.optString("state"))) return terminal(cast);
+        String local = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),
+                alexa =
+                        metadata.getString(
+                                "com.amazon.alexa.externalmediaplayer.metadata.PLAYBACK_SOURCE_ID");
+        if (local == null) local = alexa;
+        if (alexa != null && !id.equals(alexa)) return hold(cast, "prime_local_gti_conflict");
+        double position =
+                PlaybackClocks.project(
+                        state.getPosition() / 1000.0,
+                        state.getState(),
+                        state.getPlaybackSpeed(),
+                        android.os.SystemClock.elapsedRealtime()
+                                - state.getLastPositionUpdateTime());
+        if (!coherent(id, local, cast.optDouble("position"), position))
+            return hold(cast, "prime_identity_or_clock_disagreement");
+        String player = cast.optString("state");
+        if ("PLAYING".equals(player) && state.getState() != PlaybackState.STATE_PLAYING
+                || "PAUSED".equals(player) && state.getState() != PlaybackState.STATE_PAUSED)
+            return hold(cast, "prime_state_disagreement");
+        double localDuration = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION) / 1000.0,
+                reported = cast.optDouble("duration", -1);
+        if (reported <= 0) reported = localDuration;
+        held = false;
+        return new JSONObject(cast.toString())
+                .put("provider_id", "prime:" + id)
+                .put("prime_gti", id)
+                .put("reported_duration", reported)
+                .put("local_position", position)
+                .put("source", "native_prime_matching_mediasession_and_pinned_cast");
     }
 }

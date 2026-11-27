@@ -52,6 +52,29 @@ final class Writer {
         return MediaTarget.known(body) && !target.matches(body);
     }
 
+    static boolean knownWatching(Http.Reply watching) throws Exception {
+        return watching.code == 204 || watching.code == 200 && MediaTarget.known(watching.object());
+    }
+
+    void deferWatching(JSONObject item, Http.Reply reply) throws Exception {
+        double retry = Store.now() + Math.max(60, reply == null ? 60 : reply.retryAfter);
+        store.db.beginTransaction();
+        try {
+            store.update(
+                    item.getLong("id"),
+                    "pending",
+                    -1,
+                    retry,
+                    "Remote watching state unavailable",
+                    null);
+            if (reply != null && reply.code == 429)
+                store.put("trakt_writer_backoff", new JSONObject().put("until", retry));
+            store.db.setTransactionSuccessful();
+        } finally {
+            store.db.endTransaction();
+        }
+    }
+
     boolean reconcileEarlyPause(JSONObject item) throws Exception {
         double progress = item.getDouble("progress");
         if (!Double.isFinite(progress) || progress < 0 || progress > 100) return false;
@@ -107,9 +130,13 @@ final class Writer {
             store.db.execSQL("UPDATE outbox SET status='shadow' WHERE status='pending'");
             return;
         }
+        JSONObject backoff = store.get("trakt_writer_backoff");
+        if (backoff != null && Store.now() < backoff.optDouble("until")) return;
         JSONArray early =
                 store.rows(
-                        "SELECT * FROM outbox WHERE action='pause' AND progress>=0 AND progress<=100 AND status='needs_review' AND response='HTTP 422 or response identity/action mismatch' AND next_try<=?",
+                        "SELECT * FROM outbox WHERE action='pause' AND progress>=0 AND"
+                            + " progress<=100 AND status='needs_review' AND response='HTTP 422 or"
+                            + " response identity/action mismatch' AND next_try<=?",
                         "" + Store.now());
         for (int i = 0; i < early.length(); i++) {
             JSONObject item = early.getJSONObject(i);
@@ -143,6 +170,11 @@ final class Writer {
             if (action.equals("pause")) {
                 try {
                     Http.Reply watching = http.trakt("/users/me/watching", null, true);
+                    if (!knownWatching(watching)) {
+                        deferWatching(item, watching);
+                        if (watching.code == 401 || watching.code == 429) return;
+                        continue;
+                    }
                     if (targetCleared(target, watching)) {
                         store.update(
                                 id,
@@ -153,7 +185,10 @@ final class Writer {
                                 null);
                         continue;
                     }
-                } catch (Exception ignored) {
+                } catch (Exception unavailable) {
+                    deferWatching(item, null);
+                    if (unavailable instanceof Http.AuthorizationUnavailable) return;
+                    continue;
                 }
             }
             JSONArray fresh = store.rows("SELECT status FROM outbox WHERE id=?", "" + id);
@@ -169,15 +204,23 @@ final class Writer {
                 }
             }
             int attempts = item.optInt("attempts") + 1;
-            store.update(id, "sending", attempts, -1, null, null);
             boolean historyOnly = false;
             if (action.equals("stop")) {
                 try {
                     Http.Reply remote = http.trakt("/users/me/watching", null, true);
+                    if (!knownWatching(remote)) {
+                        deferWatching(item, remote);
+                        if (remote.code == 401 || remote.code == 429) return;
+                        continue;
+                    }
                     historyOnly = remote.code == 200 && targetCleared(target, remote);
-                } catch (Exception ignored) {
+                } catch (Exception unavailable) {
+                    deferWatching(item, null);
+                    if (unavailable instanceof Http.AuthorizationUnavailable) return;
+                    continue;
                 }
             }
+            store.update(id, "sending", attempts, -1, null, null);
             JSONObject payload = target.payload(item.getDouble("progress"));
             if (historyOnly) {
                 java.text.SimpleDateFormat format =
@@ -205,11 +248,14 @@ final class Writer {
             } catch (Exception e) {
                 store.update(
                         id,
-                        action.equals("stop") ? "uncertain" : "pending",
+                        action.equals("stop") && !(e instanceof Http.AuthorizationUnavailable)
+                                ? "uncertain"
+                                : "pending",
                         -1,
                         Store.now() + 60,
                         e.getClass().getSimpleName(),
                         null);
+                if (e instanceof Http.AuthorizationUnavailable) return;
                 continue;
             }
             JSONObject result;
@@ -251,7 +297,13 @@ final class Writer {
                                         .put("history_id", result.optLong("id"))
                                         .put("progress", item.getDouble("progress")));
                 if (action.equals("start")) proof.put("accepted_at", Store.now());
-                store.update(id, "sent", -1, -1, proof.toString(), null);
+                store.update(
+                        id,
+                        action.equals("stop") ? "uncertain" : "sent",
+                        -1,
+                        action.equals("stop") ? Store.now() + 60 : -1,
+                        proof.toString(),
+                        null);
                 if (action.equals("stop")) {
                     boolean verified = false;
                     try {
@@ -275,7 +327,8 @@ final class Writer {
                             && "start".equals(active.optString("last_action"))
                             && !active.getString("viewing").equals(item.getString("viewing"))) {
                         store.db.execSQL(
-                                "UPDATE outbox SET status='superseded' WHERE action!='stop' AND status='pending'");
+                                "UPDATE outbox SET status='superseded' WHERE action!='stop' AND"
+                                        + " status='pending'");
                         ContentValues v = new ContentValues();
                         v.put("viewing", active.getString("viewing"));
                         v.put("action", "start");
@@ -294,17 +347,27 @@ final class Writer {
                 store.event("trakt_accepted", proof);
             } else if (reply.code == 409 && action.equals("stop")) {
                 store.update(id, "duplicate", -1, -1, "Recent duplicate rejected by Trakt", null);
-            } else if (reply.code == 429) {
+            } else if (reply.code == 401) {
+                // A rejected authorization did not accept a scrobble. Leave it
+                // durable until the native account preflight can recover.
                 store.update(
-                        id,
-                        "pending",
-                        -1,
+                        id, "pending", -1, Store.now() + 60, "Trakt authorization rejected", null);
+                return;
+            } else if (reply.code == 429) {
+                double retry =
                         Store.now()
                                 + Math.max(
                                         reply.retryAfter,
-                                        Math.min(900, 60 * Math.pow(2, Math.min(attempts, 4)))),
-                        "Rate limited",
-                        null);
+                                        Math.min(900, 60 * Math.pow(2, Math.min(attempts, 4))));
+                store.db.beginTransaction();
+                try {
+                    store.update(id, "pending", -1, retry, "Rate limited", null);
+                    store.put("trakt_writer_backoff", new JSONObject().put("until", retry));
+                    store.db.setTransactionSuccessful();
+                } finally {
+                    store.db.endTransaction();
+                }
+                return;
             } else if (reply.code >= 500) {
                 store.update(
                         id,

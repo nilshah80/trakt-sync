@@ -163,11 +163,7 @@ final class NetflixSource {
             String oldId) {
         double duration = meta.optDouble("metadata_duration_raw", -1),
                 bookmark = meta.optDouble("metadata_bookmark_raw", -1);
-        return meta.optBoolean("metadata_exact_episode_id")
-                && !meta.optBoolean("hidden_episode_numbers")
-                && meta.optInt("season") > 0
-                && meta.optInt("episode") > 0
-                && duration > 0
+        return episodeIdentity(meta)
                 && position >= 0
                 && position <= duration + 5
                 && bookmark >= 0
@@ -179,6 +175,34 @@ final class NetflixSource {
                         || meta.optDouble("account_activity_at") / 1000 >= reset - 15);
     }
 
+    static boolean episodeIdentity(JSONObject meta) {
+        double duration = meta == null ? Double.NaN : meta.optDouble("metadata_duration_raw");
+        return meta != null
+                && meta.optLong("netflix_id") > 0
+                && meta.optBoolean("metadata_exact_episode_id")
+                && !meta.optBoolean("hidden_episode_numbers")
+                && meta.optInt("season") > 0
+                && meta.optInt("episode") > 0
+                && Double.isFinite(duration)
+                && duration > 0
+                && duration <= 86400;
+    }
+
+    static boolean continuousIdentity(
+            JSONObject meta, JSONObject accepted, double position, double now, double readAt) {
+        return episodeIdentity(meta)
+                && accepted != null
+                && meta.optLong("netflix_id") == accepted.optLong("netflix_id")
+                && meta.optInt("season") == accepted.optInt("season")
+                && meta.optInt("episode") == accepted.optInt("episode")
+                && now - readAt >= 0
+                && now - readAt <= 95
+                && position >= 0
+                && position <= meta.optDouble("metadata_duration_raw") + 5
+                && meta.optDouble("metadata_bookmark_raw", -1) >= 0
+                && Math.abs(position - meta.optDouble("metadata_bookmark_raw")) <= 150;
+    }
+
     static boolean eligibleHint(
             JSONObject hint,
             JSONObject accepted,
@@ -187,16 +211,16 @@ final class NetflixSource {
             double readAt,
             double reset,
             String oldId) {
-        if (hint == null) return false;
+        if (!episodeIdentity(hint)) return false;
         String id = "" + hint.optLong("netflix_id");
         boolean same =
                 accepted != null && accepted.optLong("netflix_id") == hint.optLong("netflix_id");
+        if (same
+                && (hint.optInt("season") != accepted.optInt("season")
+                        || hint.optInt("episode") != accepted.optInt("episode"))) return false;
         if (!same && (reset <= 0 || oldId.isEmpty() || oldId.equals(id))) return false;
         return coherent(hint, position, now, readAt, reset, oldId)
-                || same
-                        && now - readAt >= 0
-                        && now - readAt <= 95
-                        && Math.abs(position - hint.optDouble("metadata_bookmark_raw")) <= 150;
+                || same && continuousIdentity(hint, accepted, position, now, readAt);
     }
 
     JSONObject snapshot() throws Exception {
@@ -493,12 +517,7 @@ final class NetflixSource {
             seekProof.clear();
         }
         boolean knownContinuous =
-                newest != null
-                        && accepted != null
-                        && newest.optLong("netflix_id") == accepted.optLong("netflix_id")
-                        && resetAt == 0
-                        && now - readAt <= 95
-                        && Math.abs(position - newest.optDouble("metadata_bookmark_raw")) <= 150;
+                resetAt == 0 && continuousIdentity(newest, accepted, position, now, readAt);
         if (newest != null
                 && (coherent(newest, position, now, readAt, resetAt, resetOldId)
                         || knownContinuous)) {

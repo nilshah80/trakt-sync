@@ -14,6 +14,22 @@ import java.util.regex.Pattern;
 
 /** Published Plex metadata only. No Plex account, server token, stream URI or playback controls. */
 final class PlexSource {
+    static JSONObject externalIds(JSONObject raw) throws Exception {
+        org.json.JSONArray guids = raw.optJSONArray("Guid");
+        JSONObject ids = new JSONObject();
+        if (guids == null || guids.length() > 32) return ids;
+        for (int i = 0; i < guids.length(); i++) {
+            JSONObject row = guids.optJSONObject(i);
+            String value = row == null ? "" : row.optString("id");
+            if (!value.matches("(?:tmdb|tvdb)://[1-9][0-9]{0,14}|imdb://tt[0-9]{7,10}")) continue;
+            String[] parts = value.split("://", 2);
+            if (ids.has(parts[0]) && !parts[1].equals(ids.optString(parts[0])))
+                throw new IllegalArgumentException("Conflicting Plex external IDs");
+            ids.put(parts[0], parts[1]);
+        }
+        return ids;
+    }
+
     final Context context;
     JSONObject programme;
     boolean held;
@@ -59,7 +75,8 @@ final class PlexSource {
                 .put("duration", duration)
                 .put(
                         "provenance",
-                        "Canonical movie GUID, title, year and runtime from the authenticated Shield-bound Plex server session");
+                        "Canonical movie GUID, title, year and runtime from the authenticated"
+                            + " Shield-bound Plex server session");
     }
 
     static JSONObject parse(String guid, String title, String subtitle, double duration)
@@ -96,7 +113,8 @@ final class PlexSource {
                 .put("subtitle", subtitle)
                 .put(
                         "provenance",
-                        "Published Plex episode GUID and locally supplied show/season/episode/title/runtime");
+                        "Published Plex episode GUID and locally supplied"
+                            + " show/season/episode/title/runtime");
     }
 
     static boolean identityAgrees(JSONObject a, JSONObject b) {

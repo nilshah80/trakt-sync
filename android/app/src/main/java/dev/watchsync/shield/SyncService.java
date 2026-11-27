@@ -344,6 +344,17 @@ public class SyncService extends Service {
                     cast = null;
                 }
                 if (cast == null) cast = new CastClient(vault, store);
+                if (http.authenticationFailed && checked) {
+                    checked = false;
+                    nextPreflight = Math.max(Store.now() + 60, http.authenticationRetryAt);
+                    preflight =
+                            preflightFailure(
+                                    401,
+                                    new IllegalStateException(
+                                            "Trakt authentication must be verified again"),
+                                    nextPreflight);
+                    store.put("native_preflight", preflight);
+                }
                 if (!checked && Store.now() >= nextPreflight) {
                     int accountCode = 0;
                     try {
@@ -395,8 +406,8 @@ public class SyncService extends Service {
                                 throw new IllegalStateException(
                                         "Native Trakt identity preflight failed");
                             if ("plex".equals(m.optString("provider"))
-                                    && !PlexCatalog.guidAgrees(
-                                            m.getString("plex_guid"), episode.object()))
+                                    && !PlexCatalog.identityAgrees(
+                                            m.getJSONObject("plex_metadata"), episode.object()))
                                 throw new IllegalStateException(
                                         "Saved Plex and Trakt GUID conflict");
                             preflight
@@ -413,7 +424,7 @@ public class SyncService extends Service {
                         // Keep observing and durably queueing known completions while
                         // startup network verification retries. Writes still require it.
                         checked = false;
-                        nextPreflight = Store.now() + 60;
+                        nextPreflight = Math.max(Store.now() + 60, http.authenticationRetryAt);
                         preflight = preflightFailure(accountCode, e, nextPreflight);
                         store.put("native_preflight", preflight);
                     }
@@ -489,8 +500,14 @@ public class SyncService extends Service {
                         point = plexSource.poll(point);
                     else if (point == null && "Plex".equals(cast.app))
                         point = plexSource.whenCastMissing();
+                    if (serverPlex
+                            && point != null
+                            && "Plex".equals(point.optString("app"))
+                            && "PLAYING".equals(point.optString("state")))
+                        appleSource.releaseOwnership();
                     if (explicitApple) point = appleSource.poll(point);
-                    else if (readAppleSource(point, cast.app)) {
+                    else if (readAppleSource(point, cast.app)
+                            || !serverPlex && appleSource.ownsLocalPlayback()) {
                         JSONObject localApple = appleSource.poll(null);
                         if (localApple != null) {
                             point = localApple;
@@ -513,6 +530,7 @@ public class SyncService extends Service {
                             String resolutionKey =
                                     point.optString("app") + "|" + point.optString("provider_id");
                             if (catalogRetries.allowed(resolutionKey, Store.now())) {
+                                int retryAfter = 0;
                                 Http.beginCatalog();
                                 try {
                                     String app = point.optString("app");
@@ -535,11 +553,15 @@ public class SyncService extends Service {
                                                     + ": "
                                                     + e.getMessage());
                                 } finally {
+                                    retryAfter = Http.catalogRetryAfter();
                                     Http.endCatalog();
                                 }
                                 if (mapping == null) {
                                     double delay =
-                                            catalogRetries.failed(resolutionKey, Store.now());
+                                            catalogRetries.failed(
+                                                    resolutionKey,
+                                                    Store.now(),
+                                                    Math.max(60, retryAfter));
                                     store.event(
                                             "catalog_backoff",
                                             new JSONObject()
@@ -660,7 +682,7 @@ public class SyncService extends Service {
                                 "outbox",
                                 store.rows(
                                         "SELECT action,status,count(*) AS count FROM outbox GROUP"
-                                            + " BY action,status"))
+                                                + " BY action,status"))
                         .put(
                                 "review_count",
                                 store.rows("SELECT count(*) AS count FROM reviews")
@@ -748,7 +770,7 @@ public class SyncService extends Service {
                                         : phase.equals("setup_required")
                                                 ? "Setup required"
                                                 : "Watching for Netflix, JioHotstar, Sony LIV,"
-                                                      + " Prime Video, Plex or Apple TV playback";
+                                                        + " Prime Video, Plex or Apple TV playback";
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
                 .notify(1, notification(note));
     }

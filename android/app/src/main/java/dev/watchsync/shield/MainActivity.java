@@ -91,7 +91,9 @@ public final class MainActivity extends Activity {
         layout.addView(hooks);
         TextView note = new TextView(this);
         note.setText(
-                "TV episodes across supported services · Prime Video and JioHotstar movies · Tracks automatically in the background\nYou can return to your streaming app after starting tracking.");
+                "TV episodes and movies from supported services · Tracks automatically in the"
+                        + " background\n"
+                        + "You can return to your streaming app after starting tracking.");
         note.setTextSize(16);
         note.setPadding(0, 24, 0, 0);
         layout.addView(note);
@@ -123,13 +125,15 @@ public final class MainActivity extends Activity {
                                                     : phase.equals("identity_hold")
                                                             ? "Checking playback identity"
                                                             : phase.equals("ad_hold")
-                                                                    ? "Ad break or playback check · tracking paused"
+                                                                    ? "Ad break or playback check ·"
+                                                                            + " tracking paused"
                                                                     : phase.equals("setup_required")
                                                                             ? "Setup required"
                                                                             : phase.equals(
                                                                                             "retrying")
                                                                                     ? "Reconnecting…"
-                                                                                    : "Waiting for playback";
+                                                                                    : "Waiting for"
+                                                                                          + " playback";
             String
                     show =
                             "movie".equals(s.optString("media_type"))
@@ -148,7 +152,11 @@ public final class MainActivity extends Activity {
                                             + "%"
                                     : "")
                             + (s.optBoolean("writer_enabled")
-                                    ? "\nTrakt sync enabled"
+                                    ? (s.optBoolean("writer_ready")
+                                            ? "\nTrakt sync enabled"
+                                            : "\n"
+                                                  + "Trakt connection pending — playback saved for"
+                                                  + " sync")
                                     : "\nObservation mode"));
         } catch (Exception e) {
             summary.setText("Tracking status is updating…");

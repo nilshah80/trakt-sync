@@ -35,7 +35,13 @@ final class NowPlayingLease {
                 position = active.optDouble("position");
         return Double.isFinite(age)
                 && age >= -2
-                && age <= 15
+                // PMS safety snapshots are deliberately 60 seconds apart. This
+                // permits a start-only lease renewal, never synthetic completion
+                // or additional coverage from an extrapolated clock.
+                && age
+                        <= ("native_plex_bound_server_session".equals(active.optString("source"))
+                                ? 75
+                                : 15)
                 && Double.isFinite(duration)
                 && duration > 0
                 && Double.isFinite(position)
@@ -129,13 +135,15 @@ final class NowPlayingLease {
         }
         if (now < retryAt) return false;
         if (store.rows(
-                                "SELECT id FROM outbox WHERE viewing=? AND action='start' AND status IN ('pending','sending') LIMIT 1",
+                                "SELECT id FROM outbox WHERE viewing=? AND action='start' AND"
+                                        + " status IN ('pending','sending') LIMIT 1",
                                 viewing)
                         .length()
                 > 0) return false;
         JSONArray sent =
                 store.rows(
-                        "SELECT created,progress,response FROM outbox WHERE viewing=? AND action='start' AND status='sent' ORDER BY id DESC LIMIT 1",
+                        "SELECT created,progress,response FROM outbox WHERE viewing=? AND"
+                                + " action='start' AND status='sent' ORDER BY id DESC LIMIT 1",
                         viewing);
         if (sent.length() != 1) return false;
         JSONObject start = sent.getJSONObject(0), budget = store.get("lease_budget:" + viewing);

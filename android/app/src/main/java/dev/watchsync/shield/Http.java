@@ -15,6 +15,7 @@ final class Http {
 
     static final class Budget {
         int remaining;
+        int retryAfter;
         long deadline;
 
         Budget(int n, long ms) {
@@ -31,6 +32,11 @@ final class Http {
 
     static void endCatalog() {
         budget.remove();
+    }
+
+    static int catalogRetryAfter() {
+        Budget b = budget.get();
+        return b == null ? 0 : b.retryAfter;
     }
 
     static synchronized void requested(String host, int bytes) {
@@ -75,9 +81,39 @@ final class Http {
     }
 
     final Vault vault;
+    boolean authenticationFailed, refreshRequested;
+    double authenticationRetryAt;
+
+    static final class AuthorizationUnavailable extends Exception {
+        AuthorizationUnavailable(Exception cause) {
+            super("Trakt authorization unavailable", cause);
+        }
+    }
 
     Http(Vault vault) {
         this.vault = vault;
+    }
+
+    static int retrySeconds(String value, double now) {
+        try {
+            return (int) Math.min(Integer.MAX_VALUE, Math.max(60, Long.parseLong(value)));
+        } catch (Exception ignored) {
+            try {
+                java.text.SimpleDateFormat parser =
+                        new java.text.SimpleDateFormat(
+                                "EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US);
+                parser.setLenient(false);
+                java.text.ParsePosition cursor = new java.text.ParsePosition(0);
+                java.util.Date date = parser.parse(value, cursor);
+                if (date != null && cursor.getIndex() == value.length())
+                    return (int)
+                            Math.min(
+                                    Integer.MAX_VALUE,
+                                    Math.max(60, Math.ceil(date.getTime() / 1000.0 - now)));
+            } catch (Exception invalid) {
+            }
+            return 60;
+        }
     }
 
     static Reply call(String url, JSONObject headers, JSONObject payload, int limit)
@@ -134,12 +170,8 @@ final class Http {
                 c.disconnect();
                 return call(next.toString(), headers, null, limit, redirects + 1);
             }
-            String retry = c.getHeaderField("Retry-After");
-            int retrySeconds = 60;
-            try {
-                retrySeconds = Math.max(60, Integer.parseInt(retry));
-            } catch (Exception ignored) {
-            }
+            int retrySeconds = retrySeconds(c.getHeaderField("Retry-After"), Store.now());
+            if (code == 429 && b != null) b.retryAfter = Math.max(b.retryAfter, retrySeconds);
             if (code == 204) return new Reply(code, "", retrySeconds);
             InputStream raw = code < 400 ? c.getInputStream() : c.getErrorStream();
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -165,35 +197,51 @@ final class Http {
     Reply trakt(String endpoint, JSONObject payload, boolean authenticated) throws Exception {
         if (!endpoint.startsWith("/") || endpoint.contains("://"))
             throw new SecurityException("Invalid API path");
+        if (authenticated && Store.now() < authenticationRetryAt) {
+            authenticationFailed = true;
+            throw new AuthorizationUnavailable(
+                    new IllegalStateException("OAuth retry deadline pending"));
+        }
         JSONObject config = vault.get();
         if (authenticated
-                && config.optDouble("created_at") + config.optDouble("expires_in") - 300
-                        <= Store.now()) {
-            if (!vault.execute())
-                throw new IllegalStateException("Shadow observer cannot refresh OAuth tokens");
-            JSONObject p =
-                    new JSONObject()
-                            .put("client_id", config.getString("client_id"))
-                            .put("refresh_token", config.getString("refresh_token"))
-                            .put(
-                                    "redirect_uri",
-                                    config.optString(
-                                            "redirect_uri", "http://localhost:8765/callback"))
-                            .put("grant_type", "refresh_token");
-            Reply refreshed =
-                    call(
-                            "https://auth.trakt.tv/oauth/token",
-                            new JSONObject().put("Content-Type", "application/json"),
-                            p,
-                            262144);
-            if (refreshed.code != 200)
-                throw new IllegalStateException("OAuth refresh HTTP " + refreshed.code);
-            JSONObject tokens = refreshed.object();
-            config.put("access_token", tokens.getString("access_token"))
-                    .put("refresh_token", tokens.getString("refresh_token"))
-                    .put("created_at", tokens.getDouble("created_at"))
-                    .put("expires_in", tokens.getDouble("expires_in"));
-            vault.save(config);
+                && (refreshRequested
+                        || config.optDouble("created_at") + config.optDouble("expires_in") - 300
+                                <= Store.now())) {
+            try {
+                if (!vault.execute())
+                    throw new IllegalStateException("Shadow observer cannot refresh OAuth tokens");
+                JSONObject p =
+                        new JSONObject()
+                                .put("client_id", config.getString("client_id"))
+                                .put("refresh_token", config.getString("refresh_token"))
+                                .put(
+                                        "redirect_uri",
+                                        config.optString(
+                                                "redirect_uri", "http://localhost:8765/callback"))
+                                .put("grant_type", "refresh_token");
+                Reply refreshed =
+                        call(
+                                "https://auth.trakt.tv/oauth/token",
+                                new JSONObject().put("Content-Type", "application/json"),
+                                p,
+                                262144);
+                if (refreshed.code != 200) {
+                    if (refreshed.code == 429)
+                        authenticationRetryAt = Store.now() + refreshed.retryAfter;
+                    throw new IllegalStateException("OAuth refresh HTTP " + refreshed.code);
+                }
+                JSONObject tokens = refreshed.object();
+                config.put("access_token", tokens.getString("access_token"))
+                        .put("refresh_token", tokens.getString("refresh_token"))
+                        .put("created_at", tokens.getDouble("created_at"))
+                        .put("expires_in", tokens.getDouble("expires_in"));
+                vault.save(config);
+                refreshRequested = false;
+                authenticationRetryAt = 0;
+            } catch (Exception failure) {
+                authenticationFailed = true;
+                throw new AuthorizationUnavailable(failure);
+            }
         }
         JSONObject headers =
                 new JSONObject()
@@ -203,6 +251,13 @@ final class Http {
                         .put("trakt-api-key", config.getString("client_id"));
         if (authenticated)
             headers.put("Authorization", "Bearer " + config.getString("access_token"));
-        return call("https://api.trakt.tv" + endpoint, headers, payload, 2_000_000);
+        Reply reply = call("https://api.trakt.tv" + endpoint, headers, payload, 2_000_000);
+        if (authenticated) {
+            if (reply.code == 401) {
+                authenticationFailed = true;
+                refreshRequested = true;
+            } else if (reply.code >= 200 && reply.code < 300) authenticationFailed = false;
+        }
+        return reply;
     }
 }

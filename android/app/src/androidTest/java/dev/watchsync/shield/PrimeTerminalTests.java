@@ -35,6 +35,47 @@ final class PrimeTerminalTests {
 
     static void run(SelfTestRunner r) {
         r.test(
+                "Prime local ad flag holds progress even when Cast reports content",
+                () -> {
+                    r.fresh();
+                    PrimeSource source = new PrimeSource(r.getTargetContext());
+                    JSONObject cast =
+                            point(r, Store.now(), 95, "PLAYING")
+                                    .put("provider_id", GTI)
+                                    .put("seek_available", true);
+                    android.media.session.PlaybackState state =
+                            new android.media.session.PlaybackState.Builder()
+                                    .setState(
+                                            android.media.session.PlaybackState.STATE_PLAYING,
+                                            95000,
+                                            1,
+                                            android.os.SystemClock.elapsedRealtime())
+                                    .build();
+                    android.media.MediaMetadata.Builder metadata =
+                            new android.media.MediaMetadata.Builder()
+                                    .putString(
+                                            android.media.MediaMetadata.METADATA_KEY_MEDIA_ID, GTI)
+                                    .putLong(
+                                            android.media.MediaMetadata.METADATA_KEY_DURATION,
+                                            100000);
+                    JSONObject content = source.bind(cast, metadata.build(), state);
+                    SelfTestRunner.check(
+                            "PLAYING".equals(content.optString("state")),
+                            "Coherent content rejected");
+                    for (int i = 0; i < 2; i++)
+                        r.engine.observe(
+                                new JSONObject(content.toString()).put("time", i * 5), map(r));
+                    metadata.putLong("android.media.metadata.ADVERTISEMENT", 1);
+                    JSONObject ad = source.bind(cast, metadata.build(), state);
+                    r.engine.observe(ad, null);
+                    SelfTestRunner.check(
+                            "AD_HOLD".equals(ad.optString("state"))
+                                    && r.actions("pause") == 1
+                                    && r.actions("stop") == 0
+                                    && !r.engine.active.optBoolean("completed"),
+                            "Advertisement became trusted completion");
+                });
+        r.test(
                 "Prime single bound FINISHED completes without another metadata sample",
                 () -> {
                     play(r, 10, 95);
@@ -108,7 +149,7 @@ final class PrimeTerminalTests {
                                     .put("provider_id", GTI)
                                     .put("session_id", "other");
                     SelfTestRunner.check(
-                            !PrimeSource.confirmedFinished(source.poll(cast)),
+                            !PrimeSource.confirmedFinished(source.terminal(cast)),
                             "Other session finished this episode");
                 });
         r.test(
@@ -119,7 +160,8 @@ final class PrimeTerminalTests {
                     source.held = true;
                     SelfTestRunner.check(
                             !PrimeSource.confirmedFinished(
-                                    source.poll(point(r, 15, 95, "IDLE").put("provider_id", GTI))),
+                                    source.terminal(
+                                            point(r, 15, 95, "IDLE").put("provider_id", GTI))),
                             "Held identity authorized stop");
                 });
         r.test(

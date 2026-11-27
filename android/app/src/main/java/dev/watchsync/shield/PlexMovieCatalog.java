@@ -27,10 +27,11 @@ final class PlexMovieCatalog {
     static String method(JSONObject meta, JSONObject movie) {
         if (!"movie".equals(meta.optString("media_type"))
                 || !PlexSource.movieGuid(meta.optString("plex_guid"))
-                || !PlexCatalog.guidAgrees(meta.optString("plex_guid"), movie)) return "";
+                || !PlexCatalog.identityAgrees(meta, movie)) return "";
         JSONObject ids = movie.optJSONObject("ids");
         if (ids == null || ids.optLong("trakt") <= 0 || meta.optInt("year") != movie.optInt("year"))
             return "";
+        if (PlexCatalog.externalAgreement(meta, movie) > 0) return "shared_external_movie_id_year";
         if (!PlexCatalog.traktGuid(movie).isEmpty()) return "exact_published_plex_guid_year";
         return MovieMatch.method(meta, movie);
     }
@@ -89,6 +90,9 @@ final class PlexMovieCatalog {
         if (cached != null) {
             JSONObject previous = verify(cached);
             if (previous.getInt("year") != meta.getInt("year")
+                    || PlexCatalog.externalAgreement(
+                                    meta, cached.getJSONObject("trakt_movie_metadata"))
+                            < 0
                     || !previous.getString("plex_guid").equals(meta.getString("plex_guid"))
                     || !MovieMatch.name(previous.getString("title"), meta.getString("title"))
                     || Math.abs(previous.getDouble("duration") - meta.getDouble("duration")) > 1)
@@ -153,7 +157,8 @@ final class PlexMovieCatalog {
                         .put("movie_match_method", method(meta, movie))
                         .put(
                                 "provenance",
-                                "Authenticated Shield-bound PMS movie, unique Trakt name/year or published Plex GUID; actual PMS runtime drives progress")
+                                "Authenticated Shield-bound PMS movie, unique Trakt name/year or"
+                                    + " published Plex GUID; actual PMS runtime drives progress")
                         .put("resolved_at", Store.now());
         verify(mapping);
         store.mapping(mapping);

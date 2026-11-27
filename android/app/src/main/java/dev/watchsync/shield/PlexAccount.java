@@ -190,17 +190,28 @@ class PlexAccount {
         return servers;
     }
 
-    /** Exactly one read-only endpoint; no server controls, history writes or arbitrary URLs. */
+    /** Read-only session endpoint; no controls, history writes or arbitrary URLs. */
     Http.Reply sessions(JSONObject server, int baseIndex) throws Exception {
+        return serverRead(
+                server,
+                baseIndex,
+                "/status/sessions?includeGuids=1&excludeElements=Media,TranscodeSession,User");
+    }
+
+    Http.Reply metadata(JSONObject server, int baseIndex, String key) throws Exception {
+        if (!key.matches("[1-9][0-9]{0,17}"))
+            throw new SecurityException("Invalid Plex metadata key");
+        return serverRead(
+                server,
+                baseIndex,
+                "/library/metadata/" + key + "?includeGuids=1&excludeElements=Media,User");
+    }
+
+    private Http.Reply serverRead(JSONObject server, int baseIndex, String path) throws Exception {
         JSONObject c = config();
         String base = server.getJSONArray("bases").getString(baseIndex);
         if (!safeBase(base)) throw new SecurityException("Invalid Plex server origin");
-        HttpsURLConnection connection =
-                (HttpsURLConnection)
-                        new URL(
-                                        base
-                                                + "/status/sessions?excludeElements=Media,TranscodeSession,User")
-                                .openConnection();
+        HttpsURLConnection connection = (HttpsURLConnection) new URL(base + path).openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(3000);
         connection.setReadTimeout(4000);
