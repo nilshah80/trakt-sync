@@ -2,7 +2,7 @@ package dev.watchsync.shield;
 
 import org.json.JSONObject;
 
-/** Legacy activity needs three advancing metadata bookmarks bound to this local player. */
+/** Legacy episode/movie activity needs three advancing bookmarks bound to this local player. */
 public final class NetflixHistoryProof {
     public static final String PAGE = "Netflix Viewing Activity page",
             LEGACY = "Netflix legacy activity endpoint; freshness unverified";
@@ -42,19 +42,22 @@ public final class NetflixHistoryProof {
         String id = "" + meta.optLong("netflix_id");
         boolean sameKnown = !known.isEmpty() && known.equals(id);
         double activity = meta.optDouble("account_activity_at") / 1000.0, origin = now - position;
-        boolean coldOrigin =
-                resetAt == 0
-                        && activity > 0
-                        && activity <= now + 30
-                        && Math.abs(activity - origin) <= 120;
+        // A saved-position resume can publish its activity after the projected
+        // zero-position origin. Activity before that timeline remains unrelated.
+        boolean coldTimeline =
+                resetAt == 0 && activity > 0 && activity <= now + 30 && activity >= origin - 120;
         if (!NetflixSource.activityEligible(meta, known, sameKnown ? 0 : resetAt, now)
-                && !coldOrigin) {
+                && !coldTimeline) {
             clear();
             return false;
         }
         if (accepted != null
                 && accepted.optLong("netflix_id") == meta.optLong("netflix_id")
-                && resetAt == 0) return true;
+                && resetAt == 0) {
+            if (NetflixSource.identityAgrees(meta, accepted)) return true;
+            clear();
+            return false;
+        }
         return correlate(meta, playing, position, now, readAt, resetAt, session);
     }
 
@@ -68,7 +71,7 @@ public final class NetflixHistoryProof {
             double readAt,
             double resetAt,
             String session) {
-        if (!playing || session.isEmpty() || !NetflixSource.episodeIdentity(meta)) {
+        if (!playing || session.isEmpty() || !NetflixSource.mediaIdentity(meta)) {
             clear();
             return false;
         }

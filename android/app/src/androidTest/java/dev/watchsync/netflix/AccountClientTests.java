@@ -164,6 +164,54 @@ public final class AccountClientTests extends Instrumentation {
                                     && !x.getBoolean("device_current_playback_verified"));
                 });
         test(
+                "Exact movie metadata supplies its own runtime and bookmark",
+                () -> {
+                    JSONObject video =
+                            new JSONObject()
+                                    .put("type", "movie")
+                                    .put("id", 12)
+                                    .put("title", "Test Movie")
+                                    .put("year", 2026)
+                                    .put("runtime", 7200)
+                                    .put("bookmark", new JSONObject().put("offset", 180));
+                    JSONObject x =
+                            AccountClient.identify(
+                                    new JSONObject()
+                                            .put("movieID", 12)
+                                            .put("date", 1000000)
+                                            .put("bookmark", 10)
+                                            .put("duration", 100),
+                                    video);
+                    check(
+                            x.optBoolean("metadata_exact_movie_id")
+                                    && !x.optBoolean("metadata_exact_episode_id")
+                                    && "movie".equals(x.optString("content_type"))
+                                    && x.getDouble("metadata_bookmark_raw") == 180
+                                    && x.getDouble("metadata_duration_raw") == 7200
+                                    && x.getDouble("account_progress_percent") == 2.5
+                                    && !x.has("season")
+                                    && !x.has("episode"));
+                    check(
+                            AccountClient.knownCandidate(video, 12) != null
+                                    && AccountClient.knownCandidate(video, 13) == null);
+                });
+        test(
+                "Movie metadata cannot use another ID or an unclassified extra",
+                () -> {
+                    for (String type : new String[] {"trailer", "episode", ""}) {
+                        JSONObject x =
+                                AccountClient.identify(
+                                        new JSONObject().put("movieID", 12),
+                                        new JSONObject().put("type", type).put("id", 12));
+                        check(!x.optBoolean("metadata_exact_movie_id"));
+                    }
+                    JSONObject x =
+                            AccountClient.identify(
+                                    new JSONObject().put("movieID", 12),
+                                    new JSONObject().put("type", "movie").put("id", 13));
+                    check(!x.optBoolean("metadata_exact_movie_id"));
+                });
+        test(
                 "Ambiguous episode IDs held",
                 () -> {
                     JSONObject item = new JSONObject().put("movieID", 12),
@@ -206,7 +254,8 @@ public final class AccountClientTests extends Instrumentation {
                             AccountClient.mergeCookies(
                                     "NetflixId=fixture-old; nfvdid=fixture-device",
                                     java.util.Arrays.asList(
-                                            "NetflixId=fixture-new; Domain=.netflix.com; Path=/; Secure",
+                                            "NetflixId=fixture-new; Domain=.netflix.com; Path=/;"
+                                                + " Secure",
                                             "evil=secret; Domain=evil.example; Path=/"));
                     check(
                             x.contains("NetflixId=fixture-new")

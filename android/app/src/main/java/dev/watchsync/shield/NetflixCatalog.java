@@ -42,6 +42,8 @@ final class NetflixCatalog {
     JSONObject resolve(JSONObject p) throws Exception {
         String id = p.getString("provider_id");
         JSONObject meta = p.getJSONObject("netflix_metadata");
+        if ("movie".equals(p.optString("media_type")))
+            return new NetflixMovieCatalog(store, http).resolve(p);
         if (!NetflixSource.episodeIdentity(meta)
                 || !id.equals("netflix:" + meta.optLong("netflix_id"))) {
             store.review(p, "Netflix exact episode identity unavailable");
@@ -118,7 +120,7 @@ final class NetflixCatalog {
                         .put(
                                 "provenance",
                                 "Fresh signed Netflix account metadata, exact episode ID and unique"
-                                    + " exact Trakt match")
+                                        + " exact Trakt match")
                         .put("resolved_at", Store.now());
         EpisodeMatch.annotate(store, m, exact.get(0), matchMethod);
         store.mapping(m);

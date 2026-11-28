@@ -78,6 +78,14 @@ final class CatalogBoundary {
                     : "";
         if ("Netflix".equals(app)) {
             JSONObject m = p.optJSONObject("netflix_metadata");
+            if ("movie".equals(p.optString("media_type"))) {
+                try {
+                    NetflixMovieCatalog.live(p, m);
+                    return id;
+                } catch (Exception invalid) {
+                    return "";
+                }
+            }
             return m != null
                             && m.optLong("netflix_id") > 0
                             && id.equals("netflix:" + m.optLong("netflix_id"))

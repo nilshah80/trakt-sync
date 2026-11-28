@@ -5,7 +5,7 @@ import org.json.JSONObject;
 /** Same-ID seek recovery requires three fresh snapshots whose bookmarks follow the local clock. */
 final class NetflixSeekProof {
     double readAt, bookmark, position, lastSampleAt, anchorBookmark, anchorPosition;
-    String token = "";
+    String token = "", identity = "";
     int agreements;
 
     void clear() {
@@ -13,6 +13,7 @@ final class NetflixSeekProof {
         lastSampleAt = 0;
         agreements = 0;
         token = "";
+        identity = "";
     }
 
     JSONObject status() throws org.json.JSONException {
@@ -41,6 +42,12 @@ final class NetflixSeekProof {
             clear();
             return false;
         }
+        String key = NetflixSource.identityKey(meta);
+        if (key.isEmpty()) {
+            clear();
+            return false;
+        }
+        if (readAt > 0 && !identity.equals(key)) clear();
         // Re-reading one snapshot while waiting for the next HTTP result is
         // not new evidence. Its aging bookmark must not erase prior proof.
         // Every distinct HTTP snapshot still has to pass coherence below.
@@ -86,6 +93,7 @@ final class NetflixSeekProof {
         bookmark = mark;
         position = local;
         token = currentToken;
+        identity = key;
         if (agreements < 2) return false;
         double advanced = mark - anchorBookmark, moved = local - anchorPosition;
         // Publication is quantized to minutes and the reader/poll can add

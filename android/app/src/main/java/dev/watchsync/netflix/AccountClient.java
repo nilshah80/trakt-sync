@@ -21,11 +21,14 @@ import java.util.regex.Pattern;
 
 import javax.net.ssl.HttpsURLConnection;
 
-/** Fixed Netflix account-read operations only. No playback, ratings, history writes or Trakt API. */
+/**
+ * Fixed Netflix account-read operations only. No playback, ratings, history writes or Trakt API.
+ */
 final class AccountClient {
     static final String ORIGIN = "https://www.netflix.com", VIEWED = "/settings/viewed";
     static final String AGENT =
-            "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36";
+            "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko)"
+                + " Chrome/156.0.0.0 Safari/537.36";
     static final int RESPONSE_LIMIT = 4_000_000;
     final Context context;
     final SessionStore store;
@@ -188,7 +191,8 @@ final class AccountClient {
                     throw new Failure("sign_in_required", "Netflix asks you to sign in again.");
                 throw new Failure(
                         "account_page_changed",
-                        "Netflix redirected this account read. Open the sign-in screen to select your profile.");
+                        "Netflix redirected this account read. Open the sign-in screen to select"
+                            + " your profile.");
             }
             if (code == 401 || code == 403)
                 throw new Failure(
@@ -326,11 +330,21 @@ final class AccountClient {
             }
         } else if (video != null
                 && "movie".equals(video.optString("type"))
-                && video.optLong("id") == id)
+                && video.optLong("id") == id) {
             out.put("title", video.optString("title"))
                     .put("year", video.optInt("year"))
                     .put("content_type", "movie")
-                    .put("metadata_exact_episode_id", true);
+                    .put("metadata_exact_movie_id", true);
+            double runtime = video.optDouble("runtime", -1);
+            JSONObject mark = video.optJSONObject("bookmark");
+            double offset = mark == null ? -1 : mark.optDouble("offset", -1);
+            out.put("metadata_bookmark_raw", offset).put("metadata_duration_raw", runtime);
+            if (offset >= 0 && runtime > 0) {
+                bookmark = offset;
+                duration = runtime;
+                out.put("progress_source", "metadata bookmark/runtime");
+            }
+        }
         if (Double.isFinite(bookmark) && Double.isFinite(duration) && bookmark >= 0 && duration > 0)
             out.put(
                     "account_progress_percent",
@@ -348,9 +362,10 @@ final class AccountClient {
                                 .put("title", meta.optString("title")),
                         meta);
         return candidate.optBoolean("metadata_exact_episode_id")
+                        || candidate.optBoolean("metadata_exact_movie_id")
                 ? candidate.put(
                         "identity_source",
-                        "Netflix exact known episode from the same fetched series metadata")
+                        "Netflix exact known title from the same fetched metadata")
                 : null;
     }
 
@@ -446,7 +461,8 @@ final class AccountClient {
                         identify(synthetic, meta)
                                 .put(
                                         "identity_source",
-                                        "Netflix series metadata currentEpisode; requires local boundary verification"));
+                                        "Netflix series metadata currentEpisode; requires local"
+                                            + " boundary verification"));
             }
         }
         return new JSONObject()
@@ -460,7 +476,8 @@ final class AccountClient {
                 .put("candidates", candidates)
                 .put(
                         "note",
-                        "Account activity is not proof of what this Shield is playing. Verify identity and freshness before scrobbling.")
+                        "Account activity is not proof of what this Shield is playing. Verify"
+                            + " identity and freshness before scrobbling.")
                 .put("request_count", requests)
                 .put("response_bytes", bytes);
     }

@@ -23,11 +23,17 @@ final class NetflixRefreshPolicy {
             double waiting,
             double transitionAt,
             double now,
-            boolean nextHint) {
+            boolean nextHint,
+            double proofReadAt) {
         if (known) return 60;
         if (!playing) return waiting >= 900 ? 300 : 60;
         if (nextHint && transitionAt > 0 && now >= transitionAt && now - transitionAt < 300)
             return 20;
-        return waiting < 120 ? 20 : waiting < 300 ? 60 : waiting < 900 ? 120 : 300;
+        double interval = waiting < 120 ? 20 : waiting < 300 ? 60 : waiting < 900 ? 120 : 300;
+        // A fresh correlated bookmark needs another read before its proof
+        // expires. Unknown/stale clocks retain the ordinary acquisition backoff.
+        return proofReadAt > 0 && now >= proofReadAt && now - proofReadAt <= 95
+                ? Math.min(interval, 60)
+                : interval;
     }
 }

@@ -382,7 +382,10 @@ public class SyncService extends Service {
                         if (engine.active != null && !engine.active.optBoolean("ended")) {
                             JSONObject m = engine.active.getJSONObject("mapping"), publicMeta;
                             if ("netflix".equals(m.optString("provider")))
-                                publicMeta = m.getJSONObject("netflix_metadata");
+                                publicMeta =
+                                        "movie".equals(m.optString("media_type"))
+                                                ? NetflixMovieCatalog.verify(m)
+                                                : m.getJSONObject("netflix_metadata");
                             else if ("plex".equals(m.optString("provider")))
                                 publicMeta = PlexCatalog.verify(m);
                             else if ("apple_tv".equals(m.optString("provider")))

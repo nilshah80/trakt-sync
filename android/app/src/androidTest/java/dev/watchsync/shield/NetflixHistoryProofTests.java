@@ -34,6 +34,103 @@ final class NetflixHistoryProofTests {
 
     static void run(SelfTestRunner r) {
         r.test(
+                "Netflix cold saved-position resume correlates activity within the local timeline",
+                () -> {
+                    NetflixHistoryProof proof = new NetflixHistoryProof();
+                    for (int position = 1200; position <= 1320; position += 60) {
+                        double now = 1000 + position;
+                        boolean verified =
+                                proof.observe(
+                                        meta(position).put("account_activity_at", 1300000),
+                                        null,
+                                        true,
+                                        position,
+                                        now,
+                                        now,
+                                        0,
+                                        "",
+                                        "local-token");
+                        check(
+                                verified == (position == 1320),
+                                "Saved-position resume was rejected or accepted without proof");
+                    }
+                });
+        r.test(
+                "Netflix cold resume rejects activity outside the local timeline",
+                () -> {
+                    for (double activity : new double[] {0, 879000, 3000000}) {
+                        NetflixHistoryProof proof = new NetflixHistoryProof();
+                        for (int position = 1200; position <= 1320; position += 60) {
+                            double now = 1000 + position;
+                            check(
+                                    !proof.observe(
+                                            meta(position).put("account_activity_at", activity),
+                                            null,
+                                            true,
+                                            position,
+                                            now,
+                                            now,
+                                            0,
+                                            "",
+                                            "local-token"),
+                                    "Absent, pre-timeline or future activity identified playback");
+                        }
+                    }
+                });
+        r.test(
+                "Netflix long-wait polling lets fresh advancing proof finish",
+                () -> {
+                    NetflixHistoryProof proof = new NetflixHistoryProof();
+                    double readAt = 2000, lastRefresh = 2000;
+                    JSONObject latest = meta(600);
+                    boolean verified = false;
+                    for (int elapsed = 0; elapsed <= 360; elapsed += 5) {
+                        double now = 2000 + elapsed;
+                        double interval =
+                                NetflixRefreshPolicy.interval(
+                                        false,
+                                        true,
+                                        1000 + elapsed,
+                                        0,
+                                        now,
+                                        false,
+                                        proof.clock.readAt);
+                        if (now - lastRefresh >= interval) {
+                            readAt = lastRefresh = now;
+                            latest = meta(600 + elapsed);
+                        }
+                        verified =
+                                proof.correlate(
+                                        latest,
+                                        true,
+                                        600 + elapsed,
+                                        now,
+                                        readAt,
+                                        1000,
+                                        "local-token");
+                        if (verified) break;
+                    }
+                    check(verified, "Polling outlived the proof window and starved acquisition");
+                });
+        r.test(
+                "Netflix proof refresh remains bounded by freshness and playback",
+                () -> {
+                    for (double readAt : new double[] {0, 1904, 2001})
+                        check(
+                                NetflixRefreshPolicy.interval(
+                                                false, true, 1000, 0, 2000, false, readAt)
+                                        == 300,
+                                "Absent, stale or future proof accelerated reads");
+                    check(
+                            NetflixRefreshPolicy.interval(false, false, 1000, 0, 2000, false, 1990)
+                                    == 300,
+                            "Paused proof accelerated reads");
+                    check(
+                            NetflixRefreshPolicy.interval(true, true, 1000, 0, 2000, false, 1990)
+                                    == 60,
+                            "Known playback budget changed");
+                });
+        r.test(
                 "Netflix legacy proof survives aging duplicate snapshots between minute bookmarks",
                 () -> {
                     NetflixHistoryProof proof = new NetflixHistoryProof();
@@ -178,7 +275,7 @@ final class NetflixHistoryProofTests {
                 });
         r.test(
                 "Netflix legacy cold worker can correlate an older initial event to the live start"
-                    + " origin",
+                        + " origin",
                 () -> {
                     NetflixHistoryProof p = new NetflixHistoryProof();
                     check(
@@ -187,7 +284,7 @@ final class NetflixHistoryProofTests {
                 });
         r.test(
                 "Netflix legacy proof rejects missing bookmarks hidden numbering and different"
-                    + " clocks",
+                        + " clocks",
                 () -> {
                     for (JSONObject m :
                             new JSONObject[] {
@@ -206,7 +303,7 @@ final class NetflixHistoryProofTests {
                 });
         r.test(
                 "Netflix legacy paused stale future and pre-boundary reads cannot identify"
-                    + " playback",
+                        + " playback",
                 () -> {
                     NetflixHistoryProof p = new NetflixHistoryProof();
                     check(
@@ -263,7 +360,7 @@ final class NetflixHistoryProofTests {
                 });
         r.test(
                 "Netflix legacy continuity of an already verified identity uses normal downstream"
-                    + " freshness checks",
+                        + " freshness checks",
                 () -> {
                     NetflixHistoryProof p = new NetflixHistoryProof();
                     check(
@@ -278,11 +375,11 @@ final class NetflixHistoryProofTests {
                                     "12",
                                     "local-token"),
                             "Verified playing identity reacquired three snapshots on every"
-                                + " refresh");
+                                    + " refresh");
                 });
         r.test(
                 "Netflix legacy same-episode seek requires fresh correlated snapshots after the"
-                    + " reset",
+                        + " reset",
                 () -> {
                     NetflixHistoryProof p = new NetflixHistoryProof();
                     check(
@@ -317,7 +414,7 @@ final class NetflixHistoryProofTests {
                                             "12",
                                             "local-token"),
                             "Known seek used stale activity as an identity guess or could not"
-                                + " recover");
+                                    + " recover");
                 });
         r.test(
                 "Netflix legacy new episode cannot reuse activity from before a local reset",

@@ -11,7 +11,7 @@ import android.net.Uri;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Account identity refreshed once/minute; device-local playback sampled by the native worker. */
+/** Adaptive account reads; device-local playback sampled by the native worker. */
 final class NetflixSource {
     static final Uri URI = Uri.parse("content://dev.watchsync.shield.accounts.netflix/status");
     final RetryGate readerRetries = new RetryGate();
@@ -163,7 +163,7 @@ final class NetflixSource {
             String oldId) {
         double duration = meta.optDouble("metadata_duration_raw", -1),
                 bookmark = meta.optDouble("metadata_bookmark_raw", -1);
-        return episodeIdentity(meta)
+        return mediaIdentity(meta)
                 && position >= 0
                 && position <= duration + 5
                 && bookmark >= 0
@@ -180,6 +180,8 @@ final class NetflixSource {
         return meta != null
                 && meta.optLong("netflix_id") > 0
                 && meta.optBoolean("metadata_exact_episode_id")
+                && !meta.optBoolean("metadata_exact_movie_id")
+                && !"movie".equals(meta.optString("content_type"))
                 && !meta.optBoolean("hidden_episode_numbers")
                 && meta.optInt("season") > 0
                 && meta.optInt("episode") > 0
@@ -188,13 +190,48 @@ final class NetflixSource {
                 && duration <= 86400;
     }
 
+    static boolean movieIdentity(JSONObject meta) {
+        double duration = meta == null ? Double.NaN : meta.optDouble("metadata_duration_raw");
+        return meta != null
+                && "movie".equals(meta.optString("content_type"))
+                && meta.optBoolean("metadata_exact_movie_id")
+                && !meta.optBoolean("metadata_exact_episode_id")
+                && meta.optLong("netflix_id") > 0
+                && meta.optInt("season") == 0
+                && meta.optInt("episode") == 0
+                && !MovieMatch.text(meta, "title").isEmpty()
+                && meta.optInt("year") >= 1888
+                && meta.optInt("year") <= 2100
+                && Double.isFinite(duration)
+                && duration > 0
+                && duration <= 86400;
+    }
+
+    static boolean mediaIdentity(JSONObject meta) {
+        return episodeIdentity(meta) || movieIdentity(meta);
+    }
+
+    static String identityKey(JSONObject meta) {
+        if (!mediaIdentity(meta)) return "";
+        String id = "" + meta.optLong("netflix_id");
+        if (movieIdentity(meta))
+            return "movie:"
+                    + id
+                    + ":"
+                    + meta.optInt("year")
+                    + ":"
+                    + MediaNames.normalized(meta.optString("title"));
+        return "episode:" + id + ":" + meta.optInt("season") + ":" + meta.optInt("episode");
+    }
+
+    static boolean identityAgrees(JSONObject meta, JSONObject accepted) {
+        String key = identityKey(meta);
+        return !key.isEmpty() && key.equals(identityKey(accepted));
+    }
+
     static boolean continuousIdentity(
             JSONObject meta, JSONObject accepted, double position, double now, double readAt) {
-        return episodeIdentity(meta)
-                && accepted != null
-                && meta.optLong("netflix_id") == accepted.optLong("netflix_id")
-                && meta.optInt("season") == accepted.optInt("season")
-                && meta.optInt("episode") == accepted.optInt("episode")
+        return identityAgrees(meta, accepted)
                 && now - readAt >= 0
                 && now - readAt <= 95
                 && position >= 0
@@ -211,13 +248,11 @@ final class NetflixSource {
             double readAt,
             double reset,
             String oldId) {
-        if (!episodeIdentity(hint)) return false;
+        if (!mediaIdentity(hint)) return false;
         String id = "" + hint.optLong("netflix_id");
         boolean same =
                 accepted != null && accepted.optLong("netflix_id") == hint.optLong("netflix_id");
-        if (same
-                && (hint.optInt("season") != accepted.optInt("season")
-                        || hint.optInt("episode") != accepted.optInt("episode"))) return false;
+        if (same && !identityAgrees(hint, accepted)) return false;
         if (!same && (reset <= 0 || oldId.isEmpty() || oldId.equals(id))) return false;
         return coherent(hint, position, now, readAt, reset, oldId)
                 || same && continuousIdentity(hint, accepted, position, now, readAt);
@@ -539,7 +574,8 @@ final class NetflixSource {
             JSONObject h = sample.optJSONObject("metadata_hint"),
                     pinned = sample.optJSONObject("known_episode_candidate");
             hint = h == null ? null : h.optJSONObject("candidate");
-            if (NetflixHistoryProof.legacy(sample.optString("history_source"))) {
+            if (NetflixHistoryProof.legacy(sample.optString("history_source"))
+                    || movieIdentity(newest)) {
                 newest = legacyIdentity(newest, hint, pinned, position, now, readAt, token);
                 legacyVerified = newest != null;
                 // Current-episode hints and pinned candidates cannot bypass the
@@ -567,7 +603,8 @@ final class NetflixSource {
                                 now - identityWaitAt,
                                 nextEpisodeWaitAt,
                                 now,
-                                NetflixRefreshPolicy.nextHint(hint, resetOldId, readAt, now))) {
+                                NetflixRefreshPolicy.nextHint(hint, resetOldId, readAt, now),
+                                Math.max(historyProof.clock.readAt, seekProof.readAt))) {
             try {
                 String known = accepted == null ? resetOldId : "" + accepted.optLong("netflix_id");
                 context.getContentResolver()
@@ -626,14 +663,17 @@ final class NetflixSource {
             return hold("new_local_session_needs_metadata", now);
         if (playing && now - accepted.optDouble("accepted_account_at") > 120)
             return hold("account_metadata_stale", now);
+        boolean movie = movieIdentity(accepted);
         String
                 label =
-                        "S"
-                                + accepted.optInt("season")
-                                + " E"
-                                + accepted.optInt("episode")
-                                + " "
-                                + accepted.optString("episode_title"),
+                        movie
+                                ? accepted.getString("title")
+                                : "S"
+                                        + accepted.optInt("season")
+                                        + " E"
+                                        + accepted.optInt("episode")
+                                        + " "
+                                        + accepted.optString("episode_title"),
                 player = playbackState(code, briefPause);
         JSONObject p =
                 new JSONObject()
@@ -658,6 +698,7 @@ final class NetflixSource {
                                 "account_metadata_age_seconds",
                                 now - accepted.optDouble("accepted_account_at"))
                         .put("source", "native_netflix_mediasession_and_signed_account_metadata");
+        if (movie) p.put("media_type", "movie").put("year", accepted.getInt("year"));
         lastPoint = p;
         lastToken = token;
         if (playing) {

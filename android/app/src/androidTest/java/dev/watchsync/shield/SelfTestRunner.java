@@ -1252,16 +1252,20 @@ public final class SelfTestRunner extends Instrumentation {
                 "Netflix unknown identity and paused refreshes back off",
                 () -> {
                     check(
-                            NetflixRefreshPolicy.interval(true, true, 0, 0, 0, false) == 60
-                                    && NetflixRefreshPolicy.interval(false, true, 0, 0, 0, false)
+                            NetflixRefreshPolicy.interval(true, true, 0, 0, 0, false, 0) == 60
+                                    && NetflixRefreshPolicy.interval(false, true, 0, 0, 0, false, 0)
                                             == 20
-                                    && NetflixRefreshPolicy.interval(false, true, 150, 0, 0, false)
+                                    && NetflixRefreshPolicy.interval(
+                                                    false, true, 150, 0, 0, false, 0)
                                             == 60
-                                    && NetflixRefreshPolicy.interval(false, true, 600, 0, 0, false)
+                                    && NetflixRefreshPolicy.interval(
+                                                    false, true, 600, 0, 0, false, 0)
                                             == 120
-                                    && NetflixRefreshPolicy.interval(false, true, 1000, 0, 0, false)
+                                    && NetflixRefreshPolicy.interval(
+                                                    false, true, 1000, 0, 0, false, 0)
                                             == 300
-                                    && NetflixRefreshPolicy.interval(false, false, 0, 0, 0, false)
+                                    && NetflixRefreshPolicy.interval(
+                                                    false, false, 0, 0, 0, false, 0)
                                             == 60,
                             "Netflix polling policy incorrect");
                     RetryGate gate = new RetryGate();
@@ -1272,9 +1276,9 @@ public final class SelfTestRunner extends Instrumentation {
                 "Netflix known next-episode acquisition stays fast for five minutes",
                 () -> {
                     check(
-                            NetflixRefreshPolicy.interval(false, true, 175, 100, 275, true) == 20
+                            NetflixRefreshPolicy.interval(false, true, 175, 100, 275, true, 0) == 20
                                     && NetflixRefreshPolicy.interval(
-                                                    false, true, 299, 100, 399, true)
+                                                    false, true, 299, 100, 399, true, 0)
                                             == 20,
                             "Transition slowed before bounded window ended");
                 });
@@ -1282,12 +1286,12 @@ public final class SelfTestRunner extends Instrumentation {
                 "Netflix transition refresh cannot extend its original deadline",
                 () -> {
                     check(
-                            NetflixRefreshPolicy.interval(false, true, 20, 100, 400, true) == 20
+                            NetflixRefreshPolicy.interval(false, true, 20, 100, 400, true, 0) == 20
                                     && NetflixRefreshPolicy.interval(
-                                                    false, true, 180, 100, 410, true)
+                                                    false, true, 180, 100, 410, true, 0)
                                             == 60
                                     && NetflixRefreshPolicy.interval(
-                                                    false, true, 310, 100, 410, true)
+                                                    false, true, 310, 100, 410, true, 0)
                                             == 120,
                             "Expired transition bypassed ordinary backoff");
                 });
@@ -1295,12 +1299,12 @@ public final class SelfTestRunner extends Instrumentation {
                 "Netflix transition refresh leaves known and paused budgets unchanged",
                 () -> {
                     check(
-                            NetflixRefreshPolicy.interval(true, true, 175, 100, 275, true) == 60
+                            NetflixRefreshPolicy.interval(true, true, 175, 100, 275, true, 0) == 60
                                     && NetflixRefreshPolicy.interval(
-                                                    false, false, 175, 100, 275, true)
+                                                    false, false, 175, 100, 275, true, 0)
                                             == 60
                                     && NetflixRefreshPolicy.interval(
-                                                    false, false, 1000, 100, 1100, true)
+                                                    false, false, 1000, 100, 1100, true, 0)
                                             == 300,
                             "Known or paused reads accelerated");
                 });
@@ -1308,12 +1312,12 @@ public final class SelfTestRunner extends Instrumentation {
                 "Netflix transition refresh requires a detected local boundary",
                 () -> {
                     check(
-                            NetflixRefreshPolicy.interval(false, true, 175, 0, 275, true) == 60
+                            NetflixRefreshPolicy.interval(false, true, 175, 0, 275, true, 0) == 60
                                     && NetflixRefreshPolicy.interval(
-                                                    false, true, 175, 300, 275, true)
+                                                    false, true, 175, 300, 275, true, 0)
                                             == 60
                                     && NetflixRefreshPolicy.interval(
-                                                    false, true, 175, 100, 275, false)
+                                                    false, true, 175, 100, 275, false, 0)
                                             == 60,
                             "Unbounded or unsupported transition refresh");
                 });
@@ -3480,6 +3484,7 @@ public final class SelfTestRunner extends Instrumentation {
         HotstarAnchorTests.run(this);
         HistoryCatalogRepairTests.run(this);
         NetflixHistoryProofTests.run(this);
+        NetflixMovieTests.run(this);
         PlaybackApplicationBoundaryTests.run(this);
         NowPlayingLeaseTests.run(this);
         NowPlayingVerifierTests.run(this);
