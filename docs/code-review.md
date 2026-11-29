@@ -84,7 +84,9 @@ account, component or manual title mapping is introduced.
 The initial season-boundary regression failed against old behavior. Corrected
 isolated tests passed, and same-signer updates restored held season/successor
 tracking without player controls. These are update-recovery passes; a fresh
-unchanged-build season transition remains pending.
+unchanged-build season transition remains pending. A subsequent unchanged-build
+same-season completion/autoplay cycle passed history verification and two matching
+successor Now Playing checks, with several minutes of account-publication delay.
 
 ## Shared watched threshold
 

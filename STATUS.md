@@ -3,8 +3,10 @@
 Updated **29 November 2026**. Current app: **0.5.14, debuggable, versionCode 91**.
 Same-signer deployment, preserved account readiness, the installed 85% policy and
 unchanged streaming-player process were verified. Netflix season/successor
-recovery and an explicitly requested recent completion have live receipts.
-An unattended 85–90% completion on the unchanged build remains pending.
+recovery and an explicitly requested recent completion have live receipts. A later
+unchanged-build same-season completion/autoplay cycle passed history verification
+and two matching successor Now Playing checks. Account publication still delayed
+that handoff by several minutes. An unattended 85–90% completion on the unchanged build remains pending.
 This is a technical beta. Source review, automated checks and live verification
 are separate; open cases below prevent a general stable-release claim.
 
@@ -103,7 +105,8 @@ Completed:
   third-party/provenance guidance added.
 - Personal viewing logs, obsolete PoC outputs, generated artifacts and planning
   material removed from publication history; source development commits retained.
-  Git author/committer addresses use the owner's public GitHub noreply identity.
+  Author/committer addresses in that cleaned history use the owner's public
+  GitHub noreply identity.
 - Private rollback bundles retained locally outside tracked source. Runtime
   sources, app version, signing identity and installed TV state were preserved.
 - Issue/PR templates, Dependabot configuration, description and repository topics added.
