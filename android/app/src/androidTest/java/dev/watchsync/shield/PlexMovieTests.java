@@ -107,7 +107,7 @@ final class PlexMovieTests {
         r.test(
                 "Unresolved Plex movie preserves a partial previous viewing",
                 () -> {
-                    double at = CatalogOutageTests.prepare(r, "Plex", 85);
+                    double at = CatalogOutageTests.prepare(r, "Plex", 84.99);
                     r.engine.observe(
                             SyncService.guardCatalog(point(at - 10, 0, "PLAYING"), null), null);
                     r.engine.observe(

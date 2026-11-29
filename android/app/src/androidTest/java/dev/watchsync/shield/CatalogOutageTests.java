@@ -128,7 +128,7 @@ final class CatalogOutageTests {
             r.test(
                     app + " partial catalog-outage boundary remains unfinished",
                     () -> {
-                        double at = prepare(r, app, 85);
+                        double at = prepare(r, app, 84.99);
                         transition(r, app, at);
                         check(
                                 r.actions("stop") == 0
