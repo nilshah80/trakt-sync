@@ -29,7 +29,7 @@ playing edition's timeline. This matters for edited/dubbed versions.
 ## Progress and delivery
 
 Typed movie mappings/payloads/history keep numeric movie and episode IDs separate.
-Pause/partial stop does not mark watched. At least 90% trusted provider progress
+Pause/partial stop does not mark watched. At least 85% trusted provider progress
 plus an observed end/item/app boundary qualifies completion, using the shared
 uncertain-write/history reconciliation rules. Ads and contradictory clocks hold
 progress and terminal acceptance.

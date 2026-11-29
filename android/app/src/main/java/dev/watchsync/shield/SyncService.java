@@ -676,7 +676,9 @@ public class SyncService extends Service {
                         .put("credentials_encrypted", true)
                         .put("cast_host", "127.0.0.1")
                         .put("mac_required", false)
-                        .put("completion_policy", "90_percent_progress_then_end_or_switch")
+                        .put(
+                                "completion_policy",
+                                Engine.WATCHED_PERCENT + "_percent_progress_then_end_or_switch")
                         .put("observed_coverage_is_diagnostic", true)
                         .put("progress_percent", engine.progress())
                         .put("coverage_percent", engine.coverage())

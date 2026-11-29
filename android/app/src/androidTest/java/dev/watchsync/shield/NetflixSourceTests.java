@@ -84,7 +84,7 @@ final class NetflixSourceTests {
                 "Netflix successor identity is independent of the prior watched threshold",
                 () -> {
                     for (int season : new int[] {1, 2}) {
-                        for (double priorPosition : new double[] {1200, 2404}) {
+                        for (double priorPosition : new double[] {1200, 2250}) {
                             NetflixSource source = legacySource(r);
                             JSONObject priorMap =
                                     r.db.get("active")

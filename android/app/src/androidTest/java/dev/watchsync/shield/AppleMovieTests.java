@@ -207,7 +207,8 @@ final class AppleMovieTests {
                             p.getString("state").equals("PLAYING")
                                     && p.getDouble("position") == 426
                                     && !p.optBoolean("progress_is_lower_bound"),
-                            "First precise bookmark dropped Now Playing or retained guessed progress");
+                            "First precise bookmark dropped Now Playing or retained guessed"
+                                + " progress");
                 });
         r.test(
                 "Apple movie mismatched precise clock cannot replace verified lower bound",
@@ -232,7 +233,8 @@ final class AppleMovieTests {
                             "Wrong precise clock inflated progress");
                 });
         r.test(
-                "Apple movie warm recovery requires verified durable identity and fresh precise clock",
+                "Apple movie warm recovery requires verified durable identity and fresh precise"
+                    + " clock",
                 () -> {
                     r.fresh();
                     JSONObject m = mapping(r),
@@ -404,7 +406,7 @@ final class AppleMovieTests {
                             "Partial movie marked watched");
                 });
         r.test(
-                "Apple movie completion waits for ninety percent minimum and an end",
+                "Apple movie completion waits for eighty-five percent minimum and an end",
                 () -> {
                     r.fresh();
                     JSONObject m = mapping(r);

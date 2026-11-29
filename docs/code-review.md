@@ -23,8 +23,8 @@ certification. [STATUS.md](../STATUS.md) separates live passes from remaining wo
   Fresh proof caps ordinary refresh backoff so polling cannot outlive its window.
   Cold saved-position activity must fall within the local timeline; reset/session,
   stale/future, conflicting-type/year/title and numbering checks remain enforced.
-- A bounded Netflix successor fallback uses exact same-season metadata after
-  a canonical predecessor link. It requires guarded prior identity, advancing proof
+- A bounded Netflix successor fallback uses canonical series/predecessor links
+  for same-season and adjacent-season episodes. It requires guarded prior identity, advancing proof
   and a fixed acquisition window; cold/unrelated/conflicting hints cannot use it.
 - Plex uses authenticated server sessions bound to the selected TV. Webhooks
   prompt reconciliation, not independent progress/completion authority. Conflicting
@@ -56,7 +56,7 @@ certification. [STATUS.md](../STATUS.md) separates live passes from remaining wo
 
 ## Latest automated and live scope
 
-The app source most recently passed 963 isolated native scenarios and 17 Netflix
+The app source most recently passed 964 isolated native scenarios and 18 Netflix
 reader scenarios; unchanged Apple-reader/tool results are recorded independently.
 Counts include shared storage/network/auth behavior, not only provider parsers.
 They do not prove runtime performance or provider stability.
@@ -92,5 +92,12 @@ A follow-up candidate separates canonical successor identity from watched
 qualification. The reader publishes one canonical predecessor ID for same-season
 and adjacent-season episodes, replacing the narrower finale/count fields. A
 below-threshold prior viewing cannot block a proven successor, and cannot become
-watched merely because the successor started. Isolated candidate validation and
-live recovery are pending.
+watched merely because the successor started. Isolated candidate validation and same-signer deployment passed. The live
+below-threshold successor recovered without playback controls; broader unchanged-build
+transitions remain pending.
+
+The owner selected a shared 85% trusted-progress threshold. A 0.5.14 candidate
+centralizes the rule across engine qualification, end-screen/boundary guards,
+rewatch gating and owned-history repair. Requested recent episode recovery remains
+bounded to an exact unambiguous ended checkpoint, preserving the current viewing
+and pending controls. Candidate validation/deployment are pending.

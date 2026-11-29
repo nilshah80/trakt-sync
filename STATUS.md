@@ -1,13 +1,11 @@
 # Watch Sync status
 
-Updated **29 November 2026**. Current app: **0.5.12, debuggable, versionCode 89**.
-The same-signer season-transition correction is deployed. Installation/hash,
-preserved account readiness and unchanged streaming-player process were verified.
-Held finale completion and the new season's Now Playing recovered with two matching
-Trakt checks and zero repairs. A fresh unchanged-build season transition remains
-pending; this recovery required the update. A **0.5.13 / code 90 candidate**
-separates canonical successor acquisition from prior watched qualification after
-a below-threshold autoplay boundary. Candidate tests and deployment are pending.
+Updated **29 November 2026**. Current app: **0.5.13, debuggable, versionCode 90**.
+Same-signer deployment, preserved account readiness and unchanged streaming-player
+process were verified. Canonical season-transition recovery completed the held
+finale, and a later below-threshold successor recovered Now Playing independently.
+A **0.5.14 / code 91 candidate** applies the owner-selected shared 85% watched
+threshold. Candidate validation and deployment are pending.
 This is a technical beta. Source review, automated checks and live verification
 are separate; open cases below prevent a general stable-release claim.
 
@@ -36,10 +34,11 @@ devices without a local Cast receiver are unsupported.
 The signed reader now links an adjacent season premiere to the previous finale
 using matching canonical series IDs and complete contiguous numbered season lists
 from already-fetched metadata. Missing/duplicate/hidden/conflicting evidence cannot
-supply this link. Existing qualified prior progress, local reset/session, time
-window and three-advancing-bookmark proof are retained, with no extra HTTP requests.
+supply this link. Canonical predecessor identity, local reset/session, time window and
+three-advancing-bookmark proof are retained, with no extra HTTP requests. Successor
+identification is independent of watched qualification.
 The new positive regression failed against old behavior; corrected hosted tests
-passed **963 native scenarios and 17 Netflix-reader scenarios**, zero failures.
+passed **964 native scenarios and 18 Netflix-reader scenarios**, zero failures.
 No Android tests were installed on the live TV. Private receipts remain in captures.
 
 ## Shared behavior
@@ -48,8 +47,8 @@ Implemented and automated-tested:
 
 - TV owns observation, OAuth refresh and every Trakt write; computer diagnostics
   are read-only after setup.
-- Watched qualification requires at least 90% trusted provider progress plus an
-  observed end/item/application boundary. Pause or crossing 90% alone is insufficient.
+- Watched qualification requires at least 85% trusted provider progress plus an
+  observed end/item/application boundary. Pause or crossing 85% alone is insufficient.
 - Typed movie/episode mappings, saved unfinished viewings, guarded rewatches,
   durable queued writes and uncertain-completion history reconciliation.
 - Unique canonical numbering/alternate-title matching; Trakt runtime and release

@@ -326,6 +326,7 @@ public final class SelfTestRunner extends Instrumentation {
         if (!"apple".equals(scope)) {
             SecondPassTests.run(this);
             ViewingResumeTests.run(this);
+            CompletionPolicyTests.run(this);
             DeliveryReviewTests.run(this);
             PlexIdentityTests.run(this);
         }

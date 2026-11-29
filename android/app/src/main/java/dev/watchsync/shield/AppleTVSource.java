@@ -389,7 +389,7 @@ final class AppleTVSource implements java.io.Closeable {
                 && position > 30
                 && position <= duration + 2
                 && ("PLAYING".equals(state) || "PAUSED".equals(state))
-                && !(prior.optDouble("position") >= duration * .9
+                && !(prior.optDouble("position") >= duration * Engine.WATCHED_FRACTION
                         && position <= Math.max(180, duration * .1));
     }
 
@@ -1063,7 +1063,8 @@ final class AppleTVSource implements java.io.Closeable {
             boolean oldNearEnd =
                     boundaryProgramme != null
                             && programme == null
-                            && boundaryProgramme.optDouble("position") >= duration * .9
+                            && boundaryProgramme.optDouble("position")
+                                    >= duration * Engine.WATCHED_FRACTION
                             && local.optDouble("position") <= Math.max(180, duration * .1)
                             && identityAgrees(
                                     boundaryProgramme.optJSONObject("apple_tv_metadata"), ui);

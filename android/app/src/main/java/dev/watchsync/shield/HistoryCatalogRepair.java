@@ -90,7 +90,7 @@ final class HistoryCatalogRepair {
                 || !"sent".equals(stop.optString("status"))
                 || !"episode".equals(stop.optString("media_type"))
                 || (!Double.isFinite(stop.optDouble("progress"))
-                        || stop.optDouble("progress") < 90
+                        || stop.optDouble("progress") < Engine.WATCHED_PERCENT
                         || stop.optDouble("progress") > 100)
                 || !proof.optBoolean("history_verified")
                 || proof.optLong("history_id") <= 0
@@ -121,7 +121,8 @@ final class HistoryCatalogRepair {
                 || found.optDouble("duration") <= 0
                 || found.optDouble("duration") > 86400
                 || !Double.isFinite(found.optDouble("position"))
-                || found.optDouble("position") < found.optDouble("duration") * .9
+                || found.optDouble("position")
+                        < found.optDouble("duration") * Engine.WATCHED_FRACTION
                 || found.optDouble("position") > found.optDouble("duration") + 5)
             throw new SecurityException("Completed source viewing unavailable");
         return found;

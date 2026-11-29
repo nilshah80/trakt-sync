@@ -29,7 +29,7 @@ final class ApplePlaybackEnd {
         return Double.isFinite(position)
                 && Double.isFinite(duration)
                 && duration > 0
-                && position >= duration * .9
+                && position >= duration * Engine.WATCHED_FRACTION
                 && position <= duration;
     }
 

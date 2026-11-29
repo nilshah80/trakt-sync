@@ -115,7 +115,7 @@ final class AppleEpisodeEndTests {
                             "Ordinary TV pause became watched");
                 });
         r.test(
-                "Apple playing or sub-ninety TV programme cannot use a done event",
+                "Apple playing or sub-eighty-five TV programme cannot use a done event",
                 () -> {
                     r.fresh();
                     check(
@@ -127,7 +127,7 @@ final class AppleEpisodeEndTests {
                                                     false)
                                             == null
                                     && ApplePlaybackEnd.select(
-                                                    programme(r).put("position", 2500),
+                                                    programme(r).put("position", 2300),
                                                     new JSONArray().put(done(2100)),
                                                     local(2100),
                                                     anchor(2100),

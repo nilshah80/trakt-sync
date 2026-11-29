@@ -17,7 +17,7 @@ final class NetflixSeekRetention {
     static boolean episodeBoundary(JSONObject checkpoint, double position) {
         double duration = checkpoint == null ? 0 : checkpoint.optDouble("duration");
         return duration > 0
-                && checkpoint.optDouble("position") / duration >= .9
+                && checkpoint.optDouble("position") / duration >= Engine.WATCHED_FRACTION
                 && position <= Math.min(180, duration * .1);
     }
 

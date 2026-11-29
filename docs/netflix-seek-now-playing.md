@@ -27,7 +27,7 @@ session and typed-identity checks. Fresh correlated proof caps ordinary polling
 backoff so the proof window cannot starve; error/rate-limit gates still apply.
 
 When activity is stale, exact signed successor metadata may establish
-the next episode only after qualified prior progress, guarded prior identity,
+the canonical next episode after guarded prior identity and a verified predecessor link,
 three advancing publications and a fixed acquisition window. It cannot identify
 an unrelated cold title from a hint. Across seasons, the new item must be the
 adjacent season's first episode, linked to the old finale by complete contiguous

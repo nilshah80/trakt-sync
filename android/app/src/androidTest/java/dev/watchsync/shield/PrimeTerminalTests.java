@@ -98,7 +98,7 @@ final class PrimeTerminalTests {
                     SelfTestRunner.check(r.actions("stop") == 1, "Terminal replay duplicated stop");
                 });
         r.test(
-                "Prime FINISHED below ninety percent remains partial",
+                "Prime FINISHED below eighty-five percent remains partial",
                 () -> {
                     play(r, 10, 30);
                     r.engine.observe(point(r, 15, 30, "IDLE"), null);
