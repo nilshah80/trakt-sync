@@ -118,6 +118,6 @@ arguments. Distribution signing is unavailable for isolated test APKs.
 
 Before publishing, verify package/version/debuggability, signature, source/runtime
 content and absence of tests, credentials or private evidence. Upload only the
-reviewed APK and its SHA-256 checksum; keep generated output in ignored build
+reviewed APK (including MIT/third-party notices) and its SHA-256 checksum; keep generated output in ignored build
 folders. Mark the 0.5.x release as a pre-release and describe the outstanding live
 verification. Publishing must not install or change the app on a live TV.

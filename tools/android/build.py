@@ -118,6 +118,9 @@ def main():
     unsigned.write_bytes((build / "resources.apk").read_bytes())
     with zipfile.ZipFile(unsigned, "a", zipfile.ZIP_DEFLATED) as archive:
         archive.write(build / "dex/classes.dex", "classes.dex")
+        if not tests:
+            for notice in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+                archive.write(ROOT / notice, "META-INF/" + notice)
         if tests:
             for item in sorted((TEST / "assets").rglob("*")):
                 if item.is_file():
