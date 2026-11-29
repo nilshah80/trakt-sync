@@ -2,6 +2,20 @@
 
 ## Runtime ownership
 
+`SetupActivity` handles native device-code authorization and reads a private setup
+snapshot. It never saves the shared credential vault itself. Successful account
+and local receiver setup requests are queued to `SyncService` and applied by its
+existing owner thread, serially with OAuth refresh and Cast renewal. Setup can
+operate while tracking is disabled; that loop branch precedes observation, webhook
+maintenance and Trakt writes. New installations stay stopped until Start tracking.
+
+First-use Cast trust is explicit local-loopback TOFU, with the existing bounded
+TLS validity, RSA, nonce and signature checks before persistence. It is available
+only to Prepare this TV when both saved anchors are empty, not to ordinary
+observation. No Google root-chain validation is claimed. Established identities
+remain immutable; the original pin/device-key renewal path is unchanged.
+
+
 `SyncService` runs one foreground observation loop. Each provider has an explicit source adapter for playback evidence and a catalog resolver for canonical identity. `Engine` owns viewing transitions, trusted progress, diagnostic coverage and queued actions. `Writer` owns Trakt requests and history readback. `Store` persists viewing state, mappings and the durable outbox; `Vault` protects Trakt credentials with Android Keystore.
 
 The main runtime is under `android/app/src/main/java/dev/watchsync/shield/`. Class prefixes identify provider adapters (`Hotstar*`, `Prime*`, `Plex*`, `Sony*`, `Netflix*`, `Apple*`). Shared matching uses `EpisodeMatch`, `MovieMatch`, `MediaNames` and `MediaTarget`. Account readers live in `dev.watchsync.apple` and `dev.watchsync.netflix`; sign-in/reader processes share the installed app's UID but use separate provider vaults through `shield.accounts.AccountSessionStore`.

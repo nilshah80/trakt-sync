@@ -1,6 +1,12 @@
 # Install and configure a TV
 
-Use the [README connection steps](../README.md#connect-to-your-tv) first. In this guide, `TV_DEVICE` is the explicit authorized ADB serial for the TV being configured. The TV can use a network address or a USB serial. An existing installation normally needs only a same-signer APK update; do not reprovision it routinely.
+For source version 0.5.15, use [on-TV setup](../README.md#first-time-setup-overview). Sideload the APK, enable playback access, choose **Prepare this TV**, enter your own Trakt Client ID and approve the device code on your phone. Then select **Start tracking**. No ADB, `.env` or computer provisioning is required by this flow. The published 0.5.14 APK uses the legacy steps below.
+
+First-use receiver enrollment is explicit trust on the fixed same-device loopback connection, followed by a nonce/signature check and persisted key continuity. It is not a Google-root certificate-chain validation. An existing enrolled receiver cannot be replaced through the setup screen. Failed authorization or a different Trakt account does not replace existing credentials or viewings.
+
+## Legacy ADB setup
+
+These optional computer steps remain for 0.5.14 installations and developer recovery. Use the [README connection steps](../README.md#connect-to-your-tv). `TV_DEVICE` is the explicitly authorized ADB serial. Normal same-signer updates preserve accounts and trust; do not reprovision them routinely.
 
 ## Playback metadata access
 
@@ -58,7 +64,7 @@ Repeat setup for another TV using that TV's serial, receiver fingerprint and pro
 
 ## Expiry and recovery
 
-Once the TV owns OAuth refresh, its stored Trakt token is authoritative and the original `.env` copy can be stale. Read native diagnostics instead of refreshing from the computer. For a revoked authorization, obtain new Trakt tokens, then explicitly reprovision the same account with `--replace-credentials` and the selected TV's fingerprint file. Independent receiver enrollment is preserved. Native Trakt reauthorization UI and real expiry/revocation verification remain pending.
+Once the TV owns OAuth refresh, its stored Trakt token is authoritative and any original `.env` copy can be stale. For 0.5.15, reconnect the same account through **Set up / reconnect Trakt**. This preserves receiver trust and viewing state. Real provider/Trakt revocation and broader lifecycle verification remain pending. Legacy computer recovery obtains new tokens and explicitly reprovisions the same account with `--replace-credentials` and its fingerprint file; never restore a stale `.env` token copy routinely.
 
 Provider session expiry uses the relevant sign-in screen inside Watch Sync. Permission revocation, uninstall or app data reset requires setup again. Android force-stop prevents background/boot startup until the user launches the app; avoid force-stop for routine testing.
 

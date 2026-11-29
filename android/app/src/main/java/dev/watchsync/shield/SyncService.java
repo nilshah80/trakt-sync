@@ -18,6 +18,66 @@ import org.json.JSONObject;
 public class SyncService extends Service {
     static final String CHANNEL = "watchsync-tracking";
     static volatile SyncService instance;
+    static final String SETUP = "dev.watchsync.SETUP";
+
+    interface SetupWork {
+        void run(Vault vault, Store store) throws Exception;
+    }
+
+    interface SetupDone {
+        void done(Exception error);
+    }
+
+    static final class SetupRequest {
+        final SetupWork work;
+        final SetupDone done;
+
+        SetupRequest(SetupWork w, SetupDone d) {
+            work = w;
+            done = d;
+        }
+    }
+
+    private static final java.util.concurrent.ConcurrentLinkedQueue<SetupRequest> setupRequests =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    static void setup(Context context, SetupWork work, SetupDone done) {
+        SetupRequest request = new SetupRequest(work, done);
+        setupRequests.add(request);
+        try {
+            context.startForegroundService(new Intent(context, SyncService.class).setAction(SETUP));
+        } catch (Exception failure) {
+            if (setupRequests.remove(request)) finishSetup(request, failure);
+        }
+    }
+
+    static void finishSetup(SetupRequest request, Exception error) {
+        new android.os.Handler(android.os.Looper.getMainLooper())
+                .post(() -> request.done.done(error));
+    }
+
+    boolean applySetup() {
+        boolean changed = false;
+        SetupRequest request;
+        while ((request = setupRequests.poll()) != null) {
+            Exception failure = null;
+            try {
+                request.work.run(vault, store);
+                changed = true;
+            } catch (Exception error) {
+                failure = error;
+            }
+            finishSetup(request, failure);
+        }
+        return changed;
+    }
+
+    void failSetup(Exception error) {
+        SetupRequest request;
+        while ((request = setupRequests.poll()) != null) {
+            finishSetup(request, error);
+        }
+    }
 
     static void wakeMetadata() {
         SyncService current = instance;
@@ -61,7 +121,8 @@ public class SyncService extends Service {
     }
 
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!getSharedPreferences("tracking-control", MODE_PRIVATE).getBoolean("enabled", true)) {
+        if (!getSharedPreferences("tracking-control", MODE_PRIVATE).getBoolean("enabled", true)
+                && (intent == null || !SETUP.equals(intent.getAction()))) {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
@@ -131,6 +192,7 @@ public class SyncService extends Service {
                                 });
                 if (!stopped) loop();
             } catch (Exception failure) {
+                failSetup(failure);
                 android.util.Log.e(
                         "WatchSync", "Worker failed: " + failure.getClass().getSimpleName());
                 stopSelf();
@@ -307,6 +369,20 @@ public class SyncService extends Service {
                 if (consumeConfiguration()) {
                     engine = new Engine(store);
                     engine.recoverPrimeFinished();
+                }
+                if (applySetup()) {
+                    configurationChanged = true;
+                    http.authenticationFailed = false;
+                    http.refreshRequested = false;
+                    http.authenticationRetryAt = 0;
+                }
+                // Setup may run while tracking is disabled. Do not observe playback,
+                // configure webhooks, refresh accounts or send any queued Trakt writes.
+                if (!getSharedPreferences("tracking-control", MODE_PRIVATE)
+                        .getBoolean("enabled", true)) {
+                    publish(engine, "stopped", interactive, false, null, "", null);
+                    waitFor(15000);
+                    continue;
                 }
                 if (configurePlexWebhooks) {
                     configurePlexWebhooks = false;
@@ -668,7 +744,11 @@ public class SyncService extends Service {
                         .put("updated_at_epoch", Store.now())
                         .put("pid", Process.myPid())
                         .put("uid", Process.myUid())
-                        .put("running", !stopped)
+                        .put(
+                                "running",
+                                !stopped
+                                        && getSharedPreferences("tracking-control", MODE_PRIVATE)
+                                                .getBoolean("enabled", true))
                         .put("phase", phase)
                         .put("interactive", interactive)
                         .put("configured", ready)
@@ -772,10 +852,13 @@ public class SyncService extends Service {
                                         : s.optString("show") + " · " + s.optString("episode"))
                                 : phase.equals("paused")
                                         ? "Playback paused"
-                                        : phase.equals("setup_required")
-                                                ? "Setup required"
-                                                : "Watching for Netflix, JioHotstar, Sony LIV,"
-                                                        + " Prime Video, Plex or Apple TV playback";
+                                        : phase.equals("stopped")
+                                                ? "Tracking stopped · setup available"
+                                                : phase.equals("setup_required")
+                                                        ? "Setup required"
+                                                        : "Watching for Netflix, JioHotstar, Sony"
+                                                                + " LIV, Prime Video, Plex or Apple"
+                                                                + " TV playback";
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
                 .notify(1, notification(note));
     }

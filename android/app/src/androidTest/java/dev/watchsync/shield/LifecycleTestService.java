@@ -20,6 +20,8 @@ public final class LifecycleTestService extends SyncService {
             maximum = new AtomicInteger();
     static volatile String secondToken, secondRowStatus;
     static volatile boolean importedCheckpoint;
+    static volatile boolean setupMode;
+    static CountDownLatch setupExited;
     static CountDownLatch firstExited, destroyed, replacementDestroyed;
     int generation;
 
@@ -36,6 +38,8 @@ public final class LifecycleTestService extends SyncService {
         exited = new CountDownLatch(2);
         secondToken = secondRowStatus = "";
         importedCheckpoint = false;
+        setupMode = false;
+        setupExited = new CountDownLatch(1);
         firstExited = new CountDownLatch(1);
         destroyed = new CountDownLatch(1);
         replacementDestroyed = new CountDownLatch(1);
@@ -48,6 +52,14 @@ public final class LifecycleTestService extends SyncService {
     }
 
     void loop() {
+        if (setupMode) {
+            try {
+                super.loop();
+            } finally {
+                setupExited.countDown();
+            }
+            return;
+        }
         boolean first = entries.incrementAndGet() == 1;
         int running = active.incrementAndGet();
         maximum.accumulateAndGet(running, Math::max);
@@ -61,7 +73,9 @@ public final class LifecycleTestService extends SyncService {
                                 .put("access_token", "fixture-before-refresh")
                                 .put("execute", false));
                 store.db.execSQL(
-                        "INSERT INTO outbox(viewing,action,episode_id,media_type,media_id,progress,status,created) VALUES('lifecycle-fixture','start',1,'episode',1,10,'sending',0)");
+                        "INSERT INTO"
+                            + " outbox(viewing,action,episode_id,media_type,media_id,progress,status,created)"
+                            + " VALUES('lifecycle-fixture','start',1,'episode',1,10,'sending',0)");
                 firstEntered.countDown();
                 if (!releaseFirst.await(15, TimeUnit.SECONDS))
                     throw new AssertionError("Fixture writer not released");

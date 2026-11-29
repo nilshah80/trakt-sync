@@ -5,7 +5,26 @@ manifest; documentation and repository maintenance do not change the app version
 
 ## Unreleased
 
-No unreleased changes recorded.
+### 0.5.15
+
+- Add on-TV Trakt device authorization and same-account reconnection with bounded polling,
+  cancellation, expiry and account verification. Credentials remain encrypted on TV;
+  users enter their own Client ID without a client secret or computer token transfer.
+- Add explicit first-use local Cast enrollment without a copied ADB fingerprint.
+  Fresh signed challenges and enrolled-key continuity remain required afterward;
+  existing receiver identities cannot be overwritten through onboarding.
+- Serialize setup changes with the existing worker so token refresh, receiver trust,
+  saved viewings and queued history remain owned by one writer. Setup can run while
+  tracking is stopped without starting playback observation or Trakt writes.
+- Add TV setup links for notification access and optional Apple player labels.
+  Privileged Apple diagnostic grants remain optional, outside normal setup.
+- Restore enabled tracking after an APK update using Android's package-replaced
+  broadcast; an explicit Stop tracking remains respected.
+- Keep 0.5.x builds debuggable. Fresh isolated receiver enrollment, real phone-approved
+  Trakt authorization, encrypted storage and account access after process restart
+  passed without touching the installed app's accounts or playback. The complete
+  remote-control/Android-permission-screen walkthrough remains pending; the published
+  0.5.14 APK retains its legacy setup.
 
 ## 0.5.14 — 2026-11-29
 

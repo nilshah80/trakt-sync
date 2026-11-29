@@ -31,6 +31,12 @@ public final class MainActivity extends Activity {
 
     public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (!new File(getFilesDir(), "vault.bin").exists()
+                && !getSharedPreferences("tracking-control", MODE_PRIVATE).contains("enabled"))
+            getSharedPreferences("tracking-control", MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("enabled", false)
+                    .apply();
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(70, 40, 70, 40);
@@ -46,15 +52,31 @@ public final class MainActivity extends Activity {
         summary.setTextColor(Color.rgb(198, 218, 225));
         summary.setPadding(0, 24, 0, 24);
         layout.addView(summary);
+        Button setup = new Button(this);
+        setup.setText("Set up / reconnect Trakt");
+        setup.setOnClickListener(v -> startActivity(new Intent(this, SetupActivity.class)));
+        layout.addView(setup);
         Button start = new Button(this);
         start.setText("Start tracking");
         start.setOnClickListener(
                 v -> {
-                    getSharedPreferences("tracking-control", MODE_PRIVATE)
-                            .edit()
-                            .putBoolean("enabled", true)
-                            .apply();
-                    startForegroundService(new Intent(this, SyncService.class));
+                    start.setEnabled(false);
+                    SyncService.setup(
+                            this,
+                            (vault, store) -> {
+                                if (!SetupActivity.metadataAllowed(this))
+                                    throw new IllegalStateException("Playback access required");
+                                vault.enableWriter();
+                                getSharedPreferences("tracking-control", MODE_PRIVATE)
+                                        .edit()
+                                        .putBoolean("enabled", true)
+                                        .apply();
+                            },
+                            error -> {
+                                start.setEnabled(true);
+                                if (error != null && visible && !isFinishing() && !isDestroyed())
+                                    startActivity(new Intent(this, SetupActivity.class));
+                            });
                 });
         layout.addView(start);
         Button stop = new Button(this);
@@ -106,7 +128,7 @@ public final class MainActivity extends Activity {
         try {
             File f = new File(getFilesDir(), "status.json");
             if (!f.exists()) {
-                summary.setText("Ready to start");
+                summary.setText("Use Set up / reconnect Trakt to configure this TV.");
                 return;
             }
             JSONObject s =

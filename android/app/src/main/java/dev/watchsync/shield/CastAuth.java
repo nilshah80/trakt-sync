@@ -14,7 +14,9 @@ import java.security.spec.PSSParameterSpec;
 import java.util.Base64;
 import java.util.Date;
 
-/** DeviceAuth continuity from an already pinned TLS peer; never trusts a new identity by address alone. */
+/**
+ * DeviceAuth continuity, with explicit on-TV first-use enrollment on a fixed loopback connection.
+ */
 final class CastAuth {
     static final String NAMESPACE = "urn:x-cast:com.google.cast.tp.deviceauth";
     static final SecureRandom RANDOM = new SecureRandom();
@@ -169,5 +171,14 @@ final class CastAuth {
                                 ? "tls_pin_renewed_by_device_key"
                                 : "pinned_tls_and_device_key";
         return new Verified(pin, key, hash(device.getPublicKey().getEncoded()), method);
+    }
+
+    // Only explicit on-TV setup may establish first-use trust on the fixed loopback
+    // connection. Normal observation and certificate renewal never enter this path.
+    static Verified firstUse(byte[] tls, byte[] payload, byte[] nonce, double now)
+            throws Exception {
+        Verified proof = verify(tls, payload, nonce, hash(tls), "", now);
+        return new Verified(
+                proof.pin, proof.key, proof.keyHash, "device_key_enrolled_on_loopback_first_use");
     }
 }

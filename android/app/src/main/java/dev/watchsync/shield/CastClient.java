@@ -147,9 +147,23 @@ final class CastClient implements java.io.Closeable {
     }
 
     void connect() throws Exception {
+        connect(false);
+    }
+
+    static void enrollLocal(Vault vault, Store store) throws Exception {
+        JSONObject config = vault.get();
+        if (!config.optString("cast_device_key").isEmpty()) return;
+        try (CastClient client = new CastClient(vault, store)) {
+            client.connect(true);
+        }
+    }
+
+    private void connect(boolean enrollment) throws Exception {
         final CastTrust.Snapshot before =
                 trust == null ? new CastTrust.Snapshot(pin, "") : trust.snapshot();
         pin = before.pin;
+        final boolean firstUse =
+                enrollment && trust != null && before.pin.isEmpty() && before.key.isEmpty();
         final byte[][] peer = {null};
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(
@@ -172,7 +186,8 @@ final class CastClient implements java.io.Closeable {
                                     throw new CertificateException("Missing receiver certificate");
                                 peer[0] = chain[0].getEncoded();
                                 String actual = CastAuth.hash(peer[0]);
-                                if (!CastAuth.same(before.pin, actual)
+                                if (!firstUse
+                                        && !CastAuth.same(before.pin, actual)
                                         && (trust == null || before.key.isEmpty()))
                                     throw new CertificateException("Receiver pin mismatch");
                             } catch (CertificateException e) {
@@ -215,7 +230,8 @@ final class CastClient implements java.io.Closeable {
                                     peer[0],
                                     CastAuth.responsePayload(frame),
                                     nonce,
-                                    Store.now());
+                                    Store.now(),
+                                    firstUse);
                     pin = proof.pin;
                     authenticated = true;
                     break;
@@ -223,6 +239,7 @@ final class CastClient implements java.io.Closeable {
                 if (!authenticated) throw new CastAuth.Failure("device_auth_missing_response");
             }
             socket.setSoTimeout(600);
+            if (enrollment) return; // Authentication only; no receiver/app connection or controls.
             send(
                     "receiver-0",
                     CONNECTION,

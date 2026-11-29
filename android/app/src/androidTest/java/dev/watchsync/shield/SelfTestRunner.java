@@ -318,6 +318,17 @@ public final class SelfTestRunner extends Instrumentation {
     }
 
     public void onStart() {
+        if ("setup-auth-live".equals(scope) || "setup-auth-reopen".equals(scope)) {
+            LiveSetupTests.run(this, "setup-auth-reopen".equals(scope));
+            finishTests();
+            return;
+        }
+        if ("setup".equals(scope) || "setup-live".equals(scope)) {
+            OnboardingTests.run(this);
+            if ("setup-live".equals(scope)) OnboardingTests.liveCast(this);
+            finishTests();
+            return;
+        }
         if ("second".equals(scope)) {
             SecondPassTests.run(this);
             finishTests();
@@ -3471,6 +3482,7 @@ public final class SelfTestRunner extends Instrumentation {
                             "Lost callback failed to enter authenticated polling fallback");
                 });
         VaultAccountTests.run(this);
+        OnboardingTests.run(this);
         LifecycleTests.run(this);
         PersistenceTests.run(this);
         SonySourceTests.run(this);

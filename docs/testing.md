@@ -12,6 +12,32 @@ Automated scenarios protect supported inputs and failure boundaries; raw counts 
 
 ## Run isolated native tests
 
+Onboarding scenarios group device-code response validation, polling/429/expiry/
+denial/cancellation, account-only retry after token issuance, same-account vault
+updates, explicit first-use Cast proof and stopped-worker setup ownership. All
+OAuth traffic in these tests uses synthetic gateways. The optional `scope=setup-live`
+instrumentation additionally authenticates the real same-device Cast receiver in
+a fresh isolated vault, without a copied pin, accounts, controls or Trakt writes.
+It does not perform real user authorization or certify fresh Apple playback
+without privileged diagnostic grants. Never clear the installed app to test setup.
+
+The separate, opt-in `scope=setup-auth-live` check uses a fresh isolated UID and a
+privately supplied `files/setup-client-id.txt` containing only the selected Client
+ID. It enrolls the local receiver, requests a real Trakt device code, waits for
+phone approval and saves the verified grant through the stopped worker. Read
+`files/setup-proof.json` for the activation URL/code and aggregate result; access
+and refresh tokens never leave the test UID. `scope=setup-auth-reopen` verifies
+Keystore-backed persistence and the account with a GET in a new test process.
+Neither check starts observation or writes playback/history. They never run in
+the default suite or CI. Remove the isolated package after recording sanitized
+results; do not revoke the shared app connection or reset the live app.
+
+These background checks exercise the native authorization/enrollment path. They
+do not certify the remote-control UI or Android's notification-access screens.
+A complete fresh-install UI walkthrough needs a separate test TV or a time when
+opening setup will not interrupt the owner's playback.
+
+
 Set `TV_DEVICE` from `adb devices -l`, as described in the [README](../README.md#connect-to-your-tv). The test package has its own UID, database and synthetic gateways; never instrument the live app UID.
 
 ```sh

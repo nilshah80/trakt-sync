@@ -72,6 +72,34 @@ final class Vault {
         return config.optBoolean("execute", false);
     }
 
+    // Called only by the existing worker, serially with token refresh and trust updates.
+    synchronized void connectTrakt(String clientId, JSONObject tokens, String username)
+            throws Exception {
+        TraktDeviceAuth.validateClientId(clientId);
+        TraktDeviceAuth.validateTokens(tokens);
+        if (username == null || username.trim().isEmpty() || username.length() > 80)
+            throw new SecurityException("Invalid Trakt account");
+        JSONObject next = get();
+        if (!next.optString("username").isEmpty() && !next.getString("username").equals(username))
+            throw new SecurityException("Reconnect the existing Trakt account");
+        next.put("client_id", clientId)
+                .put("username", username)
+                .put(
+                        "redirect_uri",
+                        next.optString("redirect_uri", "http://localhost:8765/callback"));
+        for (String name :
+                new String[] {"access_token", "refresh_token", "created_at", "expires_in"})
+            next.put(name, tokens.get(name));
+        save(next);
+    }
+
+    synchronized void enableWriter() throws Exception {
+        JSONObject next = get();
+        if (!TraktDeviceAuth.configured(next) || next.optString("cast_device_key").isEmpty())
+            throw new IllegalStateException("Complete Trakt and receiver setup first");
+        save(next.put("execute", true));
+    }
+
     synchronized void save(JSONObject value) throws Exception {
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.ENCRYPT_MODE, key());

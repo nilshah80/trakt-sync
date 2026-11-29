@@ -28,6 +28,9 @@ safe to post publicly. There is no user-configurable automatic retention period.
 
 - **Trakt:** authorized account checks, token refresh, catalog matching,
   Now Playing and watched-history operations.
+  On-TV setup also requests a device code and polls for authorization at the
+  server's interval. Users approve on Trakt's own website; passwords are not
+  entered into Watch Sync. Unused device codes remain in memory and expire.
 - **Netflix / Apple:** account sign-in and read-only personalized playback metadata
   through the selected session. Those web interfaces can change or expire.
 - **JioHotstar / Prime Video / Sony LIV:** provider catalog requests needed to
@@ -36,6 +39,9 @@ safe to post publicly. There is no user-configurable automatic retention period.
 - **Plex:** Plex account linking/discovery and authenticated requests to your owned
   server; an optional keyed LAN listener receives server playback events.
 - **Local Cast receiver:** authenticated loopback playback observation on the TV.
+  Explicit first-use setup trusts the local loopback receiver and enrolls its
+  public key after a fresh signed challenge. Google-root certificate-chain
+  validation is not performed. Later identity changes are rejected.
 
 Provider websites may load their own resources during sign-in. Their privacy
 policies and account controls apply separately. Watch Sync's license does not

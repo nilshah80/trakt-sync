@@ -28,12 +28,27 @@ final class CastTrust {
 
     CastAuth.Verified accept(Snapshot before, byte[] tls, byte[] response, byte[] nonce, double now)
             throws Exception {
+        return accept(before, tls, response, nonce, now, false);
+    }
+
+    CastAuth.Verified accept(
+            Snapshot before,
+            byte[] tls,
+            byte[] response,
+            byte[] nonce,
+            double now,
+            boolean firstUse)
+            throws Exception {
+        if (firstUse && (!before.pin.isEmpty() || !before.key.isEmpty()))
+            throw new SecurityException("Receiver already enrolled");
         CastAuth.Verified proof =
-                CastAuth.verify(tls, response, nonce, before.pin, before.key, now);
+                firstUse
+                        ? CastAuth.firstUse(tls, response, nonce, now)
+                        : CastAuth.verify(tls, response, nonce, before.pin, before.key, now);
         boolean changed = vault.rememberCastTrust(before.pin, before.key, proof);
         JSONObject previous = store.get("cast_auth_status");
         int renewals = previous == null ? 0 : previous.optInt("tls_pin_renewals");
-        if (!CastAuth.same(before.pin, proof.pin)) renewals++;
+        if (!before.pin.isEmpty() && !CastAuth.same(before.pin, proof.pin)) renewals++;
         store.put(
                 "cast_auth_status",
                 new JSONObject()

@@ -1,6 +1,9 @@
 # Watch Sync status
 
-Updated **29 November 2026**. Current app: **0.5.14, debuggable, versionCode 91**.
+Updated **29 November 2026**. Current app: **0.5.15, debuggable, versionCode 92**.
+The same-signer update restarted tracking automatically. Existing Trakt readiness
+and receiver identity were preserved; certificate renewal used the enrolled key.
+No controls, app-data reset, setup-screen launch or continuous Mac monitor was used.
 Same-signer deployment, preserved account readiness, the installed 85% policy and
 unchanged streaming-player process were verified. Netflix season/successor
 recovery and an explicitly requested recent completion have live receipts. A later
@@ -12,6 +15,36 @@ are separate; open cases below prevent a general stable-release claim.
 
 Personal viewing logs, account identifiers and receipts are kept in ignored
 local evidence, not in this public-facing status document.
+
+## ADB-free onboarding in 0.5.15
+
+Implemented: on-TV Trakt device-code authorization and same-account reconnection;
+explicit first-use local Cast enrollment; Android-settings links for playback
+access and optional Apple labels; enabled-tracking restart after APK replacement.
+Fresh setup needs a personal Trakt Client ID and phone/browser approval, without
+computer provisioning. Existing accounts, independent receiver trust and viewings
+are preserved. First-use receiver trust is local-loopback TOFU with signed challenge
+proof, not Google-root-chain validation. Established identities cannot be replaced.
+
+Automated: the broader native regression passed; final focused setup cases cover
+OAuth validation/cadence/denial/expiry/cancellation, account verification retries,
+same-account/receiver preservation, UI-thread failure dispatch, stopped-worker
+ownership and update restart preferences. Build/tool/document checks passed.
+Fresh real-receiver enrollment passed inside the isolated test UID without a copied
+pin or Trakt credentials. No test instrumented the installed app UID or sent controls.
+
+Live isolated native path: real phone-approved Trakt device authorization, account
+verification, encrypted persistence and account verification in a new process
+passed after fresh receiver enrollment. No existing tokens were copied; the test
+tracking stayed disabled and made no playback/history writes. The installed worker
+and current viewing continued unchanged with account readiness preserved.
+
+Still pending: the complete fresh-install remote-control and Android-permission-screen
+walkthrough, actual revoked-account reconnection, cancellation/process-loss lifecycle
+on TV, and Apple playback without optional privileged grants. Background native-path
+verification does not certify that UI walkthrough. The public 0.5.14 release still
+uses legacy setup; the signed 0.5.15 beta is prepared for a draft release. These
+checks do not establish general stable-release readiness.
 
 ## Services and verification
 
@@ -72,7 +105,7 @@ certify every terminal state, account mode, device or interruption.
 | CR-01 | JioHotstar identity | Reviewed; canonical/asset-binding guards regression-tested | Real rich-Cast enrollment/restart and missing-ID/unknown-asset cases |
 | CR-02 | Apple ownership/start/seek/resume | Reviewed; ownership release, optional records, Android-user anchors and terminal guards regression-tested | Hidden-controls end/start/handoff/seek/lifecycle cases listed above |
 | CR-03 | Shared rewatch/resume | Reviewed; typed target/timeline and backward-reset guards tested | Real resumed rewatches across supported TV/movie paths |
-| CR-04 | Trakt/auth/outbox | Reviewed; 401/429, durable queue and uncertain-history reconciliation tested | Real expiry/revocation, interrupted/ambiguous writes; in-app Trakt reauthorization UI |
+| CR-04 | Trakt/auth/outbox | Reviewed; 401/429, durable queue and uncertain-history reconciliation tested; on-TV authorization/reconnection implemented | Real expiry/revocation, interrupted/ambiguous writes and fresh on-TV authorization/reconnection |
 | CR-05 | Netflix ownership/recovery | Reviewed; advancing proof, freshness, typed movies and saved-position recovery tested | Broader lifecycle, season boundaries and simultaneous-profile/device discrimination |
 | CR-06 | Plex | Reviewed; server binding, callback disposal/order, GUID conflicts and safety polling tested | Real callback/outage/movie/lifecycle matrix |
 | CR-07 | Sony LIV | Reviewed; bounded catalog cache, order anchors and ad guards tested | Cold large catalogs, other ad formats and standalone terminal/autoplay |
