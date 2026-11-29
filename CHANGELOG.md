@@ -13,7 +13,7 @@ manifest; documentation and repository maintenance do not change the app version
 - Enable public-repository branch checks, secret scanning/push protection, private
   vulnerability reporting and dependency security-update pull requests.
 
-## 0.5.14 — candidate
+## 0.5.14 — 2026-11-29
 
 - Apply the owner-selected 85% trusted-progress watched threshold to every service
   and implemented media type. An observed end/item/app boundary is still required;
@@ -21,7 +21,9 @@ manifest; documentation and repository maintenance do not change the app version
 - Centralize the threshold for completion, end-screen/boundary guards, rewatch
   gating and owned-history recovery. Explicitly requested recovery can finish a
   unique eligible episode ended within the last hour without changing the current
-  viewing or fabricating progress. Validation/deployment are pending.
+  viewing or fabricating progress. Isolated validation, same-signer deployment and
+  requested recent-history recovery passed; fresh unattended threshold-boundary
+  verification remains pending.
 
 ## 0.5.13 — 2026-11-29
 

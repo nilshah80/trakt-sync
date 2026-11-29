@@ -56,7 +56,7 @@ certification. [STATUS.md](../STATUS.md) separates live passes from remaining wo
 
 ## Latest automated and live scope
 
-The app source most recently passed 964 isolated native scenarios and 18 Netflix
+The app source most recently passed 967 isolated native scenarios and 18 Netflix
 reader scenarios; unchanged Apple-reader/tool results are recorded independently.
 Counts include shared storage/network/auth behavior, not only provider parsers.
 They do not prove runtime performance or provider stability.
@@ -71,33 +71,31 @@ Real expiry, interruption, prolonged outages and the full control/lifecycle matr
 remain required before a stable-release claim. Personal logs and receipts are
 kept outside the tracked repository.
 
-## Canonical Netflix season transitions
+## Canonical Netflix successor recovery
 
-A stale activity row could leave a completed season held while the signed series
-metadata already supplied the next premiere's advancing bookmark. The reader now
-carries a canonical series ID and bounded finale-to-premiere link from complete
-numbered adjacent season lists. The source verifies the old pinned finale,
-matching series, qualified progress and existing reset/window guards before
-collecting the unchanged three-publication clock proof. No new network request,
+A stale activity row could hold a successor whose signed metadata already supplied
+an advancing bookmark. The reader now carries the canonical series ID and one
+predecessor ID derived from complete numbered season lists. The source verifies
+the pinned prior identity, matching series, reset/window bounds and unchanged
+three-publication clock proof. The successor can be identified independently of
+whether the prior viewing qualifies as watched. No additional HTTP request,
 account, component or manual title mapping is introduced.
 
-The regression failed on old behavior in an isolated hosted Android 11 emulator;
-all 963 native and 17 Netflix-reader scenarios passed after correction. Same-signer
-0.5.12 deployment restored the held completion and next-season Now Playing with two
-matching reads and zero repairs. This verifies recovery after an update, not a
-fresh unchanged-build season transition. Hosted tests are manual-only; real provider
-validation and the remaining matrix stay separate.
+The initial season-boundary regression failed against old behavior. Corrected
+isolated tests passed, and same-signer updates restored held season/successor
+tracking without player controls. These are update-recovery passes; a fresh
+unchanged-build season transition remains pending.
 
-A follow-up candidate separates canonical successor identity from watched
-qualification. The reader publishes one canonical predecessor ID for same-season
-and adjacent-season episodes, replacing the narrower finale/count fields. A
-below-threshold prior viewing cannot block a proven successor, and cannot become
-watched merely because the successor started. Isolated candidate validation and same-signer deployment passed. The live
-below-threshold successor recovered without playback controls; broader unchanged-build
-transitions remain pending.
+## Shared watched threshold
 
-The owner selected a shared 85% trusted-progress threshold. A 0.5.14 candidate
-centralizes the rule across engine qualification, end-screen/boundary guards,
-rewatch gating and owned-history repair. Requested recent episode recovery remains
-bounded to an exact unambiguous ended checkpoint, preserving the current viewing
-and pending controls. Candidate validation/deployment are pending.
+The shared owner-selected threshold is 85% trusted provider progress plus an
+observed end/item/app boundary. One engine constant also drives end-screen and
+boundary guards, rewatch gating and owned-history repair. Pause, ads and unresolved
+seek/identity evidence remain guarded.
+
+Grouped regressions cover 84.99% versus 85% across implemented media/provider
+paths and exact requested recent-history recovery. The latter requires one
+unambiguous eligible ended episode within an hour, preserves the current viewing
+and pending controls, and queues once. It runs only on an explicit request and
+does not backfill unrelated history. Source validation, deployment and a requested
+history recovery passed; fresh unattended 85–90% live completion remains pending.

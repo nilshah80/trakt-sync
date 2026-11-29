@@ -88,3 +88,10 @@ It skips private/internal repositories and uses no artifact/cache storage or lar
 runners. Review these constraints and current pricing before changing the workflow.
 The local SDK bootstrap remains macOS-specific; hosted Linux uses official SDK
 manager packages directly.
+
+Shared watched-policy regression groups check 84.99%, 85% and a higher qualifying
+position across implemented provider/media paths. They require an item/end boundary
+and confirm that pause alone cannot complete. Requested recent-history recovery
+is tested for exact target, bounded age, ambiguity, idempotence and preservation
+of the current viewing's pending controls. Old partial/outage fixtures now sit
+below 85%; the boundary-positive assertion remains explicit.

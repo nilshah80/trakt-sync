@@ -1,11 +1,10 @@
 # Watch Sync status
 
-Updated **29 November 2026**. Current app: **0.5.13, debuggable, versionCode 90**.
-Same-signer deployment, preserved account readiness and unchanged streaming-player
-process were verified. Canonical season-transition recovery completed the held
-finale, and a later below-threshold successor recovered Now Playing independently.
-A **0.5.14 / code 91 candidate** applies the owner-selected shared 85% watched
-threshold. Candidate validation and deployment are pending.
+Updated **29 November 2026**. Current app: **0.5.14, debuggable, versionCode 91**.
+Same-signer deployment, preserved account readiness, the installed 85% policy and
+unchanged streaming-player process were verified. Netflix season/successor
+recovery and an explicitly requested recent completion have live receipts.
+An unattended 85–90% completion on the unchanged build remains pending.
 This is a technical beta. Source review, automated checks and live verification
 are separate; open cases below prevent a general stable-release claim.
 
@@ -31,14 +30,14 @@ devices without a local Cast receiver are unsupported.
 
 ## Latest Netflix correction
 
-The signed reader now links an adjacent season premiere to the previous finale
-using matching canonical series IDs and complete contiguous numbered season lists
-from already-fetched metadata. Missing/duplicate/hidden/conflicting evidence cannot
+The signed reader links same-season successors and an adjacent season premiere
+to their canonical predecessor using matching series IDs and complete contiguous
+numbered season lists from already-fetched metadata. Missing/duplicate/hidden/conflicting evidence cannot
 supply this link. Canonical predecessor identity, local reset/session, time window and
 three-advancing-bookmark proof are retained, with no extra HTTP requests. Successor
 identification is independent of watched qualification.
 The new positive regression failed against old behavior; corrected hosted tests
-passed **964 native scenarios and 18 Netflix-reader scenarios**, zero failures.
+passed **967 native scenarios and 18 Netflix-reader scenarios**, zero failures.
 No Android tests were installed on the live TV. Private receipts remain in captures.
 
 ## Shared behavior
@@ -49,6 +48,9 @@ Implemented and automated-tested:
   are read-only after setup.
 - Watched qualification requires at least 85% trusted provider progress plus an
   observed end/item/application boundary. Pause or crossing 85% alone is insufficient.
+- Explicit requested recovery accepts one unambiguous eligible episode ended
+  within the last hour, preserving the current viewing and pending controls. It
+  does not automatically scan or backfill unrelated history.
 - Typed movie/episode mappings, saved unfinished viewings, guarded rewatches,
   durable queued writes and uncertain-completion history reconciliation.
 - Unique canonical numbering/alternate-title matching; Trakt runtime and release
