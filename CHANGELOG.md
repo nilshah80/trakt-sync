@@ -5,6 +5,10 @@ manifest; documentation and repository maintenance do not change the app version
 
 ## Unreleased
 
+No unreleased changes recorded.
+
+## 0.5.14 — 2026-11-29
+
 - Prepare the source repository for public beta use with MIT licensing,
   contribution/security/privacy documentation and CI.
 - Remove personal viewing logs and obsolete generated artifacts from publication
@@ -12,8 +16,6 @@ manifest; documentation and repository maintenance do not change the app version
 - Replace outdated setup examples with explicit user-selected device steps.
 - Enable public-repository branch checks, secret scanning/push protection, private
   vulnerability reporting and dependency security-update pull requests.
-
-## 0.5.14 — 2026-11-29
 
 - Package the first public technical beta with a dedicated distribution signer,
   APK checksum and sideloading instructions. Local installations keep their original

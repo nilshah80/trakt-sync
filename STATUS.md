@@ -101,6 +101,12 @@ See [review notes](docs/code-review.md) for technical findings and
 
 Completed:
 
+- [v0.5.14 Technical Beta](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.14)
+  is published with a debuggable APK, SHA-256 checksum, bundled license notices and
+  source archives. The dedicated distribution key is private and separate from
+  existing local installation keys. Public download/hash and exact runtime/resource
+  equivalence to the tested installed app were verified; packaging did not modify
+  the live TV. Other signers cannot update an existing installation in place.
 - MIT license detected by GitHub; contributor, security, privacy, changelog and
   third-party/provenance guidance added.
 - Personal viewing logs, obsolete PoC outputs, generated artifacts and planning
@@ -110,7 +116,7 @@ Completed:
 - Private rollback bundles retained locally outside tracked source. Runtime
   sources, app version, signing identity and installed TV state were preserved.
 - Issue/PR templates, Dependabot configuration, description and repository topics added.
-- Local repository/link checks, workflow linting and 14 computer-tool tests passed.
+- Local repository/link checks, workflow linting and 17 computer-tool tests passed.
   Debug application and all three isolated test APKs compiled; no device test or
   installation was performed for this repository-only change.
 - Hosted CI passed repository checks, history secret scanning and Android builds.
