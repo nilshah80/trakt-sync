@@ -50,6 +50,24 @@ def manifest(build, tests, reader, debug):
     return target
 
 
+def signing(keystore=None, alias=None, password_file=None):
+    """Explicit distribution signing never creates or replaces a supplied key."""
+    if any((keystore, alias, password_file)):
+        if not all((keystore, alias, password_file)):
+            raise ValueError("Custom signing requires a keystore, alias and password file")
+        if not keystore.is_file() or not password_file.is_file():
+            raise ValueError("Custom signing key/password file must already exist")
+        return keystore.resolve(), alias, "file:" + str(password_file.resolve())
+    keystore = ANDROID / "private/debug.p12"
+    if not keystore.exists():
+        keystore.parent.mkdir(parents=True, exist_ok=True)
+        run("keytool", "-genkeypair", "-keystore", keystore, "-storepass", "android", "-keypass", "android",
+            "-alias", "androiddebugkey", "-keyalg", "RSA", "-keysize", "2048", "-validity", "3650",
+            "-dname", "CN=Shield Watch Sync")
+        keystore.chmod(0o600)
+    return keystore, "androiddebugkey", "pass:android"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -58,15 +76,24 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--debug", action="store_true", help="Allow ADB provisioning/run-as during development")
     variant.add_argument("--release", action="store_true", help="Build a non-debuggable APK (explicit only)")
+    parser.add_argument("--keystore", type=Path, help="Existing distribution signing key; default keeps the local debug key")
+    parser.add_argument("--key-alias", help="Alias in the explicitly selected signing key")
+    parser.add_argument("--keystore-password-file", type=Path, help="Private password file; its contents never enter process arguments")
     args = parser.parse_args()
     tests = args.tests_only or bool(args.reader_tests)
     debug = not args.release
     if tests and (args.debug or args.release):
         parser.error("Instrumentation packages have their own isolated build mode")
+    if tests and any((args.keystore, args.key_alias, args.keystore_password_file)):
+        parser.error("Distribution signing is only for the application APK")
     name = ("tests-" + args.reader_tests if args.reader_tests else "tests") if tests else ("debug" if debug else "release")
     build = APP / "build" / name
     if not PLATFORM.is_file() or not (TOOLS / "aapt2").is_file():
         parser.error("SDK missing; run tools/android/setup_sdk.py first")
+    try:
+        keystore, alias, password = signing(args.keystore, args.key_alias, args.keystore_password_file)
+    except ValueError as error:
+        parser.error(str(error))
     if build.exists():
         shutil.rmtree(build)
     for directory in (build / "classes", build / "generated", build / "dex", ANDROID / "private"):
@@ -97,16 +124,10 @@ def main():
                     archive.write(item, "assets/" + str(item.relative_to(TEST / "assets")))
     aligned = build / "aligned.apk"
     run(TOOLS / "zipalign", "-p", "-f", "4", unsigned, aligned)
-    keystore = ANDROID / "private/debug.p12"
-    if not keystore.exists():
-        run("keytool", "-genkeypair", "-keystore", keystore, "-storepass", "android", "-keypass", "android",
-            "-alias", "androiddebugkey", "-keyalg", "RSA", "-keysize", "2048", "-validity", "3650",
-            "-dname", "CN=Shield Watch Sync")
-        keystore.chmod(0o600)
     apk_name = "watchsync-isolated-tests.apk" if tests else ("watchsync-shield-debug.apk" if debug else "watchsync-shield.apk")
     apk = build / apk_name
-    run(TOOLS / "apksigner", "sign", "--ks", keystore, "--ks-pass", "pass:android",
-        "--ks-key-alias", "androiddebugkey", "--out", apk, aligned)
+    run(TOOLS / "apksigner", "sign", "--ks", keystore, "--ks-pass", password,
+        "--ks-key-alias", alias, "--out", apk, aligned)
     run(TOOLS / "apksigner", "verify", "--verbose", apk)
     print("APK:", apk)
 

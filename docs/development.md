@@ -53,7 +53,7 @@ Use `python3 -m …` from the root. Build/setup/status/monitor use the standard 
 
 ## Release gate
 
-Before any stable release, finish provider live cases in `STATUS.md`, test process/network/account failures, verify durable completions and absence of duplicates, and exercise standby/restart. Run native/reader/tool suites, inspect the APK for test/credential leakage, preserve the signer and confirm the updated app resumes the same viewing. Non-debuggable deployment and broader distribution are deferred. Current target/device permissions are for the personal Shield installation, not a claim of app-store readiness.
+Before any stable release, finish provider live cases in `STATUS.md`, test process/network/account failures, verify durable completions and absence of duplicates, and exercise standby/restart. Run native/reader/tool suites, inspect the APK for test/credential leakage, preserve the signer and confirm the updated app resumes the same viewing. The published technical beta remains debuggable. Stable/non-debuggable distribution requires a separate maintainer decision. Current target/device permissions are for the personal Shield installation, not a claim of app-store readiness.
 
 ## Device portability
 
@@ -93,3 +93,31 @@ persistent caches are uploaded; all generated files disappear with the runner. N
 session, real TV target or real-account request is configured. Apple reader tests
 are compiled; their real runtime/provider validation remains separate. Private
 evidence must never be uploaded by CI.
+
+## Public beta signing
+
+Public beta APKs use a distribution key separate from the local debug key. Generate
+and back up that long-lived key and its password outside Git; never upload either
+as a release asset. Existing TV installations keep their original signer, account
+paths and Keystore aliases. Public APKs cannot replace differently signed local
+builds in place. No uninstall or data reset is part of release packaging.
+
+The builder accepts an existing explicit key and a private password file:
+
+```sh
+python3 -m tools.android.build --debug \
+  --keystore /private/path/distribution.p12 \
+  --key-alias YOUR_ALIAS \
+  --keystore-password-file /private/path/password-file
+```
+
+All three signing options are required together. A missing custom key fails
+without generating a replacement. The default build keeps the existing local
+`android/private/debug.p12` behavior. Password contents stay out of process
+arguments. Distribution signing is unavailable for isolated test APKs.
+
+Before publishing, verify package/version/debuggability, signature, source/runtime
+content and absence of tests, credentials or private evidence. Upload only the
+reviewed APK and its SHA-256 checksum; keep generated output in ignored build
+folders. Mark the 0.5.x release as a pre-release and describe the outstanding live
+verification. Publishing must not install or change the app on a live TV.

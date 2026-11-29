@@ -15,6 +15,10 @@ manifest; documentation and repository maintenance do not change the app version
 
 ## 0.5.14 — 2026-11-29
 
+- Package the first public technical beta with a dedicated distribution signer,
+  APK checksum and sideloading instructions. Local installations keep their original
+  key; account/device configuration and private signing material are excluded.
+
 - Apply the owner-selected 85% trusted-progress watched threshold to every service
   and implemented media type. An observed end/item/app boundary is still required;
   pause, ads and unresolved identity/seek evidence cannot qualify completion.

@@ -6,7 +6,7 @@ Watch Sync runs on an Android TV device, observes supported video apps and scrob
 
 ## Who can use it today?
 
-**Current stage: 0.5.x beta for technical users.** Installation requires a source build, ADB setup and your own Trakt configuration. The live-tested device is NVIDIA Shield running Android 11. Other Cast-enabled Android TV / Google TV devices can be evaluated using this guide, but they are not yet certified compatible.
+**Current stage: 0.5.x beta for technical users.** Installation requires sideloading the beta APK (or a source build), ADB setup and your own Trakt configuration. The live-tested device is NVIDIA Shield running Android 11. Other Cast-enabled Android TV / Google TV devices can be evaluated using this guide, but they are not yet certified compatible.
 
 **Tested region: India only, across all six services.** Other regions, provider storefronts, catalogs and locales are unverified. Region refers to the service/catalog used during testing.
 
@@ -54,15 +54,15 @@ Implemented support does not mean every playback variant has passed live verific
 
 Clone or download this repository, open a terminal in its root directory, then complete these steps in order:
 
-1. Prepare a Mac with Python 3, a JDK and Android Platform Tools (`adb`). The current validated toolchain uses JDK 26; `java`, `javac` and `keytool` must be available.
+1. Prepare a Mac with Python 3 and Android Platform Tools (`adb`). Building from source additionally requires JDK 26 (`java`, `javac` and `keytool`).
 2. Connect and authorize the intended TV over ADB.
-3. Build and install the debug APK.
+3. Download and install the beta APK, or build it from source.
 4. Enable playback metadata access; configure optional Apple TV fallbacks if needed.
 5. Authorize your Trakt account, enroll this TV's receiver and provision the native writer.
 6. Sign in or link the streaming services you use.
 7. Verify one viewing before leaving tracking unattended.
 
-The bundled SDK/setup helper is currently macOS-specific. Windows/Linux setup is not documented or validated. These steps are for a **fresh installation**; existing users should follow [updating](#update-and-troubleshoot).
+Computer setup is currently validated on macOS. Windows/Linux setup is not documented or validated. These steps are for a **fresh installation**; existing users should follow [updating](#update-and-troubleshoot).
 
 ## Connect to your TV
 
@@ -81,6 +81,23 @@ adb devices -l
 Accept the authorization prompt on the TV if shown. Its entry must say `device`, not `offline` or `unauthorized`. Keep `TV_DEVICE` set to that exact serial for the commands below; choose explicitly when multiple devices are connected. Do not assume a particular IP address or debugging port. See the [official ADB connection guide](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi) for device-specific connection options.
 
 ## Build and install
+
+Download `watch-sync-v0.5.14-beta.apk` and `SHA256SUMS` from the
+[v0.5.14 pre-release](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.14).
+This is a debuggable technical beta. No accounts or device configuration are bundled.
+From the download directory, verify and install it on your explicitly selected TV:
+
+```sh
+shasum -a 256 -c SHA256SUMS
+adb -s "$TV_DEVICE" install --no-incremental -r watch-sync-v0.5.14-beta.apk
+```
+
+The public APK uses the project's distribution signing key. An existing local
+source build usually has a different key and cannot be updated with this APK.
+Continue building with that installation's original key to preserve its accounts
+and viewing state; no uninstall/reset is needed.
+
+### Optional source build
 
 The included build helper uses macOS, Python 3, a JDK and pinned Android SDK packages. Install ADB from Android SDK Platform Tools and ensure `adb`, `java` and `javac` are on your PATH. The current toolchain was validated with JDK 26, Java 8 bytecode, Android platform 30 and build-tools 35.0.0.
 
@@ -182,7 +199,7 @@ The monitor reads native status and requests an authenticated Trakt GET at most 
 
 ## Update and troubleshoot
 
-- **Update:** build and install with the same signer using `install -r`. Account data and unfinished viewings remain on the TV. Normal updates do not require reprovisioning.
+- **Update:** install a newer public APK signed with the same distribution key, or rebuild with your original local key, using `install -r`. Account data and unfinished viewings remain on the TV. Normal updates do not require reprovisioning.
 - **Nothing on Trakt:** check native status for missing permissions, account expiry, identity holds or network errors. Provider feed delays can take time; do not manually mark watched while a completion is still being reconciled.
 - **ADB disconnected:** confirm the current network/debugging address and reconnect. This affects computer diagnostics; native tracking runs independently.
 - **New TV / app data reset:** repeat initial setup and provider sign-in. Encrypted sessions are bound to the app and device.

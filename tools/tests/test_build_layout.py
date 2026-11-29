@@ -3,12 +3,47 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
+from tools.android import build
 from tools.android.build import NS, manifest
 
 
 class BuildLayoutTests(unittest.TestCase):
+    def test_custom_signing_uses_existing_key_and_password_file_without_secret_arguments(self):
+        with tempfile.TemporaryDirectory() as folder:
+            key, password = Path(folder) / "distribution.p12", Path(folder) / "password"
+            key.write_bytes(b"existing-key")
+            password.write_text("synthetic-private-password")
+            with patch.object(build, "run") as run:
+                options = build.signing(key, "distribution", password)
+            self.assertEqual(options, (key.resolve(), "distribution", "file:" + str(password.resolve())))
+            self.assertNotIn("synthetic-private-password", str(options))
+            self.assertEqual(key.read_bytes(), b"existing-key")
+            run.assert_not_called()
+
+    def test_incomplete_or_missing_custom_signing_never_creates_a_key(self):
+        with tempfile.TemporaryDirectory() as folder:
+            key, password = Path(folder) / "absent.p12", Path(folder) / "absent-password"
+            for values in ((key, None, None), (None, "distribution", password), (key, "distribution", password)):
+                with self.subTest(values=values), patch.object(build, "run") as run:
+                    with self.assertRaises(ValueError):
+                        build.signing(*values)
+                    run.assert_not_called()
+                    self.assertFalse(key.exists())
+
+    def test_default_signing_preserves_the_existing_local_key(self):
+        with tempfile.TemporaryDirectory() as folder:
+            android = Path(folder)
+            key = android / "private/debug.p12"
+            key.parent.mkdir()
+            key.write_bytes(b"existing-local-key")
+            with patch.object(build, "ANDROID", android), patch.object(build, "run") as run:
+                self.assertEqual(build.signing(), (key, "androiddebugkey", "pass:android"))
+            self.assertEqual(key.read_bytes(), b"existing-local-key")
+            run.assert_not_called()
+
     def test_live_debug_app_has_no_instrumentation(self):
         with tempfile.TemporaryDirectory() as folder:
             root = ET.parse(manifest(Path(folder), False, None, True)).getroot()
