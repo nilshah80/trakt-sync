@@ -14,6 +14,10 @@ class PublicationChecks(unittest.TestCase):
         self.assertTrue(content_issues(".env.example", b"TRAKT_CLIENT_ID=fixture-id"))
         self.assertFalse(content_issues(".env.example", b"TRAKT_CLIENT_ID=\nTRAKT_WRITER_OWNER=setup\n"))
         self.assertFalse(content_issues("android/app/src/main/res/mipmap-xhdpi/banner.png", b"\x89PNG\0"))
+        for receipt in (b"Verified history **12345678**", b"history_id=12345678",
+                        b"Native stop **123**"):
+            self.assertTrue(content_issues("STATUS.md", receipt))
+        self.assertFalse(content_issues("docs/matching.md", b"Trakt episode ID 12345678"))
 
     def test_links_and_synthetic_networks(self):
         with tempfile.TemporaryDirectory() as folder:

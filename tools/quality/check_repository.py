@@ -16,6 +16,9 @@ PRIVATE_IP = re.compile(r"\b(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.
                         r"172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b")
 PERSONAL_PATH = re.compile(r"/(?:Users|home)/[^/\s]+/")
 PRIVATE_KEY = re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----")
+VIEWING_RECEIPT = re.compile(
+    r"\b(?:history(?:[_ ]id)?|receipt)\s*[:#=]?\s*\*{0,2}\d{6,}\b|"
+    r"\bnative\s+(?:start|pause|stop)\s*\*{0,2}\d+\b", re.I)
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\n]+)\)")
 
 
@@ -32,6 +35,8 @@ def content_issues(name, data):
     text = data.decode("utf-8", errors="replace")
     if PRIVATE_KEY.search(text):
         issues.append("private key")
+    if path.suffix == ".md" and VIEWING_RECEIPT.search(text):
+        issues.append("personal viewing receipt")
     # Synthetic test networks are allowed in fixtures, not setup/runtime defaults.
     test_input = "/androidTest/" in name or name.startswith("tools/tests/")
     if not test_input and (PRIVATE_IP.search(text) or PERSONAL_PATH.search(text)):
