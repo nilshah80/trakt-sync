@@ -46,6 +46,103 @@ final class NetflixSourceTests {
 
     static void run(SelfTestRunner r) {
         r.test(
+                "Netflix season successor requires canonical finale linkage and advancing proof",
+                () -> {
+                    NetflixSource source = legacySource(r);
+                    for (int mark : new int[] {60, 120, 180}) {
+                        JSONObject hint =
+                                episode(13, 1, mark)
+                                        .put("season", 2)
+                                        .put("metadata_series_id", 100)
+                                        .put("metadata_previous_season_finale_id", 12)
+                                        .put("metadata_previous_season_episode_count", 6);
+                        JSONObject pinned = episode(12, 6, 2500).put("metadata_series_id", 100);
+                        JSONObject result =
+                                source.legacyIdentity(
+                                        episode(12, 6, 2500),
+                                        hint,
+                                        pinned,
+                                        mark + 20,
+                                        2000 + mark,
+                                        2000 + mark,
+                                        "local-token");
+                        SelfTestRunner.check(
+                                (result != null) == (mark == 180),
+                                "Cross-season successor was lost or accepted without three"
+                                    + " publications");
+                        if (result != null) {
+                            SelfTestRunner.check(
+                                    result.optBoolean("legacy_bound_metadata_correlated")
+                                            && result.optInt("season") == 2
+                                            && result.optInt("episode") == 1,
+                                    "Season transition borrowed the previous episode identity");
+                        }
+                    }
+                });
+        r.test(
+                "Netflix season successor rejects absent conflicting and out-of-bound evidence",
+                () -> {
+                    for (String invalid :
+                            new String[] {
+                                "missing-finale",
+                                "wrong-finale",
+                                "wrong-count",
+                                "missing-series",
+                                "other-series",
+                                "skip-season",
+                                "not-first",
+                                "partial",
+                                "expired",
+                                "hidden"
+                            }) {
+                        NetflixSource source = legacySource(r);
+                        JSONObject hint =
+                                episode(13, 1, 60)
+                                        .put("season", 2)
+                                        .put("metadata_series_id", 100)
+                                        .put("metadata_previous_season_finale_id", 12)
+                                        .put("metadata_previous_season_episode_count", 6);
+                        JSONObject pinned = episode(12, 6, 2500).put("metadata_series_id", 100);
+                        JSONObject prior = r.db.get("active");
+                        switch (invalid) {
+                            case "missing-finale":
+                                hint.remove("metadata_previous_season_finale_id");
+                                break;
+                            case "wrong-finale":
+                                hint.put("metadata_previous_season_finale_id", 11);
+                                break;
+                            case "wrong-count":
+                                hint.put("metadata_previous_season_episode_count", 7);
+                                break;
+                            case "missing-series":
+                                hint.remove("metadata_series_id");
+                                break;
+                            case "other-series":
+                                pinned.put("metadata_series_id", 101);
+                                break;
+                            case "skip-season":
+                                hint.put("season", 3);
+                                break;
+                            case "not-first":
+                                hint.put("episode", 2);
+                                break;
+                            case "partial":
+                                prior.put("position", 1200);
+                                break;
+                            case "expired":
+                                source.resetAt = 1000;
+                                break;
+                            case "hidden":
+                                hint.put("hidden_episode_numbers", true);
+                                break;
+                        }
+                        SelfTestRunner.check(
+                                !NetflixSource.legacyHintEligible(
+                                        hint, pinned, null, prior, source.resetAt, "12", 2060),
+                                "Invalid season transition accepted: " + invalid);
+                    }
+                });
+        r.test(
                 "Netflix legacy bound hints reject missing or conflicting prior identity",
                 () -> {
                     for (String invalid :
@@ -159,7 +256,7 @@ final class NetflixSourceTests {
                 });
         r.test(
                 "Netflix legacy known resume needs proof and established hint continuity stays"
-                    + " fresh",
+                        + " fresh",
                 () -> {
                     NetflixSource source = legacySource(r);
                     for (int mark : new int[] {60, 120, 180}) {
@@ -203,7 +300,7 @@ final class NetflixSourceTests {
                 });
         r.test(
                 "Netflix legacy autoplay correlates exact next-episode metadata despite stale"
-                    + " activity",
+                        + " activity",
                 () -> {
                     NetflixSource source = legacySource(r);
                     for (int mark : new int[] {60, 120, 180}) {
@@ -219,7 +316,7 @@ final class NetflixSourceTests {
                         SelfTestRunner.check(
                                 (result != null) == (mark == 180),
                                 "Hint bypassed proof or stale activity blocked correlated"
-                                    + " autoplay");
+                                        + " autoplay");
                         if (result != null)
                             SelfTestRunner.check(
                                     result.optLong("netflix_id") == 13,
