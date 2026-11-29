@@ -1,0 +1,88 @@
+# Watch Sync status
+
+Updated **29 November 2026**. Current app: **0.5.11, debuggable, versionCode 88**.
+This is a technical beta. Source review, automated checks and live verification
+are separate; open cases below prevent a general stable-release claim.
+
+Personal viewing logs, account identifiers and receipts are kept in ignored
+local evidence, not in this public-facing status document.
+
+## Services and verification
+
+| Service | Implemented media | Live cases verified | Verification still pending |
+| --- | --- | --- | --- |
+| JioHotstar | Regular numbered TV; explicitly classified movies | Core controls, standby/resume, TV completion/transitions, numbering corrections; movie resume/Now Playing and FINISHED completion | Rich-Cast asset-binding enrollment/restart; unknown legacy assets; cold starts/rewatches, movie controls/lifecycle and lost-terminal/outage variants |
+| Netflix | Regular numbered TV; explicitly classified movies | TV identity, controls, partial stops, later resume, completion and repeated same-season transitions; movie identity/Now Playing, below-threshold partial stops, later resumes, movie↔TV handoffs and qualifying local-session-end completion | Broader seeks/pause/buffering/lifecycle on current reader modes; clean season-boundary autoplay, long outages, expiry/revocation and concurrent profiles/devices; movie ordinary control timing, natural end-screen, rewatch and restart/standby variants |
+| Prime Video | Regular TV; movies with explicit original-edition fallback | Exact GTI identity, pause/resume, seeking, partial stop/later resume, standby/wake, TV completion/rewatch/transitions; movie identity/Now Playing, partial clearing and translated-edition matching | One-shot/seek-near-end completion; movie full controls/completion/rewatch/lifecycle; broader editions and ad-supported playback; profile filtering is not implemented |
+| Plex | Regular TV and movies through a linked owned server | Bound sessions, real playback webhooks, 60-second safety reads and polling fallback; TV controls, seeking, natural completion and automatic transitions; movie identity/Now Playing and partial handoff | Lost/delayed/reordered real callbacks, extended outage/standby and rounded terminal clocks; movie controls/later resume/completion/rewatch; managed-user filtering is not implemented |
+| Sony LIV | Regular TV with absolute-order proof and ad holds | Automatic episode matching, repeated ad holds/resumes excluding ad coverage, qualified TV rewatch on exit | Next-episode Trakt start, standalone end card, other/missing ad signals, larger cold catalogs, broader order/lifecycle; movies are not implemented |
+| Apple TV | Regular TV; signed canonical movies | Earlier identity/control cases, warm recovery, saved-position resume behind retained Cast and automatic IDLE completion; movie identity/Now Playing and qualified app-handoff completion | Hidden-controls PAUSED end-screen completion and next episode; cold/new-show acquisition, unassisted seek/restart recovery, ordinary-pause safety, isolated movie resume, standalone movie end/rewatch and account/lifecycle variants |
+
+Jellyfin remains an external integration; Watch Sync ignores its playback.
+Use one TV writer per Trakt account. Simultaneous-device/profile discrimination
+is not guaranteed. All six services have live coverage **only in India**, on
+**NVIDIA Shield / Android 11**. Other regions and Cast-enabled TVs are unverified;
+devices without a local Cast receiver are unsupported.
+
+## Shared behavior
+
+Implemented and automated-tested:
+
+- TV owns observation, OAuth refresh and every Trakt write; computer diagnostics
+  are read-only after setup.
+- Watched qualification requires at least 90% trusted provider progress plus an
+  observed end/item/application boundary. Pause or crossing 90% alone is insufficient.
+- Typed movie/episode mappings, saved unfinished viewings, guarded rewatches,
+  durable queued writes and uncertain-completion history reconciliation.
+- Unique canonical numbering/alternate-title matching; Trakt runtime and release
+  dates are informational. Ads, ambiguous identity and unresolved seeks hold progress.
+- Bounded provider/catalog retries, native account recovery and writer-wide rate limits.
+- Foreground/boot operation, encrypted accounts, authenticated Cast certificate
+  renewal and same-signer updates preserving sign-ins and unfinished viewings.
+
+Recorded live cases include boot/Cast renewal, standby/resume, source handoffs,
+qualified completion and recovery from bounded provider/API outages. These do not
+certify every terminal state, account mode, device or interruption.
+
+## Code review status
+
+| ID | Area | Review result | Remaining work |
+| --- | --- | --- | --- |
+| CR-01 | JioHotstar identity | Reviewed; canonical/asset-binding guards regression-tested | Real rich-Cast enrollment/restart and missing-ID/unknown-asset cases |
+| CR-02 | Apple ownership/start/seek/resume | Reviewed; ownership release, optional records, Android-user anchors and terminal guards regression-tested | Hidden-controls end/start/handoff/seek/lifecycle cases listed above |
+| CR-03 | Shared rewatch/resume | Reviewed; typed target/timeline and backward-reset guards tested | Real resumed rewatches across supported TV/movie paths |
+| CR-04 | Trakt/auth/outbox | Reviewed; 401/429, durable queue and uncertain-history reconciliation tested | Real expiry/revocation, interrupted/ambiguous writes; in-app Trakt reauthorization UI |
+| CR-05 | Netflix ownership/recovery | Reviewed; advancing proof, freshness, typed movies and saved-position recovery tested | Broader lifecycle, season boundaries and simultaneous-profile/device discrimination |
+| CR-06 | Plex | Reviewed; server binding, callback disposal/order, GUID conflicts and safety polling tested | Real callback/outage/movie/lifecycle matrix |
+| CR-07 | Sony LIV | Reviewed; bounded catalog cache, order anchors and ad guards tested | Cold large catalogs, other ad formats and standalone terminal/autoplay |
+| CR-08 | Prime and shared HTTP/storage | Reviewed; GTI/edition/runtime, ad precedence, retry/storage boundaries tested | Real ad-supported/movie/outage/storage-interruption cases |
+| CR-09 | Test maintenance | Scenario overlap, fixture boundaries and runner registration reviewed | Extract large runner sections only when a focused change benefits |
+| PORT-01 | Other TVs / Android versions | Pending live verification | Permissions, background startup, WebView sign-in, receiver and lifecycle compatibility |
+| PORT-02 | Other regions/locales | Pending live verification | Storefronts, catalogs, account feeds, title matching and playback behavior |
+
+See [review notes](docs/code-review.md) for technical findings and
+[testing](docs/testing.md) for reproduction and maintenance guidance.
+
+## Remaining release work
+
+- Finish the service-specific live matrix, especially Apple PAUSED end screens.
+- Exercise process/network loss during writes, offline completion/recovery and
+  extended cross-service use; verify no missing/duplicate history or interference
+  with another player's Now Playing.
+- Test actual OAuth/provider revocation, recovery, API rate limits and concurrent users.
+- Measure sustained CPU/RAM/network behavior during idle/standby and 4K/HDR playback.
+- Broaden device/region validation and guided setup; preserve per-install trust,
+  account storage and signing identity.
+- Keep deployment debuggable and within 0.5.x. Minor versions and non-debuggable
+  distribution require a separate maintainer decision.
+
+## Source publication preparation
+
+MIT licensing, contributor/security/privacy guidance, issue/PR templates and
+read-only CI checks are prepared. Local repository/link checks, 14 computer-tool
+tests and workflow linting passed. Hosted CI verification remains pending. CI compiles the app and isolated test
+packages and runs computer-tool/repository checks; it does not run provider
+accounts or replace live device verification. Repository visibility remains private
+until the owner separately authorizes publication. GitHub private vulnerability
+reporting must be enabled/verified when visibility changes; it is not certified
+by the local security policy file.

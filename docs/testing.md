@@ -1,0 +1,67 @@
+# Testing and coverage
+
+Automated scenarios protect supported inputs and failure boundaries; raw counts do not certify live provider behavior. [STATUS.md](../STATUS.md) separates implementation, automated validation and live verification.
+
+## Keep the suite useful
+
+- Keep one named scenario for a distinct behavior or failure. Use a table inside it for equivalent hosts, paths, invalid values and clock variants.
+- Protect against a wrong identity, wrong watched entry, duplicate write, account leakage or broken recovery. Avoid asserting private implementation details merely to increase counts.
+- Remove tests for deleted code. A fallback needs a demonstrated purpose, bounded behavior and positive/conflicting evidence coverage.
+- Reproduce a demonstrated bug before changing its behavior, then exercise the corrected and rejected cases. Run affected suites and shared behavior checks; rerun other suites when their dependencies change.
+- Fixture data belongs under `androidTest`, never in the live APK. Synthetic IDs, titles and addresses describe test inputs; production must not embed per-user values or title mappings.
+
+## Run isolated native tests
+
+Set `TV_DEVICE` from `adb devices -l`, as described in the [README](../README.md#connect-to-your-tv). The test package has its own UID, database and synthetic gateways; never instrument the live app UID.
+
+```sh
+python3 -m tools.android.build --tests-only
+adb -s "$TV_DEVICE" install --no-incremental -r android/app/build/tests/watchsync-isolated-tests.apk
+adb -s "$TV_DEVICE" shell am instrument -w dev.watchsync.shield.tests/dev.watchsync.shield.SelfTestRunner
+adb -s "$TV_DEVICE" uninstall dev.watchsync.shield.tests
+```
+
+`-e scope review` runs the shared-runtime review subset; `-e scope apple` runs the Apple TV/movie ownership, account-correlation, seek/resume and end cases. `-e scope second` runs the follow-up cache/freshness/OAuth/remote-state/ad-terminal families. These scopes are included in the full run and must not be added again when reporting totals.
+
+## Account-reader and computer-tool tests
+
+```sh
+python3 -m tools.android.build --reader-tests apple
+adb -s "$TV_DEVICE" install --no-incremental -r android/app/build/tests-apple/watchsync-isolated-tests.apk
+adb -s "$TV_DEVICE" shell am instrument -w dev.watchsync.shield.tests.apple/dev.watchsync.apple.AccountClientTests
+adb -s "$TV_DEVICE" uninstall dev.watchsync.shield.tests.apple
+
+python3 -m tools.android.build --reader-tests netflix
+adb -s "$TV_DEVICE" install --no-incremental -r android/app/build/tests-netflix/watchsync-isolated-tests.apk
+adb -s "$TV_DEVICE" shell am instrument -w dev.watchsync.shield.tests.netflix/dev.watchsync.netflix.AccountClientTests
+adb -s "$TV_DEVICE" uninstall dev.watchsync.shield.tests.netflix
+
+python3 -m unittest discover -s tools/tests -v
+```
+
+Reader tests use synthetic sessions and fixtures. Tool tests mock ADB/network calls. Running these checks must not pause, seek, launch a player or send real-account Trakt writes. Temporary test apps and build output can be removed after recording the result privately.
+
+## Live verification
+
+Use the native observer and sanitized diagnostic receipts to verify the exact current item, accepted start, matching Trakt readbacks and eventual history entry. Keep real OAuth refresh and writes on the TV. Do not infer completion from an HTTP success alone, or certify another Android TV model from a Shield-only fixture run.
+
+Live coverage still needs provider control/lifecycle, real account expiry, ads, outages, interruption during writes and cross-device/profile cases listed in [STATUS.md](../STATUS.md). Test counts should support those decisions, not replace them.
+
+Netflix movie scenarios use synthetic classified movie IDs, title/year and source clocks. The native groups cover three advancing publications versus frozen/conflicting evidence, seek/restart retention, typed/cache/catalog bounds, partial stops and qualifying completion through the shared engine, and unresolved-catalog boundaries. Reader scenarios cover exact movie runtime/bookmark parsing and rejection of mismatched IDs/extras. These automated groups do not certify live movie controls, completion, rewatch or account/lifecycle behavior.
+
+## CI scope
+
+CI runs the computer-tool tests and repository checks, scans reachable Git history
+for secrets, and compiles the debug app and isolated native/account-reader APKs.
+It does not execute Android instrumentation or authenticate with providers/Trakt.
+Run relevant isolated tests on an explicitly selected test device for runtime
+changes; do not use the live app UID. Live credentials and viewing evidence never
+belong in a CI job, public issue or test fixture.
+
+```sh
+python3 -B -m unittest discover -s tools/tests -v
+python3 -B -m tools.quality.check_repository
+```
+
+Review [privacy](privacy.md) and [contribution guidance](../CONTRIBUTING.md) before
+sharing diagnostic evidence.

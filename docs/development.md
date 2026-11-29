@@ -1,0 +1,92 @@
+# Architecture and maintenance
+
+## Runtime ownership
+
+`SyncService` runs one foreground observation loop. Each provider has an explicit source adapter for playback evidence and a catalog resolver for canonical identity. `Engine` owns viewing transitions, trusted progress, diagnostic coverage and queued actions. `Writer` owns Trakt requests and history readback. `Store` persists viewing state, mappings and the durable outbox; `Vault` protects Trakt credentials with Android Keystore.
+
+The main runtime is under `android/app/src/main/java/dev/watchsync/shield/`. Class prefixes identify provider adapters (`Hotstar*`, `Prime*`, `Plex*`, `Sony*`, `Netflix*`, `Apple*`). Shared matching uses `EpisodeMatch`, `MovieMatch`, `MediaNames` and `MediaTarget`. Account readers live in `dev.watchsync.apple` and `dev.watchsync.netflix`; sign-in/reader processes share the installed app's UID but use separate provider vaults through `shield.accounts.AccountSessionStore`.
+
+Keep provider-specific evidence checks in the adapter. Put common completion, queueing and history behavior in the shared engine/writer. Do not create another worker or writer for a provider. Package, component names, provider authorities, account directories and key aliases are deployment interfaces; changing them requires an explicit migration.
+
+## Supported fallbacks
+
+A fallback must address an observed provider behavior, have a bounded request/time budget, reject conflicting identity and have regression coverage.
+
+- Hotstar: rich Cast/canonical URI first; a legacy asset needs a binding learned from an independently verified canonical Cast ID and matching local playback. Prior-show context or cached title/runtime alone cannot identify a new asset. Unknown assets remain held; the obsolete inferred-series pagination fallback is removed.
+- Netflix: signed exact account episode/movie identity must correlate with the local clock. Legacy acquisition and every movie acquisition need three advancing correlated bookmarks. Movies require explicit movie classification, an exact signed movie ID, title/year and runtime; a unique shared movie match creates a typed Trakt movie target. Provider runtime drives progress. The shared engine/writer handles movie controls, resume, completion and delivery; no separate writer or account sign-in is added. Cold saved-position acquisition can use older activity within the local playback timeline; activity before that timeline or in the future cannot use this allowance, and a detected local reset retains its own boundary guard. The existing clock validator checks each distinct HTTP snapshot; rereading the same snapshot neither counts as fresh proof nor erases collected proof while it ages. A new incoherent snapshot still resets acquisition. Fresh correlated acquisition/seek proof keeps the ordinary refresh interval at no more than 60 seconds, so prolonged-wait backoff cannot starve proof; absent/stale or paused evidence retains backoff, and reader failure gates still apply. When legacy activity is stale, exact signed metadata may corroborate an unfinished canonical prior episode or its exact successor in the same season after ≥90% trusted progress. Both require guarded prior identity, three advancing publications and acquisition within 900 seconds; cold/unrelated/partial successor hints remain held. Established metadata continuity keeps the ordinary freshness/clock checks. A bounded same-episode seek check can retain Now Playing while trusted progress freezes. Account publication can delay acquisition/autoplay.
+- Prime: exact local GTI with public catalog classification. Movies may use an explicitly published original-edition relationship; the playing edition's runtime remains authoritative.
+- Plex: authenticated owned-server session bound to Shield. Webhooks wake/reconcile server reads; healthy operation retains safety polling. Missing/unhealthy callbacks use polling fallback. Callback progress cannot independently mark an item watched.
+- Sony LIV: require matching local/Cast episode metadata and a usable content clock. Ads/nonseekable or contradictory clocks hold progress and completion.
+- Apple TV: signed event/local clock correlation is primary. Exclusive local Apple playback can be probed behind a retained Cast receiver; competing local players and the bound Plex server path stay guarded. Ownership tokens are released on handoff. Watch Next is optional corroboration: unavailable records are cleared and retried on change or a 60-second safety interval while signed metadata can continue. Passive labels retain strict session/boundary guards; the app never opens controls. Seek retention remains bounded to 120 seconds, and a paused seek clears Now Playing. A Cast terminal needs FINISHED, no ad flag and a settled local state; qualified paused end screens can also use fresh signed done/reset proof. Fresh live end/seek/handoff cases remain pending.
+
+## KISS and YAGNI rules
+
+- Implement a demonstrated need. Prefer a direct fix to another mode, abstraction, cache or retry branch.
+- Remove superseded implementations, test-only production wrappers and unused commands. Keep historical evidence in docs/Git, outside runtime code.
+- Preserve one completion policy and writer. Avoid provider copies of shared logic.
+- Test the failure and rejected/conflicting cases. A successful HTTP write alone does not prove the correct episode or history entry.
+- Distinguish implemented, automated-tested and live-verified behavior in `STATUS.md`. Do not describe the whole app as stable based only on a passing suite.
+- Keep Java readable with four-space indentation; the existing source was formatted with Google Java Format 1.37.0 in AOSP mode. Avoid minified statements. No formatter binary belongs in the repository.
+- Keep generated files, real account payloads, signed playback URLs and credentials out of source/fixtures/Git. Use public or synthetic minimized fixtures.
+
+## Version policy
+
+The owner requested **0.5.x** and **debuggable deployment** while reliability work continues. **Ask before changing to another minor version**, including 0.6 or 1.0. Patch releases may remain within 0.5.x. The manifest is the version source; the builder generates `BuildConfig.VERSION_NAME` for HTTP client headers. Never decrease Android's internal `versionCode` or uninstall the app just to lower its visible version.
+
+## Tool entry points
+
+Use `python3 -m …` from the root. Build/setup/status/monitor use the standard library. Only optional Cast observation and fixture generation need `tools/requirements.txt` in a local virtualenv.
+
+| Module | Purpose |
+| --- | --- |
+| `tools.android.build` | Debug/default, explicit release, isolated native/reader APKs |
+| `tools.android.setup_sdk` | Pinned SDK setup; temporary download archives cleaned automatically |
+| `tools.android.generate_cast_auth_fixtures` | Regenerate synthetic public auth vectors; temporary private keys are destroyed |
+| `tools.setup.trakt` | Initial device authorization/config checks; blocks Mac refresh when Shield owns OAuth |
+| `tools.setup.cast_pin` | Read the selected TV’s receiver fingerprint through its authorized ADB tunnel |
+| `tools.setup.provision` | Explicit debug-only ADB bootstrap; optional one-time legacy state import |
+| `tools.diagnostics.status` | Sanitized native status and action receipts |
+| `tools.diagnostics.monitor` | Continuous read-only observations and native Trakt GET requests |
+| `tools.diagnostics.build_metadata` | Build the temporary media metadata shell helper |
+| `tools.diagnostics.read_metadata` | Read published metadata; strip URL/account credentials; remove remote helper |
+| `tools.diagnostics.observe_cast` | Observe an existing Cast session without launching/control commands |
+
+## Release gate
+
+Before any stable release, finish provider live cases in `STATUS.md`, test process/network/account failures, verify durable completions and absence of duplicates, and exercise standby/restart. Run native/reader/tool suites, inspect the APK for test/credential leakage, preserve the signer and confirm the updated app resumes the same viewing. Non-debuggable deployment and broader distribution are deferred. Current target/device permissions are for the personal Shield installation, not a claim of app-store readiness.
+
+## Device portability
+
+Computer tools require an explicit `--device` ADB serial or `--host` Cast address. No personal TV/server IP, username or title mapping belongs in runtime/setup defaults. Native loopback addresses and protocol ports describe services on the current TV, not a particular home network. Provider package names, endpoint origins and validated URI grammars remain explicit protocol contracts; replacing them with arbitrary user-controlled endpoints would weaken identity and account boundaries.
+
+Receiver trust, Trakt/provider sessions and Plex bindings are enrolled per installation. Plex discovers local interface addresses rather than matching a Shield model name; its device header uses the actual Android model. Keep the existing application/package identity for update compatibility. The name “Shield Watch Sync” is branding, not a hardware identity check.
+
+Only Shield Android 11 has live coverage today. Other Cast-enabled Android TV models, newer OS permission/background behavior and vendor WebView differences still need verification. A device without a local Cast receiver requires a different observer path; it is not supported by the present startup contract. Build-helper OS support is separate from APK/device portability.
+
+See [test maintenance](testing.md) for scenario grouping and count-reporting rules.
+
+## Apple resume anchors and Android users
+
+Original media-session anchors are filtered by the Apple package UID resolved on the current device. Session and owner user fields must agree with that UID; another Android user's session is ignored. The UID split follows the platform's [AOSP UserHandle namespace](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android11-dev/core/java/android/os/UserHandle.java), rather than assuming user 0 or a particular TV/account. This remains a bounded DUMP fallback; OEM dump-format compatibility and a real secondary-user installation still need live verification.
+
+## Shared resume and delivery boundaries
+
+A completed viewing may restart above 30 seconds only after a substantial backwards reset with coherent advancing source samples below 90%. Lingering terminal clocks stay held. Unfinished coverage is reusable only for the same typed canonical target and runtime/label timeline. Changed targets or editions get a new checkpoint.
+
+Trakt 401 invalidates writer readiness for native preflight/refresh. A refresh failure before POST leaves the action pending; uncertain sent completions use history readback. Accepted stops remain uncertain until verified. Rate limiting persists one writer-wide deadline, while catalog Retry-After propagates through the bounded item gate. Plex's start-only lease refresh permits a 75-second authenticated PMS safety snapshot without creating coverage or terminal evidence. Optional PMS external-ID acquisition is bounded and skipped for known mappings.
+
+The follow-up cache pass rejects newly supplied Plex external-ID conflicts without requiring optional IDs to be repeated for a known item. Netflix same-ID continuity and cached matching still require canonical typed media fields and nonfuture account snapshots; conflicting type, movie year/title or episode coordinates cannot donate clock proof. Unknown remote Trakt player state defers pause/stop, keeping the action durable until it can preserve another player's session. OAuth's retry deadline applies at every authenticated HTTP entry. Prime/Sony local and Cast advertisement evidence is checked before accepting a terminal.
+
+## Repository checks and CI
+
+Follow [CONTRIBUTING.md](../CONTRIBUTING.md) and [SECURITY.md](../SECURITY.md).
+Run `python3 -B -m tools.quality.check_repository` for tracked/publication paths,
+blank account examples and local Markdown links. Gitleaks separately scans
+reachable history; this lightweight check is not a general secret scanner.
+
+CI uses read-only repository permissions and disposable hosted runners. It runs
+computer-tool tests, repository checks, a pinned history secret scanner and builds
+the debug application plus isolated test packages. No maintainer signing key,
+provider session, ADB target or real-account request is configured. Compiling an
+instrumentation APK is not executing its Android tests. Provider live verification
+remains separate and private evidence must never be uploaded by CI.

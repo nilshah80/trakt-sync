@@ -65,3 +65,9 @@ htmlcov/
 # Android signing and reference files after the source-layout migration
 /android/private/
 /docs/reference/Personal_Watch_Sync_PoC_Plan.pdf
+
+# Private history backups and downloaded tooling archives
+*.bundle
+*.jar
+*.zip
+*.tar.gz

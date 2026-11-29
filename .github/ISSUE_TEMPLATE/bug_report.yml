@@ -1,0 +1,41 @@
+name: Bug report
+description: Report incorrect identity, tracking, completion or setup behavior.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For vulnerabilities, use SECURITY.md. Do not attach raw logs, account responses, tokens, cookies, signed URLs, webhook keys, network addresses or viewing-history IDs.
+  - type: input
+    id: version
+    attributes:
+      label: Watch Sync version
+      placeholder: 0.5.x
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: TV model and Android version
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Service, media type and region
+      placeholder: Netflix, TV episode, India
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include timing and any seek, pause, app switch or standby. A title is optional.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction and sanitized evidence
+      description: Describe steps and relevant state/error codes. Review every field before sharing diagnostics.
+    validations:
+      required: true

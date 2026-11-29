@@ -1,0 +1,37 @@
+# Changelog
+
+Changes are grouped by user-visible behavior. App versions come from the Android
+manifest; documentation and repository maintenance do not change the app version.
+
+## Unreleased
+
+- Prepare the source repository for public beta use with MIT licensing,
+  contribution/security/privacy documentation and CI.
+- Remove personal viewing logs and obsolete generated artifacts from publication
+  history while retaining source development history.
+- Replace outdated setup examples with explicit user-selected device steps.
+
+## 0.5.11 — 2026-11-28
+
+- Add native Netflix movie identification and typed Trakt movie tracking using
+  exact signed metadata and advancing local-clock-correlated bookmarks.
+- Reuse shared saved-viewing, partial-stop, completion, outbox and outage handling.
+
+## 0.5.10 — 2026-11-28
+
+- Recover Netflix saved-position acquisition when an older activity event falls
+  within the current local playback timeline.
+
+## 0.5.9 — 2026-11-28
+
+- Prevent prolonged acquisition backoff from outliving the fresh Netflix bookmark
+  proof window while coherent proof is building.
+
+## 0.5.8 — 2026-11-27
+
+- Corroborate stale Netflix activity with bounded exact-successor metadata after
+  qualified progress, retaining fresh advancing bookmark requirements.
+
+Earlier 0.5.x work reviewed provider identity, shared resume/rewatch and durable
+Trakt delivery, reorganized source/tools, and documented explicit TV setup.
+See [STATUS.md](STATUS.md) for supported scope and pending verification.
