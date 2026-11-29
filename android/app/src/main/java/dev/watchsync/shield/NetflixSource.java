@@ -302,25 +302,20 @@ final class NetflixSource {
         if (hint.optLong("netflix_id") == pinned.optLong("netflix_id"))
             return hint.optInt("season") == pinned.optInt("season")
                     && hint.optInt("episode") == pinned.optInt("episode");
-        // The next numbered episode, or a canonical finale-to-premiere link from
-        // the same fetched series, can bridge stale activity. Clock proof follows.
+        // A canonical predecessor link bridges stale activity independently of
+        // whether the prior viewing qualified as watched. Clock proof follows.
         double priorPosition = prior.optDouble("position");
         boolean sameSeason =
                 hint.optInt("season") == pinned.optInt("season")
                         && hint.optInt("episode") == pinned.optInt("episode") + 1;
         boolean nextSeason =
-                hint.optInt("season") == pinned.optInt("season") + 1
-                        && hint.optInt("episode") == 1
-                        && hint.optLong("metadata_series_id") > 0
-                        && hint.optLong("metadata_series_id")
-                                == pinned.optLong("metadata_series_id")
-                        && hint.optLong("metadata_previous_season_finale_id")
-                                == pinned.optLong("netflix_id")
-                        && hint.optInt("metadata_previous_season_episode_count")
-                                == pinned.optInt("episode");
+                hint.optInt("season") == pinned.optInt("season") + 1 && hint.optInt("episode") == 1;
         return Double.isFinite(priorPosition)
+                && priorPosition >= 0
                 && priorPosition <= duration + 5
-                && priorPosition / duration >= .9
+                && hint.optLong("metadata_series_id") > 0
+                && hint.optLong("metadata_series_id") == pinned.optLong("metadata_series_id")
+                && hint.optLong("metadata_previous_episode_id") == pinned.optLong("netflix_id")
                 && (sameSeason || nextSeason);
     }
 

@@ -24,8 +24,8 @@ certification. [STATUS.md](../STATUS.md) separates live passes from remaining wo
   Cold saved-position activity must fall within the local timeline; reset/session,
   stale/future, conflicting-type/year/title and numbering checks remain enforced.
 - A bounded Netflix successor fallback uses exact same-season metadata after
-  qualified prior progress. It requires guarded prior identity, advancing proof
-  and a fixed acquisition window; cold/unrelated/partial hints cannot use it.
+  a canonical predecessor link. It requires guarded prior identity, advancing proof
+  and a fixed acquisition window; cold/unrelated/conflicting hints cannot use it.
 - Plex uses authenticated server sessions bound to the selected TV. Webhooks
   prompt reconciliation, not independent progress/completion authority. Conflicting
   GUIDs need agreeing independent external IDs; overlapping conflicts are rejected.
@@ -87,3 +87,10 @@ all 963 native and 17 Netflix-reader scenarios passed after correction. Same-sig
 matching reads and zero repairs. This verifies recovery after an update, not a
 fresh unchanged-build season transition. Hosted tests are manual-only; real provider
 validation and the remaining matrix stay separate.
+
+A follow-up candidate separates canonical successor identity from watched
+qualification. The reader publishes one canonical predecessor ID for same-season
+and adjacent-season episodes, replacing the narrower finale/count fields. A
+below-threshold prior viewing cannot block a proven successor, and cannot become
+watched merely because the successor started. Isolated candidate validation and
+live recovery are pending.

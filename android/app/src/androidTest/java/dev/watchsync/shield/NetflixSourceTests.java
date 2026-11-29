@@ -19,7 +19,9 @@ final class NetflixSourceTests {
         return NetflixHistoryProofTests.meta(bookmark)
                 .put("netflix_id", id)
                 .put("show", "Synthetic Series")
-                .put("episode", number);
+                .put("episode", number)
+                .put("metadata_series_id", 100)
+                .put("metadata_previous_episode_id", number > 1 ? id - 1 : 0);
     }
 
     static NetflixSource legacySource(SelfTestRunner r) throws Exception {
@@ -54,8 +56,7 @@ final class NetflixSourceTests {
                                 episode(13, 1, mark)
                                         .put("season", 2)
                                         .put("metadata_series_id", 100)
-                                        .put("metadata_previous_season_finale_id", 12)
-                                        .put("metadata_previous_season_episode_count", 6);
+                                        .put("metadata_previous_episode_id", 12);
                         JSONObject pinned = episode(12, 6, 2500).put("metadata_series_id", 100);
                         JSONObject result =
                                 source.legacyIdentity(
@@ -69,7 +70,7 @@ final class NetflixSourceTests {
                         SelfTestRunner.check(
                                 (result != null) == (mark == 180),
                                 "Cross-season successor was lost or accepted without three"
-                                    + " publications");
+                                        + " publications");
                         if (result != null) {
                             SelfTestRunner.check(
                                     result.optBoolean("legacy_bound_metadata_correlated")
@@ -80,18 +81,85 @@ final class NetflixSourceTests {
                     }
                 });
         r.test(
+                "Netflix successor identity is independent of the prior watched threshold",
+                () -> {
+                    for (int season : new int[] {1, 2}) {
+                        for (double priorPosition : new double[] {1200, 2404}) {
+                            NetflixSource source = legacySource(r);
+                            JSONObject priorMap =
+                                    r.db.get("active")
+                                            .getJSONObject("mapping")
+                                            .put("trakt_episode_id", 1)
+                                            .put("cast_title", "Prior episode");
+                            for (int at : new int[] {1990, 1995})
+                                r.engine.observe(
+                                        r.point(
+                                                        at,
+                                                        priorPosition - (1995 - at),
+                                                        "PLAYING",
+                                                        "netflix:12")
+                                                .put("app", "Netflix")
+                                                .put("duration", 2700)
+                                                .put("title", "Prior episode"),
+                                        priorMap);
+                            for (int mark : new int[] {60, 120, 180}) {
+                                JSONObject hint =
+                                        episode(13, season == 1 ? 7 : 1, mark)
+                                                .put("season", season)
+                                                .put("metadata_previous_episode_id", 12);
+                                JSONObject result =
+                                        source.legacyIdentity(
+                                                episode(12, 6, priorPosition),
+                                                hint,
+                                                episode(12, 6, priorPosition),
+                                                mark + 20,
+                                                2000 + mark,
+                                                2000 + mark,
+                                                "local-token");
+                                SelfTestRunner.check(
+                                        (result != null) == (mark == 180),
+                                        "Partial prior blocked a canonical successor or bypassed"
+                                                + " proof");
+                            }
+                            JSONObject nextMap =
+                                    new JSONObject(priorMap.toString())
+                                            .put("provider_id", "netflix:13")
+                                            .put("trakt_episode_id", 2)
+                                            .put("season", season)
+                                            .put("episode", season == 1 ? 7 : 1)
+                                            .put("cast_title", "Next episode");
+                            for (int at : new int[] {2180, 2185})
+                                r.engine.observe(
+                                        r.point(at, 200 + (at - 2180), "PLAYING", "netflix:13")
+                                                .put("app", "Netflix")
+                                                .put("duration", 2700)
+                                                .put("title", "Next episode"),
+                                        nextMap);
+                            SelfTestRunner.check(
+                                    r.actions("stop") == 0
+                                            && r.actions("start") == 2
+                                            && r.engine
+                                                    .active
+                                                    .getJSONObject("mapping")
+                                                    .optString("provider_id")
+                                                    .equals("netflix:13"),
+                                    "Successor failed to start or fabricated a watched prior");
+                        }
+                    }
+                });
+        r.test(
                 "Netflix season successor rejects absent conflicting and out-of-bound evidence",
                 () -> {
                     for (String invalid :
                             new String[] {
                                 "missing-finale",
                                 "wrong-finale",
-                                "wrong-count",
+                                "missing-pinned-series",
                                 "missing-series",
                                 "other-series",
                                 "skip-season",
                                 "not-first",
-                                "partial",
+                                "negative-position",
                                 "expired",
                                 "hidden"
                             }) {
@@ -100,19 +168,18 @@ final class NetflixSourceTests {
                                 episode(13, 1, 60)
                                         .put("season", 2)
                                         .put("metadata_series_id", 100)
-                                        .put("metadata_previous_season_finale_id", 12)
-                                        .put("metadata_previous_season_episode_count", 6);
+                                        .put("metadata_previous_episode_id", 12);
                         JSONObject pinned = episode(12, 6, 2500).put("metadata_series_id", 100);
                         JSONObject prior = r.db.get("active");
                         switch (invalid) {
                             case "missing-finale":
-                                hint.remove("metadata_previous_season_finale_id");
+                                hint.remove("metadata_previous_episode_id");
                                 break;
                             case "wrong-finale":
-                                hint.put("metadata_previous_season_finale_id", 11);
+                                hint.put("metadata_previous_episode_id", 11);
                                 break;
-                            case "wrong-count":
-                                hint.put("metadata_previous_season_episode_count", 7);
+                            case "missing-pinned-series":
+                                pinned.remove("metadata_series_id");
                                 break;
                             case "missing-series":
                                 hint.remove("metadata_series_id");
@@ -126,8 +193,8 @@ final class NetflixSourceTests {
                             case "not-first":
                                 hint.put("episode", 2);
                                 break;
-                            case "partial":
-                                prior.put("position", 1200);
+                            case "negative-position":
+                                prior.put("position", -1);
                                 break;
                             case "expired":
                                 source.resetAt = 1000;
@@ -148,7 +215,8 @@ final class NetflixSourceTests {
                     for (String invalid :
                             new String[] {
                                 "cold", "no-reset", "future-reset", "expired", "other-provider",
-                                "partial", "ended", "completed", "wrong-pinned", "wrong-series",
+                                "missing-link", "ended", "completed", "wrong-pinned",
+                                        "wrong-series",
                                 "skip", "season", "hidden", "runtime", "old-coordinates"
                             }) {
                         NetflixSource source = legacySource(r);
@@ -170,8 +238,8 @@ final class NetflixSourceTests {
                             case "other-provider":
                                 prior.getJSONObject("mapping").put("provider_id", "plex:12");
                                 break;
-                            case "partial":
-                                prior.put("position", 1200);
+                            case "missing-link":
+                                hint.remove("metadata_previous_episode_id");
                                 break;
                             case "ended":
                                 prior.put("ended", true);

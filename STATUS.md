@@ -5,7 +5,9 @@ The same-signer season-transition correction is deployed. Installation/hash,
 preserved account readiness and unchanged streaming-player process were verified.
 Held finale completion and the new season's Now Playing recovered with two matching
 Trakt checks and zero repairs. A fresh unchanged-build season transition remains
-pending; this recovery required the update.
+pending; this recovery required the update. A **0.5.13 / code 90 candidate**
+separates canonical successor acquisition from prior watched qualification after
+a below-threshold autoplay boundary. Candidate tests and deployment are pending.
 This is a technical beta. Source review, automated checks and live verification
 are separate; open cases below prevent a general stable-release claim.
 

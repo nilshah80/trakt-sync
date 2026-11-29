@@ -78,7 +78,7 @@ sharing diagnostic evidence.
 
 Netflix season-transition regressions cover a canonical finale-to-premiere link,
 three advancing local-correlated publications and rejection of missing, duplicate,
-gapped, hidden, partial, expired or conflicting evidence. The reader derives the
+gapped, hidden, expired or conflicting evidence. A canonical successor can be identified after a below-threshold prior viewing; the shared engine must start the successor while leaving the prior unwatched. The reader derives the
 link from already-fetched series metadata; series titles and numeric adjacency
 alone do not establish a season boundary.
 

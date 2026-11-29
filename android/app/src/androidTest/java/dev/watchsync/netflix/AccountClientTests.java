@@ -91,10 +91,27 @@ public final class AccountClientTests extends Instrumentation {
                     check(
                             x.optBoolean("metadata_exact_episode_id")
                                     && x.optLong("metadata_series_id") == 100
-                                    && x.optLong("metadata_previous_season_finale_id") == 12
-                                    && x.optInt("metadata_previous_season_episode_count") == 6);
+                                    && x.optLong("metadata_previous_episode_id") == 12);
                     JSONObject previous = AccountClient.knownCandidate(seasonVideo(), 12);
                     check(previous != null && previous.optLong("metadata_series_id") == 100);
+                });
+        test(
+                "Canonical same-season predecessor uses complete numbering without relying on array"
+                    + " order",
+                () -> {
+                    JSONObject video = seasonVideo();
+                    JSONObject x =
+                            AccountClient.identify(new JSONObject().put("movieID", 12), video);
+                    check(x.optLong("metadata_previous_episode_id") == 11);
+                    JSONArray episodes =
+                            video.getJSONArray("seasons").getJSONObject(0).getJSONArray("episodes");
+                    JSONObject first = episodes.getJSONObject(0), last = episodes.getJSONObject(5);
+                    episodes.put(0, last).put(5, first);
+                    x = AccountClient.identify(new JSONObject().put("movieID", 12), video);
+                    check(x.optLong("metadata_previous_episode_id") == 11);
+                    episodes.remove(2);
+                    x = AccountClient.identify(new JSONObject().put("movieID", 12), video);
+                    check(x.optLong("metadata_previous_episode_id") == 0);
                 });
         test(
                 "Season linkage rejects incomplete duplicate hidden and non-premiere metadata",
@@ -138,7 +155,7 @@ public final class AccountClientTests extends Instrumentation {
                         }
                         JSONObject x =
                                 AccountClient.identify(new JSONObject().put("movieID", 13), video);
-                        check(x.optLong("metadata_previous_season_finale_id") == 0);
+                        check(x.optLong("metadata_previous_episode_id") == 0);
                     }
                 });
         test(

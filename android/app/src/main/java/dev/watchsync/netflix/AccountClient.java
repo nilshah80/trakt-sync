@@ -301,13 +301,12 @@ final class AccountClient {
         return finale;
     }
 
-    static void seasonLink(JSONObject out, JSONObject video, int season, JSONObject episode)
+    static void episodeLink(JSONObject out, JSONObject video, int season, JSONObject episode)
             throws Exception {
         long series = video.optLong("id");
         if (series <= 0) return;
         out.put("metadata_series_id", series);
-        if (season <= 1 || episode.optInt("seq") != 1 || video.optBoolean("hiddenEpisodeNumbers"))
-            return;
+        if (video.optBoolean("hiddenEpisodeNumbers")) return;
         JSONArray seasons = video.optJSONArray("seasons");
         if (seasons == null || seasons.length() > 100) return;
         JSONObject previous = null, current = null;
@@ -323,13 +322,20 @@ final class AccountClient {
                 current = row;
             }
         }
-        if (previous == null || current == null) return;
-        JSONArray before = previous.optJSONArray("episodes"),
-                next = current.optJSONArray("episodes");
-        long finale = seasonFinale(before);
-        if (finale <= 0 || finale == episode.optLong("id") || seasonFinale(next) <= 0) return;
-        out.put("metadata_previous_season_finale_id", finale)
-                .put("metadata_previous_season_episode_count", before.length());
+        if (current == null) return;
+        JSONArray episodes = current.optJSONArray("episodes");
+        if (seasonFinale(episodes) <= 0) return;
+        long predecessor = 0;
+        if (episode.optInt("seq") > 1) {
+            for (int i = 0; i < episodes.length(); i++) {
+                JSONObject row = episodes.getJSONObject(i);
+                if (row.optInt("seq") == episode.optInt("seq") - 1) predecessor = row.optLong("id");
+            }
+        } else if (season > 1 && previous != null) {
+            predecessor = seasonFinale(previous.optJSONArray("episodes"));
+        }
+        if (predecessor > 0 && predecessor != episode.optLong("id"))
+            out.put("metadata_previous_episode_id", predecessor);
     }
 
     static JSONObject identify(JSONObject item, JSONObject video) throws Exception {
@@ -371,7 +377,7 @@ final class AccountClient {
                         .put("episode_title", match.optString("title"))
                         .put("hidden_episode_numbers", video.optBoolean("hiddenEpisodeNumbers"))
                         .put("metadata_exact_episode_id", true);
-                seasonLink(out, video, season, match);
+                episodeLink(out, video, season, match);
                 double runtime = match.optDouble("runtime", -1);
                 JSONObject mark = match.optJSONObject("bookmark");
                 double offset = mark == null ? -1 : mark.optDouble("offset", -1);
