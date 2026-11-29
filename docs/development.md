@@ -119,5 +119,7 @@ arguments. Distribution signing is unavailable for isolated test APKs.
 Before publishing, verify package/version/debuggability, signature, source/runtime
 content and absence of tests, credentials or private evidence. Upload only the
 reviewed APK (including MIT/third-party notices) and its SHA-256 checksum; keep generated output in ignored build
-folders. Mark the 0.5.x release as a pre-release and describe the outstanding live
-verification. Publishing must not install or change the app on a live TV.
+folders. Keep the current 0.5.x distribution clearly labelled Technical Beta and
+describe outstanding live verification. GitHub's Latest release classification is
+used for homepage discoverability. Publishing must not install or change the app
+on a live TV.

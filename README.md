@@ -83,7 +83,7 @@ Accept the authorization prompt on the TV if shown. Its entry must say `device`,
 ## Build and install
 
 Download `watch-sync-v0.5.14-beta.apk` and `SHA256SUMS` from the
-[v0.5.14 pre-release](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.14).
+[v0.5.14 beta release](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.14).
 This is a debuggable technical beta. No accounts or device configuration are bundled.
 From the download directory, verify and install it on your explicitly selected TV:
 
