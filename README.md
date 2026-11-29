@@ -1,6 +1,6 @@
 # Shield Watch Sync
 
-[MIT licensed](LICENSE) · [Validation guide](docs/testing.md)
+[Download beta v0.5.14](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.14) · [MIT licensed](LICENSE) · [Validation guide](docs/testing.md)
 
 Watch Sync runs on an Android TV device, observes supported video apps and scrobbles TV episodes and movies to Trakt. Tracking, account readers, token refresh and queued writes stay on the TV. A computer is needed for initial setup and development, not everyday tracking.
 
