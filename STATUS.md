@@ -103,12 +103,14 @@ Completed:
 - Contributor/automation instructions and a regression guard keep personal viewing
   receipts out of tracked Markdown; detailed evidence stays in private captures.
 
-Remaining GitHub history cleanup:
+Optional historical-data cleanup:
 
 - GitHub still resolves a superseded commit by SHA after the history rewrite.
-  Cleaned refs do not erase GitHub's cached/unreferenced objects. Resolve this
-  residual exposure with GitHub. It is separate from the clean advertised source
-  history and fresh-clone scan. No old object IDs or personal payloads are recorded here.
+  Cleaned refs do not erase GitHub's cached/unreferenced objects. These contain
+  historical personal metadata and obsolete artifacts; scans found no credential
+  or private-key matches. Requesting GitHub-side removal is an optional privacy
+  choice, not a blocker for the cleaned source release. No old object IDs or
+  personal payloads are recorded here.
 
 CI compiles isolated test packages but does not execute Android instrumentation
 or replace the remaining provider/device live verification.
