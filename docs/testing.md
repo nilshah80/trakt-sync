@@ -49,14 +49,19 @@ Live coverage still needs provider control/lifecycle, real account expiry, ads, 
 
 Netflix movie scenarios use synthetic classified movie IDs, title/year and source clocks. The native groups cover three advancing publications versus frozen/conflicting evidence, seek/restart retention, typed/cache/catalog bounds, partial stops and qualifying completion through the shared engine, and unresolved-catalog boundaries. Reader scenarios cover exact movie runtime/bookmark parsing and rejection of mismatched IDs/extras. These automated groups do not certify live movie controls, completion, rewatch or account/lifecycle behavior.
 
-## CI scope
+## Optional hosted validation
 
-CI runs the computer-tool tests and repository checks, scans reachable Git history
+The hosted workflow runs only through **Actions → Manual validation → Run workflow**,
+or an explicit `gh workflow run ci.yml --ref YOUR_BRANCH`. Pushes and pull requests
+do not start it, and passing hosted status is not a mandatory merge gate. Run
+appropriate local checks before deploying changes.
+
+When requested, the workflow runs computer-tool tests and repository checks, scans reachable Git history
 for secrets, and compiles the debug app and isolated native/account-reader APKs.
-The isolated native and Netflix-reader APKs run on a disposable Android 11 emulator,
-with raw instrumentation counts and exit results checked. Only synthetic test APKs
-are transferred between jobs and expire after one day; no production APK, signing
-key, account session or private evidence is uploaded. Apple-reader instrumentation
+The build and isolated native/Netflix tests run on one standard public Ubuntu
+runner with a disposable Android 11 emulator. Raw instrumentation counts and exit
+results are checked. No artifact/cache uploads, larger runners or private-repository
+jobs are used; generated APKs and keys disappear with the runner. Apple-reader instrumentation
 is compiled; its execution remains a separate check. No CI test authenticates with
 providers or Trakt.
 Run relevant isolated tests on an explicitly selected test device for runtime
@@ -76,3 +81,10 @@ three advancing local-correlated publications and rejection of missing, duplicat
 gapped, hidden, partial, expired or conflicting evidence. The reader derives the
 link from already-fetched series metadata; series titles and numeric adjacency
 alone do not establish a season boundary.
+
+The hosted workflow intentionally uses only standard public-repository compute,
+which [GitHub lists as free](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+It skips private/internal repositories and uses no artifact/cache storage or larger
+runners. Review these constraints and current pricing before changing the workflow.
+The local SDK bootstrap remains macOS-specific; hosted Linux uses official SDK
+manager packages directly.

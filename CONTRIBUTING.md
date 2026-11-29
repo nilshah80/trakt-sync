@@ -37,7 +37,9 @@ minor-version changes require maintainer approval.
 
 Do not commit signing keys, credentials, account payloads, runtime databases,
 viewing logs, APK/DEX/class files or other generated output. CI builds use
-disposable keys and synthetic data. Real provider testing is separate from CI.
+disposable keys and synthetic data. Real provider testing is separate from hosted validation. The hosted workflow is
+manual-only; contributors should run the relevant local checks and maintainers can
+request the isolated emulator run before a deployment.
 
 ## Community and licensing
 

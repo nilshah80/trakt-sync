@@ -56,7 +56,7 @@ certification. [STATUS.md](../STATUS.md) separates live passes from remaining wo
 
 ## Latest automated and live scope
 
-The app source most recently passed 961 isolated native scenarios and 15 Netflix
+The app source most recently passed 963 isolated native scenarios and 17 Netflix
 reader scenarios; unchanged Apple-reader/tool results are recorded independently.
 Counts include shared storage/network/auth behavior, not only provider parsers.
 They do not prove runtime performance or provider stability.
@@ -70,3 +70,20 @@ Remaining work is in CR-01–CR-09 and PORT-01–PORT-02 in [STATUS.md](../STATU
 Real expiry, interruption, prolonged outages and the full control/lifecycle matrix
 remain required before a stable-release claim. Personal logs and receipts are
 kept outside the tracked repository.
+
+## Canonical Netflix season transitions
+
+A stale activity row could leave a completed season held while the signed series
+metadata already supplied the next premiere's advancing bookmark. The reader now
+carries a canonical series ID and bounded finale-to-premiere link from complete
+numbered adjacent season lists. The source verifies the old pinned finale,
+matching series, qualified progress and existing reset/window guards before
+collecting the unchanged three-publication clock proof. No new network request,
+account, component or manual title mapping is introduced.
+
+The regression failed on old behavior in an isolated hosted Android 11 emulator;
+all 963 native and 17 Netflix-reader scenarios passed after correction. Same-signer
+0.5.12 deployment restored the held completion and next-season Now Playing with two
+matching reads and zero repairs. This verifies recovery after an update, not a
+fresh unchanged-build season transition. Hosted tests are manual-only; real provider
+validation and the remaining matrix stay separate.

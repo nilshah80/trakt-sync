@@ -77,18 +77,19 @@ Trakt 401 invalidates writer readiness for native preflight/refresh. A refresh f
 
 The follow-up cache pass rejects newly supplied Plex external-ID conflicts without requiring optional IDs to be repeated for a known item. Netflix same-ID continuity and cached matching still require canonical typed media fields and nonfuture account snapshots; conflicting type, movie year/title or episode coordinates cannot donate clock proof. Unknown remote Trakt player state defers pause/stop, keeping the action durable until it can preserve another player's session. OAuth's retry deadline applies at every authenticated HTTP entry. Prime/Sony local and Cast advertisement evidence is checked before accepting a terminal.
 
-## Repository checks and CI
+## Repository checks and optional hosted validation
 
 Follow [CONTRIBUTING.md](../CONTRIBUTING.md) and [SECURITY.md](../SECURITY.md).
 Run `python3 -B -m tools.quality.check_repository` for tracked/publication paths,
 blank account examples and local Markdown links. Gitleaks separately scans
 reachable history; this lightweight check is not a general secret scanner.
 
-CI uses read-only repository permissions and disposable hosted runners. It runs
+Hosted validation is manual-only; pushes/PRs do not trigger jobs. It uses
+read-only repository permissions and disposable hosted runners. It runs
 computer-tool tests, repository checks, a pinned history secret scanner and builds
-the debug application plus isolated test packages. Only synthetic native/Netflix
-test APKs are transferred between jobs, with one-day artifact retention. An isolated
-Android 11 emulator executes those suites. No maintainer signing key, provider
+the debug application plus isolated test packages. The build and isolated native/Netflix
+tests use one standard Ubuntu runner with an Android 11 emulator. No artifacts or
+persistent caches are uploaded; all generated files disappear with the runner. No maintainer signing key, provider
 session, real TV target or real-account request is configured. Apple reader tests
 are compiled; their real runtime/provider validation remains separate. Private
 evidence must never be uploaded by CI.

@@ -1,8 +1,11 @@
 # Watch Sync status
 
-Updated **29 November 2026**. Current app: **0.5.11, debuggable, versionCode 88**.
-A **0.5.12 / code 89 candidate** is under isolated validation for Netflix season
-transitions; the installed TV remains unchanged until deployment is verified.
+Updated **29 November 2026**. Current app: **0.5.12, debuggable, versionCode 89**.
+The same-signer season-transition correction is deployed. Installation/hash,
+preserved account readiness and unchanged streaming-player process were verified.
+Held finale completion and the new season's Now Playing recovered with two matching
+Trakt checks and zero repairs. A fresh unchanged-build season transition remains
+pending; this recovery required the update.
 This is a technical beta. Source review, automated checks and live verification
 are separate; open cases below prevent a general stable-release claim.
 
@@ -25,6 +28,17 @@ Use one TV writer per Trakt account. Simultaneous-device/profile discrimination
 is not guaranteed. All six services have live coverage **only in India**, on
 **NVIDIA Shield / Android 11**. Other regions and Cast-enabled TVs are unverified;
 devices without a local Cast receiver are unsupported.
+
+## Latest Netflix correction
+
+The signed reader now links an adjacent season premiere to the previous finale
+using matching canonical series IDs and complete contiguous numbered season lists
+from already-fetched metadata. Missing/duplicate/hidden/conflicting evidence cannot
+supply this link. Existing qualified prior progress, local reset/session, time
+window and three-advancing-bookmark proof are retained, with no extra HTTP requests.
+The new positive regression failed against old behavior; corrected hosted tests
+passed **963 native scenarios and 17 Netflix-reader scenarios**, zero failures.
+No Android tests were installed on the live TV. Private receipts remain in captures.
 
 ## Shared behavior
 
@@ -99,9 +113,9 @@ Completed:
   29 November 2026. The app remains a technical 0.5.x beta.
 - Dependency alerts/security-fix pull requests, GitHub secret scanning/push protection
   and private vulnerability reporting are enabled. Dependency updates still need review.
-- `main` requires the passing Repository checks and Android build jobs from GitHub
-  Actions, with up-to-date checks and resolved conversations. Force pushes and
-  deletion are disabled; owner-admin maintenance bypass remains available.
+- Hosted validation is manual-only; pushes and pull requests do not start jobs,
+  and hosted status checks are optional. Force pushes/deletion remain disabled
+  and conversation-resolution protection stays enabled, with owner-admin bypass.
 - Contributor/automation instructions and a regression guard keep personal viewing
   receipts out of tracked Markdown; detailed evidence stays in private captures.
 
@@ -114,7 +128,8 @@ Optional historical-data cleanup:
   choice, not a blocker for the cleaned source release. No old object IDs or
   personal payloads are recorded here.
 
-CI now executes isolated native/Netflix-reader packages on a disposable Android 11
-emulator. Synthetic test APKs have one-day artifact retention; no production keys,
-account sessions or private evidence are uploaded. Apple-reader APKs are compiled.
+Manual hosted validation executes isolated native/Netflix-reader packages on a
+disposable Android 11 emulator on one standard public Ubuntu runner. No artifacts,
+persistent caches, production keys, account sessions or private evidence are
+uploaded. Jobs are skipped for private/internal repositories. Apple-reader APKs are compiled.
 These checks do not replace remaining provider/device live verification.

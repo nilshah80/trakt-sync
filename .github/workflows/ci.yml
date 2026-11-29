@@ -1,23 +1,22 @@
-name: CI
+name: Manual validation
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  repository:
-    name: Repository checks
+  validation:
+    name: Public standard-runner validation
+    # Fail closed for private/internal repositories; standard public compute is free.
+    if: ${{ github.event.repository.private == false && github.event.repository.visibility == 'public' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,6 +25,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '26'
       - name: Tool tests
         run: python3 -B -m unittest discover -s tools/tests -v
       - name: Repository hygiene and documentation links
@@ -42,58 +45,21 @@ jobs:
           printf '%s  %s\n' "$GITLEAKS_SHA256" "$archive" | sha256sum --check --status
           tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
           "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts=--all .
-
-  android:
-    name: Android build
-    needs: repository
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '26'
-      - name: Install pinned SDK packages
-        run: python3 -B -m tools.android.setup_sdk
+      - name: Install official Linux SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-30' 'build-tools;35.0.0'
+          ln -s "$ANDROID_HOME" .android-sdk
       - name: Build debug app and isolated test packages
         run: |
           python3 -B -m tools.android.build
           python3 -B -m tools.android.build --tests-only
           python3 -B -m tools.android.build --reader-tests apple
           python3 -B -m tools.android.build --reader-tests netflix
-      - name: Transfer isolated test packages
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: isolated-test-apks
-          retention-days: 1
-          if-no-files-found: error
-          path: |
-            android/app/build/tests/watchsync-isolated-tests.apk
-            android/app/build/tests-netflix/watchsync-isolated-tests.apk
-      # Only synthetic isolated test packages are transferred. Production APKs,
-      # signing keys, account sessions and real TV targets are never uploaded.
-
-  android-tests:
-    name: Isolated Android tests
-    needs: android
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: isolated-test-apks
-          path: ${{ runner.temp }}/watchsync-tests
       - name: Prepare isolated instrumentation checks
         run: |
-          cat > "$RUNNER_TEMP/watchsync-tests/run-tests.py" <<'PY'
+          cat > "$RUNNER_TEMP/run-tests.py" <<'PY'
           import os, re, subprocess
-          root = os.environ['RUNNER_TEMP'] + '/watchsync-tests/'
+          root = os.environ['GITHUB_WORKSPACE'] + '/android/app/build/'
           adb = ['adb', '-s', 'emulator-5554']
           failed = False
           for folder, package, runner in (
@@ -121,4 +87,6 @@ jobs:
           arch: x86_64
           emulator-port: 5554
           disable-animations: true
-          script: python3 -B "$RUNNER_TEMP/watchsync-tests/run-tests.py"
+          script: python3 -B "$RUNNER_TEMP/run-tests.py"
+      # No artifact uploads, persistent caches, larger runners or private-repo jobs.
+      # APKs and the disposable signing key disappear with this hosted runner.
