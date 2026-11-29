@@ -1,6 +1,10 @@
 # Watch Sync status
 
-Updated **29 November 2026**. Current app: **0.5.11, debuggable, versionCode 88**.
+Updated **29 November 2026**. Current app: **0.5.14, debuggable, versionCode 91**.
+Same-signer deployment, preserved account readiness, the installed 85% policy and
+unchanged streaming-player process were verified. Netflix season/successor
+recovery and an explicitly requested recent completion have live receipts.
+An unattended 85–90% completion on the unchanged build remains pending.
 This is a technical beta. Source review, automated checks and live verification
 are separate; open cases below prevent a general stable-release claim.
 
@@ -24,14 +28,29 @@ is not guaranteed. All six services have live coverage **only in India**, on
 **NVIDIA Shield / Android 11**. Other regions and Cast-enabled TVs are unverified;
 devices without a local Cast receiver are unsupported.
 
+## Latest Netflix correction
+
+The signed reader links same-season successors and an adjacent season premiere
+to their canonical predecessor using matching series IDs and complete contiguous
+numbered season lists from already-fetched metadata. Missing/duplicate/hidden/conflicting evidence cannot
+supply this link. Canonical predecessor identity, local reset/session, time window and
+three-advancing-bookmark proof are retained, with no extra HTTP requests. Successor
+identification is independent of watched qualification.
+The new positive regression failed against old behavior; corrected hosted tests
+passed **967 native scenarios and 18 Netflix-reader scenarios**, zero failures.
+No Android tests were installed on the live TV. Private receipts remain in captures.
+
 ## Shared behavior
 
 Implemented and automated-tested:
 
 - TV owns observation, OAuth refresh and every Trakt write; computer diagnostics
   are read-only after setup.
-- Watched qualification requires at least 90% trusted provider progress plus an
-  observed end/item/application boundary. Pause or crossing 90% alone is insufficient.
+- Watched qualification requires at least 85% trusted provider progress plus an
+  observed end/item/application boundary. Pause or crossing 85% alone is insufficient.
+- Explicit requested recovery accepts one unambiguous eligible episode ended
+  within the last hour, preserving the current viewing and pending controls. It
+  does not automatically scan or backfill unrelated history.
 - Typed movie/episode mappings, saved unfinished viewings, guarded rewatches,
   durable queued writes and uncertain-completion history reconciliation.
 - Unique canonical numbering/alternate-title matching; Trakt runtime and release
@@ -97,9 +116,9 @@ Completed:
   29 November 2026. The app remains a technical 0.5.x beta.
 - Dependency alerts/security-fix pull requests, GitHub secret scanning/push protection
   and private vulnerability reporting are enabled. Dependency updates still need review.
-- `main` requires the passing Repository checks and Android build jobs from GitHub
-  Actions, with up-to-date checks and resolved conversations. Force pushes and
-  deletion are disabled; owner-admin maintenance bypass remains available.
+- Hosted validation is manual-only; pushes and pull requests do not start jobs,
+  and hosted status checks are optional. Force pushes/deletion remain disabled
+  and conversation-resolution protection stays enabled, with owner-admin bypass.
 - Contributor/automation instructions and a regression guard keep personal viewing
   receipts out of tracked Markdown; detailed evidence stays in private captures.
 
@@ -112,5 +131,8 @@ Optional historical-data cleanup:
   choice, not a blocker for the cleaned source release. No old object IDs or
   personal payloads are recorded here.
 
-CI compiles isolated test packages but does not execute Android instrumentation
-or replace the remaining provider/device live verification.
+Manual hosted validation executes isolated native/Netflix-reader packages on a
+disposable Android 11 emulator on one standard public Ubuntu runner. No artifacts,
+persistent caches, production keys, account sessions or private evidence are
+uploaded. Jobs are skipped for private/internal repositories. Apple-reader APKs are compiled.
+These checks do not replace remaining provider/device live verification.

@@ -40,7 +40,124 @@ public final class AccountClientTests extends Instrumentation {
         if (!condition) throw new AssertionError();
     }
 
+    static JSONObject seasonVideo() throws Exception {
+        JSONArray previous = new JSONArray();
+        for (int n = 1; n <= 6; n++)
+            previous.put(
+                    new JSONObject()
+                            .put("id", n + 6)
+                            .put("seq", n)
+                            .put("title", "Episode " + n)
+                            .put("runtime", 2700));
+        return new JSONObject()
+                .put("id", 100)
+                .put("type", "show")
+                .put("title", "Synthetic Series")
+                .put(
+                        "seasons",
+                        new JSONArray()
+                                .put(new JSONObject().put("seq", 1).put("episodes", previous))
+                                .put(
+                                        new JSONObject()
+                                                .put("seq", 2)
+                                                .put(
+                                                        "episodes",
+                                                        new JSONArray()
+                                                                .put(
+                                                                        new JSONObject()
+                                                                                .put("id", 13)
+                                                                                .put("seq", 1)
+                                                                                .put(
+                                                                                        "title",
+                                                                                        "New season")
+                                                                                .put(
+                                                                                        "runtime",
+                                                                                        2700)
+                                                                                .put(
+                                                                                        "bookmark",
+                                                                                        new JSONObject()
+                                                                                                .put(
+                                                                                                        "offset",
+                                                                                                        60))))));
+    }
+
     public void onStart() {
+        test(
+                "Canonical season metadata links the next premiere to the prior finale",
+                () -> {
+                    JSONObject x =
+                            AccountClient.identify(
+                                    new JSONObject().put("movieID", 13), seasonVideo());
+                    check(
+                            x.optBoolean("metadata_exact_episode_id")
+                                    && x.optLong("metadata_series_id") == 100
+                                    && x.optLong("metadata_previous_episode_id") == 12);
+                    JSONObject previous = AccountClient.knownCandidate(seasonVideo(), 12);
+                    check(previous != null && previous.optLong("metadata_series_id") == 100);
+                });
+        test(
+                "Canonical same-season predecessor uses complete numbering without relying on array"
+                    + " order",
+                () -> {
+                    JSONObject video = seasonVideo();
+                    JSONObject x =
+                            AccountClient.identify(new JSONObject().put("movieID", 12), video);
+                    check(x.optLong("metadata_previous_episode_id") == 11);
+                    JSONArray episodes =
+                            video.getJSONArray("seasons").getJSONObject(0).getJSONArray("episodes");
+                    JSONObject first = episodes.getJSONObject(0), last = episodes.getJSONObject(5);
+                    episodes.put(0, last).put(5, first);
+                    x = AccountClient.identify(new JSONObject().put("movieID", 12), video);
+                    check(x.optLong("metadata_previous_episode_id") == 11);
+                    episodes.remove(2);
+                    x = AccountClient.identify(new JSONObject().put("movieID", 12), video);
+                    check(x.optLong("metadata_previous_episode_id") == 0);
+                });
+        test(
+                "Season linkage rejects incomplete duplicate hidden and non-premiere metadata",
+                () -> {
+                    for (String invalid :
+                            new String[] {
+                                "no-previous", "gap", "duplicate-sequence", "duplicate-id",
+                                "duplicate-season", "not-first", "hidden", "no-series"
+                            }) {
+                        JSONObject video = seasonVideo();
+                        JSONArray seasons = video.getJSONArray("seasons");
+                        JSONArray previous = seasons.getJSONObject(0).getJSONArray("episodes");
+                        switch (invalid) {
+                            case "no-previous":
+                                seasons.remove(0);
+                                break;
+                            case "gap":
+                                previous.remove(2);
+                                break;
+                            case "duplicate-sequence":
+                                previous.getJSONObject(0).put("seq", 2);
+                                break;
+                            case "duplicate-id":
+                                previous.getJSONObject(0).put("id", 12);
+                                break;
+                            case "duplicate-season":
+                                seasons.put(new JSONObject(seasons.getJSONObject(0).toString()));
+                                break;
+                            case "not-first":
+                                seasons.getJSONObject(1)
+                                        .getJSONArray("episodes")
+                                        .getJSONObject(0)
+                                        .put("seq", 2);
+                                break;
+                            case "hidden":
+                                video.put("hiddenEpisodeNumbers", true);
+                                break;
+                            case "no-series":
+                                video.remove("id");
+                                break;
+                        }
+                        JSONObject x =
+                                AccountClient.identify(new JSONObject().put("movieID", 13), video);
+                        check(x.optLong("metadata_previous_episode_id") == 0);
+                    }
+                });
         test(
                 "Netflix account-read allowlist",
                 () -> {
@@ -255,7 +372,7 @@ public final class AccountClientTests extends Instrumentation {
                                     "NetflixId=fixture-old; nfvdid=fixture-device",
                                     java.util.Arrays.asList(
                                             "NetflixId=fixture-new; Domain=.netflix.com; Path=/;"
-                                                + " Secure",
+                                                    + " Secure",
                                             "evil=secret; Domain=evil.example; Path=/"));
                     check(
                             x.contains("NetflixId=fixture-new")

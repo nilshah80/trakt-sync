@@ -26,10 +26,14 @@ previous proof merely through aging. Every distinct snapshot must pass clock,
 session and typed-identity checks. Fresh correlated proof caps ordinary polling
 backoff so the proof window cannot starve; error/rate-limit gates still apply.
 
-When activity is stale, exact signed same-season successor metadata may establish
-the next episode only after qualified prior progress, guarded prior identity,
-three advancing publications and a fixed acquisition window. It cannot identify
-an unrelated cold title from a hint. Confirmed boundaries can finalize the prior
+When activity is stale, exact signed successor metadata may establish
+the canonical next episode after guarded prior identity, a verified predecessor
+link, three advancing publications and a fixed acquisition window. It cannot identify
+an unrelated cold title from a hint. Across seasons, the new item must be the
+adjacent season's first episode, linked to the old finale by complete contiguous
+numbered season lists and matching canonical series IDs from the same response.
+Missing, duplicate, hidden or conflicting catalog evidence keeps tracking held.
+Confirmed boundaries can finalize the prior
 qualified viewing before the new catalog resolves.
 
 Selected seeks, resumes, movie/TV handoffs and repeated TV transitions have live

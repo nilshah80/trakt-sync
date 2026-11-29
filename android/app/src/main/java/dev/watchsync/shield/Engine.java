@@ -11,6 +11,8 @@ import java.util.Comparator;
 import java.util.UUID;
 
 final class Engine {
+    static final int WATCHED_PERCENT = 85;
+    static final double WATCHED_FRACTION = WATCHED_PERCENT / 100.0;
     final Store store;
     JSONObject active, previous;
     String candidate = "";
@@ -68,10 +70,15 @@ final class Engine {
     }
 
     void queue(String action) throws Exception {
+        queue(action, false);
+    }
+
+    private void queue(String action, boolean preserveOtherControls) throws Exception {
         if (active == null || action.equals(active.optString("last_action"))) return;
-        store.db.execSQL(
-                "UPDATE outbox SET status='superseded' WHERE action!='stop' AND status IN"
-                        + " ('pending','shadow')");
+        if (!preserveOtherControls)
+            store.db.execSQL(
+                    "UPDATE outbox SET status='superseded' WHERE action!='stop' AND status IN"
+                            + " ('pending','shadow')");
         MediaTarget target = MediaTarget.mapping(active.getJSONObject("mapping"));
         ContentValues v = new ContentValues();
         v.put("viewing", active.getString("viewing"));
@@ -95,7 +102,7 @@ final class Engine {
     void finish(String reason) throws Exception {
         if (active == null || active.optBoolean("ended")) return;
         boolean qualifies =
-                progress() >= 90
+                progress() >= WATCHED_PERCENT
                         && !active.optBoolean("netflix_seek_identity_pending")
                         && !active.optBoolean("apple_seek_identity_pending");
         queue(qualifies ? "stop" : "pause");
@@ -132,7 +139,7 @@ final class Engine {
         if (position <= 30) return true;
         if (prior == null
                 || probe == null
-                || position >= duration * .9
+                || position >= duration * WATCHED_FRACTION
                 || position > prior.optDouble("position") - 30
                 || !point.optString("provider_id").equals(probe.optString("provider_id"))
                 || !point.optString("session_id").equals(probe.optString("session_id"))
@@ -188,39 +195,71 @@ final class Engine {
     }
 
     void manualWatched(long episodeId) throws Exception {
-        if (active == null
-                || !"episode".equals(MediaTarget.mapping(active.getJSONObject("mapping")).type)
-                || active.getJSONObject("mapping").optLong("trakt_episode_id") != episodeId)
+        JSONObject target = active;
+        boolean archived =
+                target == null
+                        || !"episode"
+                                .equals(MediaTarget.mapping(target.getJSONObject("mapping")).type)
+                        || target.getJSONObject("mapping").optLong("trakt_episode_id") != episodeId;
+        if (archived) {
+            target = null;
+            JSONArray rows = store.rows("SELECT value FROM kv WHERE key LIKE 'resume:%'");
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject prior = new JSONObject(rows.getJSONObject(i).getString("value"));
+                MediaTarget media = MediaTarget.mapping(prior.getJSONObject("mapping"));
+                double age = Store.now() - prior.optDouble("ended_at");
+                if (!"episode".equals(media.type)
+                        || media.id != episodeId
+                        || !prior.optBoolean("ended")
+                        || !Double.isFinite(age)
+                        || age < 0
+                        || age > 3600) continue;
+                if (target != null) throw new IllegalArgumentException("Ambiguous recent episode");
+                target = prior;
+            }
+        }
+        if (target == null)
+            throw new IllegalArgumentException("Requested episode is not active or recently ended");
+        if (target.optBoolean("completed")) return;
+        double position = target.optDouble("position"), duration = target.optDouble("duration");
+        if (!Double.isFinite(position)
+                || !Double.isFinite(duration)
+                || duration <= 0
+                || position < duration * WATCHED_FRACTION
+                || position > duration + 5)
             throw new IllegalArgumentException(
-                    "Manual completion target is not the active episode");
-        if (active.optBoolean("completed")) return;
-        // This explicit user action is separate from automatic coverage qualification.
-        // Keep the observed percentage; never fabricate progress for the API.
-        if (progress() < 90)
-            throw new IllegalArgumentException(
-                    "Manual scrobble requires a sufficiently advanced observed position");
+                    "Requested completion needs sufficiently advanced trusted progress");
+        final JSONObject requested = target;
+        final boolean preserveOtherControls = archived;
         commit(
                 () -> {
-                    active.put("manual_completion_requested_at", Store.now());
-                    queue("stop");
-                    active.put("ended", true)
-                            .put("completed", true)
-                            .put("end_reason", "explicit_user_mark_watched")
-                            .put("ended_at", Store.now())
-                            .put("coverage_percent", coverage());
-                    store.put(
-                            "resume:" + active.getJSONObject("mapping").getString("provider_id"),
-                            active);
-                    previous = null;
-                    store.event(
-                            "manual_watched_requested",
-                            new JSONObject()
-                                    .put("episode_id", episodeId)
-                                    .put("observed_progress", progress())
-                                    .put("observed_coverage", coverage())
-                                    .put(
-                                            "authorization",
-                                            "User explicitly requested watched or re-watched"));
+                    JSONObject current = active;
+                    try {
+                        active = requested;
+                        active.put("manual_completion_requested_at", Store.now());
+                        queue("stop", preserveOtherControls);
+                        active.put("ended", true)
+                                .put("completed", true)
+                                .put("end_reason", "explicit_user_mark_watched")
+                                .put("ended_at", Store.now())
+                                .put("coverage_percent", coverage());
+                        store.put(
+                                "resume:"
+                                        + active.getJSONObject("mapping").getString("provider_id"),
+                                active);
+                        store.event(
+                                "manual_watched_requested",
+                                new JSONObject()
+                                        .put("episode_id", episodeId)
+                                        .put("observed_progress", progress())
+                                        .put("observed_coverage", coverage())
+                                        .put(
+                                                "authorization",
+                                                "User explicitly requested watched or re-watched"));
+                    } finally {
+                        if (preserveOtherControls) active = current;
+                    }
+                    if (!preserveOtherControls) previous = null;
                 });
     }
 

@@ -151,7 +151,8 @@ final class AppleZeroStartTests {
                             "A harmless UTC calibration paused the same known viewing");
                 });
         r.test(
-                "Apple signed clock uses current projected Android position rather than a leading Cast sample",
+                "Apple signed clock uses current projected Android position rather than a leading"
+                    + " Cast sample",
                 () -> {
                     check(
                             PlaybackClocks.matchedLocal(1434.372, 89, 1431.4) == 1431.4,
@@ -242,7 +243,8 @@ final class AppleZeroStartTests {
                             "Continuous gap permanently blocked original zero-start proof");
                 });
         r.test(
-                "Apple continuous gap cannot directly retain an identity without fresh original proof",
+                "Apple continuous gap cannot directly retain an identity without fresh original"
+                    + " proof",
                 () -> {
                     AppleTVSource s = acquire(r);
                     JSONObject p =
@@ -576,17 +578,17 @@ final class AppleZeroStartTests {
                             "Minimum plateau invented a seek, coverage or watched write");
                 });
         r.test(
-                "Bounded completion still requires minimum ninety percent and an end",
+                "Bounded completion still requires minimum eighty-five percent and an end",
                 () -> {
                     r.fresh();
                     AppleTVSource s = new AppleTVSource(r.getTargetContext(), r.db, () -> {});
                     JSONObject m = select(row(), local(1100), anchor(1100), 0), map = mapping();
-                    for (int at = 3900; at <= 3905; at += 5)
+                    for (int at = 3700; at <= 3705; at += 5)
                         r.engine.observe(s.point(local(at), m), map);
                     r.engine.finish("partial_switch");
                     check(
                             !r.engine.active.optBoolean("completed") && r.actions("stop") == 0,
-                            "Sub-ninety minimum created history");
+                            "Sub-eighty-five minimum created history");
                     r.fresh();
                     s = new AppleTVSource(r.getTargetContext(), r.db, () -> {});
                     for (int at = 4200; at <= 4205; at += 5)

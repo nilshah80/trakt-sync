@@ -107,13 +107,13 @@ final class AppleMovieEndTests {
                     r.fresh();
                     check(
                             ApplePlaybackEnd.select(
-                                            programme(r).put("position", 6700),
+                                            programme(r).put("position", 6300),
                                             new JSONArray().put(done()),
                                             local(2100),
                                             anchor(2100),
                                             false)
                                     == null,
-                            "Sub-ninety movie completed");
+                            "Sub-eighty-five movie completed");
                 });
         r.test(
                 "Apple signed movie end needs exact typed identity",

@@ -302,14 +302,21 @@ final class NetflixSource {
         if (hint.optLong("netflix_id") == pinned.optLong("netflix_id"))
             return hint.optInt("season") == pinned.optInt("season")
                     && hint.optInt("episode") == pinned.optInt("episode");
-        // Only the exact published successor in this series can bridge a stale
-        // activity row. A title guess, skipped episode or partial viewing cannot.
+        // A canonical predecessor link bridges stale activity independently of
+        // whether the prior viewing qualified as watched. Clock proof follows.
         double priorPosition = prior.optDouble("position");
+        boolean sameSeason =
+                hint.optInt("season") == pinned.optInt("season")
+                        && hint.optInt("episode") == pinned.optInt("episode") + 1;
+        boolean nextSeason =
+                hint.optInt("season") == pinned.optInt("season") + 1 && hint.optInt("episode") == 1;
         return Double.isFinite(priorPosition)
+                && priorPosition >= 0
                 && priorPosition <= duration + 5
-                && priorPosition / duration >= .9
-                && hint.optInt("season") == pinned.optInt("season")
-                && hint.optInt("episode") == pinned.optInt("episode") + 1;
+                && hint.optLong("metadata_series_id") > 0
+                && hint.optLong("metadata_series_id") == pinned.optLong("metadata_series_id")
+                && hint.optLong("metadata_previous_episode_id") == pinned.optLong("netflix_id")
+                && (sameSeason || nextSeason);
     }
 
     JSONObject legacyIdentity(

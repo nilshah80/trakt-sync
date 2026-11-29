@@ -19,7 +19,7 @@ the actual fractional source duration drives progress.
 ## Ads and completion
 
 Ads/nonseekable signals and contradictory clocks hold progress. Typed movie
-payloads/history are separate from episodes. Completion needs at least 90%
+payloads/history are separate from episodes. Completion needs at least 85%
 trusted provider progress plus an observed end/item/app boundary. Pauses and
 partial stops retain unfinished state without a watched write. Observed coverage
 is diagnostic, including when playback resumes after another device.

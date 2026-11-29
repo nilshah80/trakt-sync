@@ -478,12 +478,12 @@ final class PrimeMovieEditionTests {
                             "Fallback depended on a hardcoded title");
                 });
         r.test(
-                "Prime below-ninety Hindi progress stays unfinished",
+                "Prime below-eighty-five Hindi progress stays unfinished",
                 () -> {
                     Rig rig = new Rig(r);
                     JSONObject m = rig.resolve();
                     for (int i = 0; i < 2; i++) {
-                        JSONObject p = point(100 + i * 5, 7100 + i * 5);
+                        JSONObject p = point(100 + i * 5, 6700 + i * 5);
                         PrimeCatalog.enrich(p, m);
                         r.engine.observe(p, m);
                     }

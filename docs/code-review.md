@@ -23,9 +23,9 @@ certification. [STATUS.md](../STATUS.md) separates live passes from remaining wo
   Fresh proof caps ordinary refresh backoff so polling cannot outlive its window.
   Cold saved-position activity must fall within the local timeline; reset/session,
   stale/future, conflicting-type/year/title and numbering checks remain enforced.
-- A bounded Netflix successor fallback uses exact same-season metadata after
-  qualified prior progress. It requires guarded prior identity, advancing proof
-  and a fixed acquisition window; cold/unrelated/partial hints cannot use it.
+- A bounded Netflix successor fallback uses canonical series/predecessor links
+  for same-season and adjacent-season episodes. It requires guarded prior identity, advancing proof
+  and a fixed acquisition window; cold/unrelated/conflicting hints cannot use it.
 - Plex uses authenticated server sessions bound to the selected TV. Webhooks
   prompt reconciliation, not independent progress/completion authority. Conflicting
   GUIDs need agreeing independent external IDs; overlapping conflicts are rejected.
@@ -56,7 +56,7 @@ certification. [STATUS.md](../STATUS.md) separates live passes from remaining wo
 
 ## Latest automated and live scope
 
-The app source most recently passed 961 isolated native scenarios and 15 Netflix
+The app source most recently passed 967 isolated native scenarios and 18 Netflix
 reader scenarios; unchanged Apple-reader/tool results are recorded independently.
 Counts include shared storage/network/auth behavior, not only provider parsers.
 They do not prove runtime performance or provider stability.
@@ -70,3 +70,32 @@ Remaining work is in CR-01–CR-09 and PORT-01–PORT-02 in [STATUS.md](../STATU
 Real expiry, interruption, prolonged outages and the full control/lifecycle matrix
 remain required before a stable-release claim. Personal logs and receipts are
 kept outside the tracked repository.
+
+## Canonical Netflix successor recovery
+
+A stale activity row could hold a successor whose signed metadata already supplied
+an advancing bookmark. The reader now carries the canonical series ID and one
+predecessor ID derived from complete numbered season lists. The source verifies
+the pinned prior identity, matching series, reset/window bounds and unchanged
+three-publication clock proof. The successor can be identified independently of
+whether the prior viewing qualifies as watched. No additional HTTP request,
+account, component or manual title mapping is introduced.
+
+The initial season-boundary regression failed against old behavior. Corrected
+isolated tests passed, and same-signer updates restored held season/successor
+tracking without player controls. These are update-recovery passes; a fresh
+unchanged-build season transition remains pending.
+
+## Shared watched threshold
+
+The shared owner-selected threshold is 85% trusted provider progress plus an
+observed end/item/app boundary. One engine constant also drives end-screen and
+boundary guards, rewatch gating and owned-history repair. Pause, ads and unresolved
+seek/identity evidence remain guarded.
+
+Grouped regressions cover 84.99% versus 85% across implemented media/provider
+paths and exact requested recent-history recovery. The latter requires one
+unambiguous eligible ended episode within an hour, preserves the current viewing
+and pending controls, and queues once. It runs only on an explicit request and
+does not backfill unrelated history. Source validation, deployment and a requested
+history recovery passed; fresh unattended 85–90% live completion remains pending.

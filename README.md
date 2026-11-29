@@ -1,6 +1,6 @@
 # Shield Watch Sync
 
-[![CI](https://github.com/nilshah80/trakt-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/nilshah80/trakt-sync/actions/workflows/ci.yml) · [MIT licensed](LICENSE)
+[MIT licensed](LICENSE) · [Validation guide](docs/testing.md)
 
 Watch Sync runs on an Android TV device, observes supported video apps and scrobbles TV episodes and movies to Trakt. Tracking, account readers, token refresh and queued writes stay on the TV. A computer is needed for initial setup and development, not everyday tracking.
 
@@ -169,7 +169,7 @@ Open **Shield Watch Sync** and start tracking. Then use your video apps normally
 
 After successful setup, the Mac and ADB connection can be disconnected. Any Plex media server must remain online for Plex playback. **Stop tracking** disables the native worker until you start it again; stopping a computer monitor only stops those computer checks.
 
-A watched entry requires **at least 90% trusted provider progress and an observed end or item/app boundary**. Pause alone does not mark watched. Resuming from another device is supported; observed coverage is diagnostic. Ads, unresolved seeks and ambiguous identity hold completion. The provider's playback duration drives progress; Trakt runtime is informational.
+A watched entry requires **at least 85% trusted provider progress and an observed end or item/app boundary**. Pause alone does not mark watched. Resuming from another device is supported; observed coverage is diagnostic. Ads, unresolved seeks and ambiguous identity hold completion. The provider's playback duration drives progress; Trakt runtime is informational.
 
 For read-only diagnostics from a connected computer:
 

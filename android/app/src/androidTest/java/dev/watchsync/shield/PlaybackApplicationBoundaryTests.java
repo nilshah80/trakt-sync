@@ -74,7 +74,7 @@ final class PlaybackApplicationBoundaryTests {
             r.test(
                     "Partial old viewing survives handoff to unknown " + next,
                     () -> {
-                        double at = prepare(r, old, 85);
+                        double at = prepare(r, old, 84.99);
                         transition(r, next, at);
                         check(
                                 r.actions("stop") == 0
