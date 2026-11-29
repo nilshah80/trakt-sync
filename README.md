@@ -1,5 +1,7 @@
 # Shield Watch Sync
 
+[![CI](https://github.com/nilshah80/trakt-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/nilshah80/trakt-sync/actions/workflows/ci.yml) · [MIT licensed](LICENSE)
+
 Watch Sync runs on an Android TV device, observes supported video apps and scrobbles TV episodes and movies to Trakt. Tracking, account readers, token refresh and queued writes stay on the TV. A computer is needed for initial setup and development, not everyday tracking.
 
 ## Who can use it today?

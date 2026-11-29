@@ -78,11 +78,36 @@ See [review notes](docs/code-review.md) for technical findings and
 
 ## Source publication preparation
 
-MIT licensing, contributor/security/privacy guidance, issue/PR templates and
-read-only CI checks are prepared. Local repository/link checks, 14 computer-tool
-tests and workflow linting passed. Hosted CI verification remains pending. CI compiles the app and isolated test
-packages and runs computer-tool/repository checks; it does not run provider
-accounts or replace live device verification. Repository visibility remains private
-until the owner separately authorizes publication. GitHub private vulnerability
-reporting must be enabled/verified when visibility changes; it is not certified
-by the local security policy file.
+Completed:
+
+- MIT license detected by GitHub; contributor, security, privacy, changelog and
+  third-party/provenance guidance added.
+- Personal viewing logs, obsolete PoC outputs, generated artifacts and planning
+  material removed from publication history; source development commits retained.
+  Git author/committer addresses use the owner's public GitHub noreply identity.
+- Private rollback bundles retained locally outside tracked source. Runtime
+  sources, app version, signing identity and installed TV state were preserved.
+- Issue/PR templates, Dependabot configuration, description and repository topics added.
+- Local repository/link checks, workflow linting and 14 computer-tool tests passed.
+  Debug application and all three isolated test APKs compiled; no device test or
+  installation was performed for this repository-only change.
+- Hosted CI passed repository checks, history secret scanning and Android builds.
+  CI has read-only permissions, disposable signing keys and no live account/TV access.
+- Dependency vulnerability alerts enabled. Repository URL is retained and visibility
+  remains **private**; publication still requires the owner's separate instruction.
+
+Before changing visibility:
+
+- GitHub still resolves a superseded commit by SHA after the history rewrite.
+  Cleaned refs do not erase GitHub's cached/unreferenced objects. Resolve this
+  residual exposure with GitHub or explicitly review it before publishing this
+  existing repository. No old object IDs or personal payloads are recorded here.
+- Enable required CI checks/force-push/deletion safeguards for `main` when the
+  repository's plan/visibility supports them. GitHub currently rejects branch
+  protection for this private repository without a paid plan; no upgrade or
+  visibility change was made.
+- Enable/verify GitHub private vulnerability reporting when public. A SECURITY.md
+  file alone does not enable that service.
+
+CI compiles isolated test packages but does not execute Android instrumentation
+or replace the remaining provider/device live verification.
