@@ -10,6 +10,8 @@ manifest; documentation and repository maintenance do not change the app version
 - Remove personal viewing logs and obsolete generated artifacts from publication
   history while retaining source development history.
 - Replace outdated setup examples with explicit user-selected device steps.
+- Enable public-repository branch checks, secret scanning/push protection, private
+  vulnerability reporting and dependency security-update pull requests.
 
 ## 0.5.11 — 2026-11-28
 

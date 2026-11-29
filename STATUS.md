@@ -93,21 +93,22 @@ Completed:
   installation was performed for this repository-only change.
 - Hosted CI passed repository checks, history secret scanning and Android builds.
   CI has read-only permissions, disposable signing keys and no live account/TV access.
-- Dependency vulnerability alerts enabled. Repository URL is retained and visibility
-  remains **private**; publication still requires the owner's separate instruction.
+- Repository URL retained. The owner changed visibility to **public** on
+  29 November 2026. The app remains a technical 0.5.x beta.
+- Dependency alerts/security-fix pull requests, GitHub secret scanning/push protection
+  and private vulnerability reporting are enabled. Dependency updates still need review.
+- `main` requires the passing Repository checks and Android build jobs from GitHub
+  Actions, with up-to-date checks and resolved conversations. Force pushes and
+  deletion are disabled; owner-admin maintenance bypass remains available.
+- Contributor/automation instructions and a regression guard keep personal viewing
+  receipts out of tracked Markdown; detailed evidence stays in private captures.
 
-Before changing visibility:
+Remaining GitHub history cleanup:
 
 - GitHub still resolves a superseded commit by SHA after the history rewrite.
   Cleaned refs do not erase GitHub's cached/unreferenced objects. Resolve this
-  residual exposure with GitHub or explicitly review it before publishing this
-  existing repository. No old object IDs or personal payloads are recorded here.
-- Enable required CI checks/force-push/deletion safeguards for `main` when the
-  repository's plan/visibility supports them. GitHub currently rejects branch
-  protection for this private repository without a paid plan; no upgrade or
-  visibility change was made.
-- Enable/verify GitHub private vulnerability reporting when public. A SECURITY.md
-  file alone does not enable that service.
+  residual exposure with GitHub. It is separate from the clean advertised source
+  history and fresh-clone scan. No old object IDs or personal payloads are recorded here.
 
 CI compiles isolated test packages but does not execute Android instrumentation
 or replace the remaining provider/device live verification.

@@ -12,8 +12,8 @@ accounts you control. Broader hardening is tracked in [STATUS.md](STATUS.md).
 Use [GitHub's private vulnerability report form](https://github.com/nilshah80/trakt-sync/security/advisories/new).
 If GitHub does not offer private reporting for this repository, open a contact-only
 issue asking the maintainer to enable a private channel. Include no vulnerability,
-exploit or sensitive details in that issue. Private vulnerability reporting must
-be checked when the repository is made public.
+exploit or sensitive details in that issue. Private vulnerability reporting is
+enabled for this public repository.
 
 Include the affected version, component, impact and minimal reproduction using
 synthetic data. Never send passwords, OAuth tokens, session cookies, private keys,
