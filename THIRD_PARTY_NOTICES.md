@@ -26,6 +26,7 @@ when redistributing any of them.
 | certifi | MPL-2.0 | [source](https://github.com/certifi/python-certifi) |
 
 CI separately uses [GitHub Actions](https://github.com/actions),
+[Android Emulator Runner](https://github.com/ReactiveCircus/android-emulator-runner),
 [Gitleaks](https://github.com/gitleaks/gitleaks/blob/master/LICENSE) (MIT) and the
 Android/JDK toolchains under their own licenses. Locally used
 [actionlint](https://github.com/rhysd/actionlint/blob/main/LICENSE.txt) is MIT.

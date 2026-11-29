@@ -20,7 +20,9 @@ profile alone does not prove which profile/device generated concurrent activity.
 
 Netflix combines exact account episode/movie IDs, runtime and bookmarks with local
 MediaSession state. Legacy activity and movies require three advancing correlated
-bookmarks; provider publication can take minutes. Fresh coherent proof keeps reads
+bookmarks; provider publication can take minutes. Canonical series and season
+order from the same metadata response can link a verified finale to the next
+season's premiere; incomplete or conflicting lists cannot supply that proof. Fresh coherent proof keeps reads
 within its bounded window, while stale/absent evidence and reader errors retain
 backoff. Movies require explicit classification and exact title/year evidence.
 

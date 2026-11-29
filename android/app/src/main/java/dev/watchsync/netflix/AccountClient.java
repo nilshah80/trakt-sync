@@ -28,7 +28,7 @@ final class AccountClient {
     static final String ORIGIN = "https://www.netflix.com", VIEWED = "/settings/viewed";
     static final String AGENT =
             "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko)"
-                + " Chrome/156.0.0.0 Safari/537.36";
+                    + " Chrome/156.0.0.0 Safari/537.36";
     static final int RESPONSE_LIMIT = 4_000_000;
     final Context context;
     final SessionStore store;
@@ -192,7 +192,7 @@ final class AccountClient {
                 throw new Failure(
                         "account_page_changed",
                         "Netflix redirected this account read. Open the sign-in screen to select"
-                            + " your profile.");
+                                + " your profile.");
             }
             if (code == 401 || code == 403)
                 throw new Failure(
@@ -279,6 +279,59 @@ final class AccountClient {
         return null;
     }
 
+    // A complete numbered season in this canonical response establishes its finale.
+    // Missing/duplicate IDs or sequence gaps cannot supply a cross-season edge.
+    static long seasonFinale(JSONArray episodes) {
+        if (episodes == null || episodes.length() == 0 || episodes.length() > 1000) return 0;
+        java.util.HashSet<Integer> numbers = new java.util.HashSet<>();
+        java.util.HashSet<Long> ids = new java.util.HashSet<>();
+        long finale = 0;
+        for (int i = 0; i < episodes.length(); i++) {
+            JSONObject episode = episodes.optJSONObject(i);
+            if (episode == null) return 0;
+            int number = episode.optInt("seq");
+            long id = episode.optLong("id");
+            if (number <= 0
+                    || number > episodes.length()
+                    || id <= 0
+                    || !numbers.add(number)
+                    || !ids.add(id)) return 0;
+            if (number == episodes.length()) finale = id;
+        }
+        return finale;
+    }
+
+    static void seasonLink(JSONObject out, JSONObject video, int season, JSONObject episode)
+            throws Exception {
+        long series = video.optLong("id");
+        if (series <= 0) return;
+        out.put("metadata_series_id", series);
+        if (season <= 1 || episode.optInt("seq") != 1 || video.optBoolean("hiddenEpisodeNumbers"))
+            return;
+        JSONArray seasons = video.optJSONArray("seasons");
+        if (seasons == null || seasons.length() > 100) return;
+        JSONObject previous = null, current = null;
+        for (int i = 0; i < seasons.length(); i++) {
+            JSONObject row = seasons.optJSONObject(i);
+            if (row == null) return;
+            if (row.optInt("seq") == season - 1) {
+                if (previous != null) return;
+                previous = row;
+            }
+            if (row.optInt("seq") == season) {
+                if (current != null) return;
+                current = row;
+            }
+        }
+        if (previous == null || current == null) return;
+        JSONArray before = previous.optJSONArray("episodes"),
+                next = current.optJSONArray("episodes");
+        long finale = seasonFinale(before);
+        if (finale <= 0 || finale == episode.optLong("id") || seasonFinale(next) <= 0) return;
+        out.put("metadata_previous_season_finale_id", finale)
+                .put("metadata_previous_season_episode_count", before.length());
+    }
+
     static JSONObject identify(JSONObject item, JSONObject video) throws Exception {
         long id = item.optLong("movieID");
         JSONObject out =
@@ -318,6 +371,7 @@ final class AccountClient {
                         .put("episode_title", match.optString("title"))
                         .put("hidden_episode_numbers", video.optBoolean("hiddenEpisodeNumbers"))
                         .put("metadata_exact_episode_id", true);
+                seasonLink(out, video, season, match);
                 double runtime = match.optDouble("runtime", -1);
                 JSONObject mark = match.optJSONObject("bookmark");
                 double offset = mark == null ? -1 : mark.optDouble("offset", -1);
@@ -462,7 +516,7 @@ final class AccountClient {
                                 .put(
                                         "identity_source",
                                         "Netflix series metadata currentEpisode; requires local"
-                                            + " boundary verification"));
+                                                + " boundary verification"));
             }
         }
         return new JSONObject()
@@ -477,7 +531,7 @@ final class AccountClient {
                 .put(
                         "note",
                         "Account activity is not proof of what this Shield is playing. Verify"
-                            + " identity and freshness before scrobbling.")
+                                + " identity and freshness before scrobbling.")
                 .put("request_count", requests)
                 .put("response_bytes", bytes);
     }

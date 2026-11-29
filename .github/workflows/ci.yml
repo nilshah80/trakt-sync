@@ -101,7 +101,7 @@ jobs:
               ('tests-netflix', 'dev.watchsync.shield.tests.netflix', 'dev.watchsync.netflix.AccountClientTests'),
           ):
               subprocess.run(adb + ['install', '-r', root + folder + '/watchsync-isolated-tests.apk'], check=True)
-              result = subprocess.run(adb + ['shell', 'am', 'instrument', '-w', package + '/' + runner], text=True, capture_output=True, timeout=300)
+              result = subprocess.run(adb + ['shell', 'am', 'instrument', '-w', '-r', package + '/' + runner], text=True, capture_output=True, timeout=300)
               output = (result.stdout + result.stderr).replace('\r', '')
               print(output, flush=True)
               ok = result.returncode == 0 and re.search(r'^INSTRUMENTATION_RESULT: failed=0$', output, re.M) and re.search(r'^INSTRUMENTATION_RESULT: passed=[1-9][0-9]*$', output, re.M) and re.search(r'^INSTRUMENTATION_CODE: -1$', output, re.M)

@@ -1,6 +1,8 @@
 # Watch Sync status
 
 Updated **29 November 2026**. Current app: **0.5.11, debuggable, versionCode 88**.
+A **0.5.12 / code 89 candidate** is under isolated validation for Netflix season
+transitions; the installed TV remains unchanged until deployment is verified.
 This is a technical beta. Source review, automated checks and live verification
 are separate; open cases below prevent a general stable-release claim.
 
@@ -112,5 +114,7 @@ Optional historical-data cleanup:
   choice, not a blocker for the cleaned source release. No old object IDs or
   personal payloads are recorded here.
 
-CI compiles isolated test packages but does not execute Android instrumentation
-or replace the remaining provider/device live verification.
+CI now executes isolated native/Netflix-reader packages on a disposable Android 11
+emulator. Synthetic test APKs have one-day artifact retention; no production keys,
+account sessions or private evidence are uploaded. Apple-reader APKs are compiled.
+These checks do not replace remaining provider/device live verification.

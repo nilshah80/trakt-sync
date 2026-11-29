@@ -53,7 +53,12 @@ Netflix movie scenarios use synthetic classified movie IDs, title/year and sourc
 
 CI runs the computer-tool tests and repository checks, scans reachable Git history
 for secrets, and compiles the debug app and isolated native/account-reader APKs.
-It does not execute Android instrumentation or authenticate with providers/Trakt.
+The isolated native and Netflix-reader APKs run on a disposable Android 11 emulator,
+with raw instrumentation counts and exit results checked. Only synthetic test APKs
+are transferred between jobs and expire after one day; no production APK, signing
+key, account session or private evidence is uploaded. Apple-reader instrumentation
+is compiled; its execution remains a separate check. No CI test authenticates with
+providers or Trakt.
 Run relevant isolated tests on an explicitly selected test device for runtime
 changes; do not use the live app UID. Live credentials and viewing evidence never
 belong in a CI job, public issue or test fixture.
@@ -65,3 +70,9 @@ python3 -B -m tools.quality.check_repository
 
 Review [privacy](privacy.md) and [contribution guidance](../CONTRIBUTING.md) before
 sharing diagnostic evidence.
+
+Netflix season-transition regressions cover a canonical finale-to-premiere link,
+three advancing local-correlated publications and rejection of missing, duplicate,
+gapped, hidden, partial, expired or conflicting evidence. The reader derives the
+link from already-fetched series metadata; series titles and numeric adjacency
+alone do not establish a season boundary.

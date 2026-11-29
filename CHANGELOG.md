@@ -13,6 +13,15 @@ manifest; documentation and repository maintenance do not change the app version
 - Enable public-repository branch checks, secret scanning/push protection, private
   vulnerability reporting and dependency security-update pull requests.
 
+## 0.5.12 — candidate
+
+- Recover stale Netflix activity across a verified season finale/premiere boundary
+  using canonical series IDs, complete numbered season lists and advancing bookmarks.
+- Keep the existing prior-progress, session, time-window and conflicting-identity
+  checks; no additional account/catalog requests or manual mappings are introduced.
+- Execute isolated native/Netflix reader regressions in hosted Android CI without
+  using a live TV or account. Deployment/live verification remains pending.
+
 ## 0.5.11 — 2026-11-28
 
 - Add native Netflix movie identification and typed Trakt movie tracking using
