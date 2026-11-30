@@ -18,19 +18,28 @@ SDK = ROOT / ".android-sdk"
 TOOLS = SDK / "build-tools/35.0.0"
 PLATFORM = SDK / "platforms/android-30/android.jar"
 NS = "{http://schemas.android.com/apk/res/android}"
+PACKAGE = "dev.watchsync.shield"
+SETUP_PACKAGE = PACKAGE + ".tests.setup"
 
 
 def run(*args):
     subprocess.run([str(arg) for arg in args], cwd=ROOT, check=True)
 
 
-def manifest(build, tests, reader, debug):
+def manifest(build, tests, reader, debug, setup_ui=False):
     ET.register_namespace("android", NS[1:-1])
     tree = ET.parse(MAIN / "AndroidManifest.xml")
     root = tree.getroot()
     app = root.find("application")
-    app.set(NS + "debuggable", "true" if tests or debug else "false")
-    if tests:
+    app.set(NS + "debuggable", "true" if tests or setup_ui or debug else "false")
+    if setup_ui:
+        # Relocate the complete app, including provider authorities, to a fresh UID.
+        # Production components, storage and grants must never be reused by this check.
+        for element in root.iter():
+            for key, value in list(element.attrib.items()):
+                element.set(key, value.replace(PACKAGE, SETUP_PACKAGE))
+        app.set(NS + "label", "Watch Sync setup verification")
+    elif tests:
         package = "dev.watchsync.shield.tests" + ("." + reader if reader else "")
         runner = (f"dev.watchsync.{reader}.AccountClientTests" if reader
                   else "dev.watchsync.shield.SelfTestRunner")
@@ -73,6 +82,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--tests-only", action="store_true")
     mode.add_argument("--reader-tests", choices=("netflix", "apple"))
+    mode.add_argument("--setup-ui", action="store_true", help="Fresh standalone setup UI in an isolated package; never distribute")
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--debug", action="store_true", help="Allow ADB provisioning/run-as during development")
     variant.add_argument("--release", action="store_true", help="Build a non-debuggable APK (explicit only)")
@@ -82,11 +92,16 @@ def main():
     args = parser.parse_args()
     tests = args.tests_only or bool(args.reader_tests)
     debug = not args.release
-    if tests and (args.debug or args.release):
-        parser.error("Instrumentation packages have their own isolated build mode")
-    if tests and any((args.keystore, args.key_alias, args.keystore_password_file)):
+    if (tests or args.setup_ui) and (args.debug or args.release):
+        parser.error("Test packages have their own isolated build mode")
+    if (tests or args.setup_ui) and any((args.keystore, args.key_alias, args.keystore_password_file)):
         parser.error("Distribution signing is only for the application APK")
-    name = ("tests-" + args.reader_tests if args.reader_tests else "tests") if tests else ("debug" if debug else "release")
+    if args.setup_ui:
+        name = "setup-ui"
+    elif tests:
+        name = "tests-" + args.reader_tests if args.reader_tests else "tests"
+    else:
+        name = "debug" if debug else "release"
     build = APP / "build" / name
     if not PLATFORM.is_file() or not (TOOLS / "aapt2").is_file():
         parser.error("SDK missing; run tools/android/setup_sdk.py first")
@@ -99,15 +114,24 @@ def main():
     for directory in (build / "classes", build / "generated", build / "dex", ANDROID / "private"):
         directory.mkdir(parents=True, exist_ok=True)
     run(TOOLS / "aapt2", "compile", "--dir", MAIN / "res", "-o", build / "resources.zip")
+    resource_package = SETUP_PACKAGE if args.setup_ui else PACKAGE
     run(TOOLS / "aapt2", "link", "-o", build / "resources.apk", "--manifest",
-        manifest(build, tests, args.reader_tests, debug), "-I", PLATFORM,
-        "--java", build / "generated", "--custom-package", "dev.watchsync.shield", build / "resources.zip")
+        manifest(build, tests, args.reader_tests, debug, args.setup_ui), "-I", PLATFORM,
+        "--java", build / "generated", "--custom-package", resource_package, build / "resources.zip")
     version = ET.parse(MAIN / "AndroidManifest.xml").getroot().get(NS + "versionName")
-    generated = build / "generated/dev/watchsync/shield/BuildConfig.java"
+    generated = build / "generated" / resource_package.replace(".", "/") / "BuildConfig.java"
     generated.parent.mkdir(parents=True, exist_ok=True)
-    generated.write_text("package dev.watchsync.shield;\npublic final class BuildConfig {\n"
+    generated.write_text("package " + resource_package + ";\npublic final class BuildConfig {\n"
                          + "    public static final String VERSION_NAME = " + json.dumps(version) + ";\n}\n")
     sources = sorted((MAIN / "java").rglob("*.java"))
+    if args.setup_ui:
+        relocated = []
+        for source in sources:
+            target = build / "sources" / source.relative_to(MAIN / "java")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source.read_text().replace(PACKAGE, SETUP_PACKAGE))
+            relocated.append(target)
+        sources = relocated
     if tests:
         sources += sorted((TEST / "java").rglob("*.java"))
     sources += sorted((build / "generated").rglob("*.java"))
@@ -127,7 +151,12 @@ def main():
                     archive.write(item, "assets/" + str(item.relative_to(TEST / "assets")))
     aligned = build / "aligned.apk"
     run(TOOLS / "zipalign", "-p", "-f", "4", unsigned, aligned)
-    apk_name = "watchsync-isolated-tests.apk" if tests else ("watchsync-shield-debug.apk" if debug else "watchsync-shield.apk")
+    if args.setup_ui:
+        apk_name = "watchsync-setup-verification.apk"
+    elif tests:
+        apk_name = "watchsync-isolated-tests.apk"
+    else:
+        apk_name = "watchsync-shield-debug.apk" if debug else "watchsync-shield.apk"
     apk = build / apk_name
     run(TOOLS / "apksigner", "sign", "--ks", keystore, "--ks-pass", password,
         "--ks-key-alias", alias, "--out", apk, aligned)

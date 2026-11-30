@@ -1,6 +1,8 @@
 # Install and configure a TV
 
-For source version 0.5.15, use [on-TV setup](../README.md#first-time-setup-overview). Sideload the APK, enable playback access, choose **Prepare this TV**, enter your own Trakt Client ID and approve the device code on your phone. Then select **Start tracking**. No ADB, `.env` or computer provisioning is required by this flow. The published 0.5.14 APK uses the legacy steps below.
+For version 0.5.15, use [on-TV setup](../README.md#first-time-setup-overview). Sideload the APK, enable playback access, choose **Prepare this TV**, enter your own Trakt Client ID and approve the device code on your phone. Then select **Start tracking**. No ADB, `.env` or computer provisioning is required by this flow. Older 0.5.14 builds use the legacy steps below.
+
+If the direct playback-access settings screen is unavailable, follow Watch Sync's fallback dialog. On Shield, open **Settings → Apps → Special app access → Notification access**, enable **Shield Watch Sync**, then return with Back. The app uses standard settings intents; menu names can differ on other TVs. Client ID entry supports D-pad focus and the TV/phone keyboard.
 
 First-use receiver enrollment is explicit trust on the fixed same-device loopback connection, followed by a nonce/signature check and persisted key continuity. It is not a Google-root certificate-chain validation. An existing enrolled receiver cannot be replaced through the setup screen. Failed authorization or a different Trakt account does not replace existing credentials or viewings.
 

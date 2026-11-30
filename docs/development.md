@@ -53,7 +53,7 @@ Use `python3 -m …` from the root. Build/setup/status/monitor use the standard 
 
 | Module | Purpose |
 | --- | --- |
-| `tools.android.build` | Debug/default, explicit release, isolated native/reader APKs |
+| `tools.android.build` | Debug/default, explicit release, isolated native/reader APKs and standalone setup UI check |
 | `tools.android.setup_sdk` | Pinned SDK setup; temporary download archives cleaned automatically |
 | `tools.android.generate_cast_auth_fixtures` | Regenerate synthetic public auth vectors; temporary private keys are destroyed |
 | `tools.setup.trakt` | Initial device authorization/config checks; blocks Mac refresh when Shield owns OAuth |
@@ -74,6 +74,12 @@ Before any stable release, finish provider live cases in `STATUS.md`, test proce
 Computer tools require an explicit `--device` ADB serial or `--host` Cast address. No personal TV/server IP, username or title mapping belongs in runtime/setup defaults. Native loopback addresses and protocol ports describe services on the current TV, not a particular home network. Provider package names, endpoint origins and validated URI grammars remain explicit protocol contracts; replacing them with arbitrary user-controlled endpoints would weaken identity and account boundaries.
 
 Receiver trust, Trakt/provider sessions and Plex bindings are enrolled per installation. Plex discovers local interface addresses rather than matching a Shield model name; its device header uses the actual Android model. Keep the existing application/package identity for update compatibility. The name “Shield Watch Sync” is branding, not a hardware identity check.
+
+The opt-in `--setup-ui` build relocates runtime source and manifest authorities to
+a separate test namespace inside ignored build output. Production source, package,
+providers and Keystore aliases are unchanged. This standalone package is only for
+fresh setup UI verification on an idle TV; stop and remove it before viewing so it
+cannot become a second writer. See [the UI walkthrough](testing.md#isolated-first-time-setup-ui).
 
 Only Shield Android 11 has live coverage today. Other Cast-enabled Android TV models, newer OS permission/background behavior and vendor WebView differences still need verification. A device without a local Cast receiver requires a different observer path; it is not supported by the present startup contract. Build-helper OS support is separate from APK/device portability.
 

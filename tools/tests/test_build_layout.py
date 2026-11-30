@@ -52,6 +52,21 @@ class BuildLayoutTests(unittest.TestCase):
         self.assertIsNone(root.find("instrumentation"))
         self.assertTrue(root.find("application").findall("service"))
 
+    def test_setup_ui_cannot_reuse_live_package_authorities_or_instrumentation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = ET.parse(manifest(Path(folder), False, None, True, setup_ui=True)).getroot()
+        package = "dev.watchsync.shield.tests.setup"
+        self.assertEqual(root.get("package"), package)
+        self.assertIsNone(root.find("instrumentation"))
+        app = root.find("application")
+        self.assertEqual(app.get(NS + "label"), "Watch Sync setup verification")
+        self.assertEqual(app.get(NS + "debuggable"), "true")
+        self.assertTrue(app.findall("activity"))
+        providers = app.findall("provider")
+        self.assertTrue(providers)
+        self.assertTrue(all(p.get(NS + "authorities").startswith(package + ".accounts.") for p in providers))
+        self.assertTrue(any(s.get(NS + "name") == ".PlaybackAccess" for s in app.findall("service")))
+
     def test_instrumentation_uses_own_uid_and_no_runtime_components(self):
         for reader in (None, "apple", "netflix"):
             with tempfile.TemporaryDirectory() as folder:

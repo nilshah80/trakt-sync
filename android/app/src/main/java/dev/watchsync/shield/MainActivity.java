@@ -92,12 +92,7 @@ public final class MainActivity extends Activity {
         layout.addView(stop);
         Button access = new Button(this);
         access.setText("Playback metadata access");
-        access.setOnClickListener(
-                v ->
-                        startActivity(
-                                new Intent(
-                                        android.provider.Settings
-                                                .ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        access.setOnClickListener(v -> PlaybackAccess.openSettings(this));
         layout.addView(access);
         Button accounts = new Button(this);
         accounts.setText("Streaming accounts");

@@ -42,7 +42,7 @@ public final class SetupActivity extends Activity {
         button(
                 layout,
                 "Playback metadata access",
-                () -> open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                () -> PlaybackAccess.openSettings(this));
         label(
                 layout,
                 "2. Enroll this TV's built-in Cast receiver. First-use trust stays on this TV;"
@@ -70,6 +70,7 @@ public final class SetupActivity extends Activity {
                     + " needed. You can use your phone's TV remote keyboard.",
                 17);
         clientId = new EditText(this);
+        clientId.setId(android.view.View.generateViewId());
         clientId.setSingleLine(true);
         clientId.setTextColor(Color.WHITE);
         clientId.setHintTextColor(Color.LTGRAY);
@@ -79,6 +80,8 @@ public final class SetupActivity extends Activity {
                         | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         layout.addView(clientId);
         connect = button(layout, "Connect / reconnect Trakt", () -> authorize());
+        receiver.setNextFocusDownId(clientId.getId());
+        connect.setNextFocusUpId(clientId.getId());
         message = label(layout, "", 23);
         button(layout, "Cancel authorization", () -> cancelAuthorization());
         label(

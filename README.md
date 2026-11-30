@@ -1,10 +1,10 @@
 # Shield Watch Sync
 
-[Download beta v0.5.14](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.14) · [MIT licensed](LICENSE) · [Validation guide](docs/testing.md)
+[Download beta v0.5.15](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.15) · [MIT licensed](LICENSE) · [Validation guide](docs/testing.md)
 
 Watch Sync runs on an Android TV device, observes supported video apps and scrobbles TV episodes and movies to Trakt. Tracking, account readers, token refresh and queued writes stay on the TV. The current source supports on-TV setup without ADB or a tracking computer.
 
-**Version note:** ADB-free onboarding is in source version **0.5.15**. The published **0.5.14** APK still uses the [legacy computer setup](docs/setup.md#legacy-adb-setup).
+**Version note:** **0.5.15** includes on-TV setup. Older **0.5.14** installations use the [legacy computer setup](docs/setup.md#legacy-adb-setup), or can update in place with the same signer.
 
 ## Who can use it today?
 
@@ -56,7 +56,7 @@ Implemented support does not mean every playback variant has passed live verific
 
 ## First-time setup overview
 
-These steps apply to **0.5.15 source builds**. Existing configured TVs keep their accounts and receiver trust when updated with the same signer; do not reset app data or repeat enrollment.
+These steps apply to **0.5.15**. Existing configured TVs keep their accounts and receiver trust when updated with the same signer; do not reset app data or repeat enrollment.
 
 1. Install the APK on your TV.
 2. Open **Shield Watch Sync → Set up / reconnect Trakt**.
@@ -70,7 +70,7 @@ No terminal, developer mode, ADB connection, Home Assistant or always-on trackin
 
 ## Install the APK
 
-Download the APK from the project's GitHub release page, or build the current source using the optional development instructions below. The published v0.5.14 APK predates on-TV onboarding and needs legacy setup.
+Download the APK from the project's GitHub release page, or build the current source using the optional development instructions below.
 
 Download directly on the TV or transfer the APK using a method you trust. Open it with a file manager and allow that installer to install unknown apps when Android asks. Install Watch Sync, then open it from Apps. Provider apps still need their normal subscriptions and sign-ins.
 
@@ -85,6 +85,8 @@ Choose **Connect / reconnect Trakt**, open the verification URL shown on the TV,
 **Prepare this TV** performs a bounded authentication exchange only with the same-device loopback Cast receiver. Initial enrollment uses explicit trust on first use, then stores the receiver's public key and current certificate pin privately. It does not validate a Google root certificate chain. Future connections require that enrolled identity and a fresh signed challenge; a changed identity is refused. This action sends no player controls and never replaces an existing enrolled key. Authenticated receiver certificate renewal continues automatically afterward.
 
 Enable **Playback metadata access**, then choose **Start tracking**. Only this TV owns token refresh and Trakt writes. Keep one Watch Sync writer per Trakt account.
+
+On TVs without a direct notification-access shortcut, Watch Sync shows directions and opens the normal TV Settings screen. On Shield, choose **Apps → Special app access → Notification access → Shield Watch Sync**, enable it, then press Back to return. Other TVs may use different menu names.
 
 Netflix/Apple sign-in and Plex linking are below. For Apple TV, optional passive label access can be enabled from setup through Android Accessibility settings. Privileged TV-listing/DUMP grants are optional developer fallbacks; they are not part of ADB-free setup. Apple startup/seek/end-screen behavior without those grants still needs broader live verification. See [setup and optional diagnostics](docs/setup.md).
 
@@ -139,7 +141,7 @@ The monitor reads native status and requests an authenticated Trakt GET at most 
 - **Nothing on Trakt:** check native status for missing permissions, account expiry, identity holds or network errors. Provider feed delays can take time; do not manually mark watched while a completion is still being reconciled.
 - **ADB disconnected:** confirm the current network/debugging address and reconnect. This affects computer diagnostics; native tracking runs independently.
 - **New TV / app data reset:** repeat initial setup and provider sign-in. Encrypted sessions are bound to the app and device.
-- **Expired provider session:** use the relevant sign-in screen under **Streaming accounts** again. For revoked Trakt authorization, open **Set up / reconnect Trakt → Connect / reconnect Trakt** and authorize the same account again. The published legacy APK needs the older computer recovery flow.
+- **Expired provider session:** use the relevant sign-in screen under **Streaming accounts** again. For revoked Trakt authorization, open **Set up / reconnect Trakt → Connect / reconnect Trakt** and authorize the same account again. Older 0.5.14 builds need the legacy computer recovery flow.
 - **Unknown Hotstar legacy item:** an asset without a canonical ID or independently learned binding stays untracked. A matching title/runtime alone is insufficient.
 - **Ad-supported playback:** Sony LIV ad holds are implemented, but every ad format is not certified. Prime ad-supported playback still needs live verification.
 
@@ -171,14 +173,14 @@ Accept the authorization prompt on the TV if shown. Its entry must say `device`,
 
 ## Build and install
 
-For the published legacy beta, download `watch-sync-v0.5.14-beta.apk` and `SHA256SUMS` from the
-[v0.5.14 beta release](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.14).
+For optional computer installation, download `watch-sync-v0.5.15-beta.apk` and `SHA256SUMS` from the
+[v0.5.15 beta release](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.15).
 This is a debuggable technical beta. No accounts or device configuration are bundled.
 From the download directory, verify and install it on your explicitly selected TV:
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-adb -s "$TV_DEVICE" install --no-incremental -r watch-sync-v0.5.14-beta.apk
+adb -s "$TV_DEVICE" install --no-incremental -r watch-sync-v0.5.15-beta.apk
 ```
 
 The public APK uses the project's distribution signing key. An existing local

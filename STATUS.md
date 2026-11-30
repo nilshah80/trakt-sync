@@ -1,7 +1,7 @@
 # Watch Sync status
 
-Updated **29 November 2026**. Current app: **0.5.15, debuggable, versionCode 92**.
-The same-signer update restarted tracking automatically. Existing Trakt readiness
+Updated **30 November 2026**. Release build: **0.5.15, debuggable, versionCode 93**.
+The earlier same-signer update restarted tracking automatically. Existing Trakt readiness
 and receiver identity were preserved; certificate renewal used the enrolled key.
 No controls, app-data reset, setup-screen launch or continuous Mac monitor was used.
 Same-signer deployment, preserved account readiness, the installed 85% policy and
@@ -39,12 +39,19 @@ passed after fresh receiver enrollment. No existing tokens were copied; the test
 tracking stayed disabled and made no playback/history writes. The installed worker
 and current viewing continued unchanged with account readiness preserved.
 
-Still pending: the complete fresh-install remote-control and Android-permission-screen
-walkthrough, actual revoked-account reconnection, cancellation/process-loss lifecycle
-on TV, and Apple playback without optional privileged grants. Background native-path
-verification does not certify that UI walkthrough. The public 0.5.14 release still
-uses legacy setup; the signed 0.5.15 beta is prepared for a draft release. These
-checks do not establish general stable-release readiness.
+Live isolated UI walkthrough passed: initially missing access, normal TV Settings
+permission enablement, fresh receiver enrollment, D-pad/keyboard Client ID entry,
+real phone approval, Start/Stop and setup persistence after closing/reopening.
+The walkthrough found and corrected an unavailable notification-settings shortcut
+and skipped text-field focus. The fallback uses normal Settings intents and visible
+directions, without device-specific component names. No privileged permission grant,
+copied receiver trust, token provisioning or playback/history write was used.
+All existing encrypted account files and the installed worker were preserved.
+
+Still pending: actual revoked-account reconnection, cancellation/process-loss
+lifecycle on TV, and Apple playback without optional privileged grants. The 0.5.15
+technical beta includes on-TV onboarding; these checks do not establish general
+stable-release readiness.
 
 ## Services and verification
 
@@ -105,7 +112,7 @@ certify every terminal state, account mode, device or interruption.
 | CR-01 | JioHotstar identity | Reviewed; canonical/asset-binding guards regression-tested | Real rich-Cast enrollment/restart and missing-ID/unknown-asset cases |
 | CR-02 | Apple ownership/start/seek/resume | Reviewed; ownership release, optional records, Android-user anchors and terminal guards regression-tested | Hidden-controls end/start/handoff/seek/lifecycle cases listed above |
 | CR-03 | Shared rewatch/resume | Reviewed; typed target/timeline and backward-reset guards tested | Real resumed rewatches across supported TV/movie paths |
-| CR-04 | Trakt/auth/outbox | Reviewed; 401/429, durable queue and uncertain-history reconciliation tested; on-TV authorization/reconnection implemented | Real expiry/revocation, interrupted/ambiguous writes and fresh on-TV authorization/reconnection |
+| CR-04 | Trakt/auth/outbox | Reviewed; 401/429, durable queue and uncertain-history reconciliation tested; fresh on-TV authorization/UI passed | Real expiry/revocation, interrupted/ambiguous writes and revoked-account reconnection |
 | CR-05 | Netflix ownership/recovery | Reviewed; advancing proof, freshness, typed movies and saved-position recovery tested | Broader lifecycle, season boundaries and simultaneous-profile/device discrimination |
 | CR-06 | Plex | Reviewed; server binding, callback disposal/order, GUID conflicts and safety polling tested | Real callback/outage/movie/lifecycle matrix |
 | CR-07 | Sony LIV | Reviewed; bounded catalog cache, order anchors and ad guards tested | Cold large catalogs, other ad formats and standalone terminal/autoplay |
@@ -134,7 +141,7 @@ See [review notes](docs/code-review.md) for technical findings and
 
 Completed:
 
-- [v0.5.14 Technical Beta](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.14)
+- [v0.5.15 Technical Beta](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.15)
   is published with a debuggable APK, SHA-256 checksum, bundled license notices and
   source archives. The dedicated distribution key is private and separate from
   existing local installation keys. Public download/hash and exact runtime/resource

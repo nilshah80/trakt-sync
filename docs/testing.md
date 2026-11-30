@@ -32,10 +32,32 @@ Neither check starts observation or writes playback/history. They never run in
 the default suite or CI. Remove the isolated package after recording sanitized
 results; do not revoke the shared app connection or reset the live app.
 
-These background checks exercise the native authorization/enrollment path. They
-do not certify the remote-control UI or Android's notification-access screens.
-A complete fresh-install UI walkthrough needs a separate test TV or a time when
-opening setup will not interrupt the owner's playback.
+These background checks exercise the native authorization/enrollment path. The
+separate UI walkthrough below covers remote navigation and Android permission
+screens; it must run while the TV is idle.
+
+### Isolated first-time setup UI
+
+`python3 -m tools.android.build --setup-ui` builds a standalone
+`dev.watchsync.shield.tests.setup` app from the runtime source. Only its namespace,
+provider authorities and test label change inside ignored build output. It has its
+own UID, accounts and grants, no instrumentation, and cannot use the installed
+app's private providers. Never distribute this APK or reset the installed app for
+setup testing.
+
+While the TV is idle, install that APK and walk through the normal app UI: verify
+missing setup is blocked, enable notification access through Android Settings,
+enroll the receiver, reach the Client ID field with D-pad navigation, enter the ID
+with the TV/phone keyboard and approve the real device code on a phone. If the
+direct notification-access intent is absent, follow the app's normal Settings
+fallback. Do not grant permissions or provision tokens with ADB. ADB may automate
+remote buttons/text and read sanitized diagnostics during this check.
+
+Check idle Start/Stop, zero playback actions and persisted setup after reopening.
+Keep the test tracker enabled only during the idle startup check, then stop and
+uninstall it before normal viewing. Confirm the installed app's encrypted account
+files and permission remain unchanged. Keep raw UI dumps/screenshots and account
+receipts private; retain only necessary aggregate evidence in ignored captures.
 
 
 Set `TV_DEVICE` from `adb devices -l`, as described in the [README](../README.md#connect-to-your-tv). The test package has its own UID, database and synthetic gateways; never instrument the live app UID.

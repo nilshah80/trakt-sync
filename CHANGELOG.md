@@ -3,9 +3,7 @@
 Changes are grouped by user-visible behavior. App versions come from the Android
 manifest; documentation and repository maintenance do not change the app version.
 
-## Unreleased
-
-### 0.5.15
+## 0.5.15 — 2026-11-30
 
 - Add on-TV Trakt device authorization and same-account reconnection with bounded polling,
   cancellation, expiry and account verification. Credentials remain encrypted on TV;
@@ -18,13 +16,16 @@ manifest; documentation and repository maintenance do not change the app version
   tracking is stopped without starting playback observation or Trakt writes.
 - Add TV setup links for notification access and optional Apple player labels.
   Privileged Apple diagnostic grants remain optional, outside normal setup.
+- Guide users through normal TV Settings when a device lacks the direct
+  notification-access shortcut; fix D-pad focus for Client ID entry.
 - Restore enabled tracking after an APK update using Android's package-replaced
   broadcast; an explicit Stop tracking remains respected.
 - Keep 0.5.x builds debuggable. Fresh isolated receiver enrollment, real phone-approved
   Trakt authorization, encrypted storage and account access after process restart
-  passed without touching the installed app's accounts or playback. The complete
-  remote-control/Android-permission-screen walkthrough remains pending; the published
-  0.5.14 APK retains its legacy setup.
+  passed without touching the installed app's accounts or playback. The isolated
+  first-time UI walkthrough also passed notification access through Android Settings,
+  remote keyboard entry, receiver enrollment, real phone authorization, Start/Stop
+  and setup persistence without privileged grants or credential provisioning.
 
 ## 0.5.14 — 2026-11-29
 
