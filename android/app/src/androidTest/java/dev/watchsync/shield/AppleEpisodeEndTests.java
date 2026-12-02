@@ -69,10 +69,183 @@ final class AppleEpisodeEndTests {
                 programme(r), new JSONArray().put(event), local(2100), anchor(2100), false);
     }
 
+    static JSONObject mapping(JSONObject point, long id) throws Exception {
+        JSONObject m = point.getJSONObject("apple_tv_metadata");
+        return new JSONObject()
+                .put("provider", "apple_tv")
+                .put("provider_id", point.getString("provider_id"))
+                .put("cast_title", point.getString("title"))
+                .put("trakt_episode_id", id)
+                .put("apple_tv_metadata", m)
+                .put("duration", m.getDouble("duration"))
+                .put("season", m.getInt("season"))
+                .put("episode", m.getInt("episode"))
+                .put("show", m.getString("series_name"))
+                .put("episode_name", m.getString("episode_name"));
+    }
+
+    static JSONObject nextMetadata(double at) throws Exception {
+        return meta(at).put("episode_id", "umc.cmc.bbbbbbbbbbbb")
+                .put("episode", meta(at).getInt("episode") + 1)
+                .put("episode_name", "Successor")
+                .put("duration", 1800)
+                .put("asset_duration", 1800)
+                .put("clock_offset", 0)
+                .put("bookmark", 10)
+                .put("content_bookmark", 10)
+                .put("engaged_at", at);
+    }
+
     static void run(SelfTestRunner r) {
         r.test(
+                "Apple verified successor finalizes only the frozen qualified prior after seek"
+                    + " expiry",
+                () -> {
+                    r.fresh();
+                    AppleTVSource s = source(r);
+                    JSONObject old = s.programme, oldMapping = mapping(old, 2);
+                    r.engine.observe(new JSONObject(old.toString()).put("time", 1995), oldMapping);
+                    r.engine.observe(old, oldMapping);
+                    JSONObject held =
+                            new JSONObject()
+                                    .put("app", "Apple TV")
+                                    .put("time", 2005)
+                                    .put("state", "IDENTITY_HOLD")
+                                    .put("same_episode_seek_pending", true)
+                                    .put("keep_current_now_playing", true)
+                                    .put("retained_provider_id", old.getString("provider_id"));
+                    r.engine.observe(held, null);
+                    s.beginBoundary(playing(2005).put("position", 2500));
+                    s.previous = playing(2130).put("position", 2625);
+                    s.seekHold(s.previous);
+                    check(s.seekProgramme == null, "Fixture did not expire seek retention");
+                    JSONObject metadata = nextMetadata(2135);
+                    for (int i = 0; i < 3; i++) {
+                        JSONObject local =
+                                playing(2135 + i * 5)
+                                        .put("duration", 1800)
+                                        .put("position", 10 + i * 5);
+                        JSONObject p = s.observeLocal(local, new JSONArray().put(metadata), null);
+                        r.engine.observe(
+                                p, "PLAYING".equals(p.optString("state")) ? mapping(p, 3) : null);
+                    }
+                    JSONObject ended = r.db.get("resume:" + old.getString("provider_id"));
+                    check(
+                            r.actions("stop") == 1
+                                    && ended.optBoolean("completed")
+                                    && ended.getDouble("position") == 2498
+                                    && r.engine
+                                                    .active
+                                                    .getJSONObject("mapping")
+                                                    .getLong("trakt_episode_id")
+                                            == 3,
+                            "Signed successor did not preserve the conservative clamped progress");
+                });
+        r.test(
+                "Apple successor end proof rejects unqualified or unrelated boundaries",
+                () -> {
+                    r.fresh();
+                    JSONObject old = programme(r),
+                            before = playing(2130).put("position", 2800),
+                            local = playing(2135).put("duration", 1800).put("position", 10);
+                    JSONObject proof = AppleTVSource.handoffBoundary(old, before, local);
+                    JSONObject p =
+                            new AppleTVSource(r.getTargetContext(), r.db, () -> {})
+                                    .point(local, nextMetadata(2135))
+                                    .put("apple_previous_boundary", proof);
+                    JSONObject active =
+                            new JSONObject(old.toString())
+                                    .put("mapping", mapping(old, 2))
+                                    .put("last_seen", 2000)
+                                    .put("started_at", 1995)
+                                    .put("apple_seek_identity_pending", true);
+                    check(
+                            proof != null
+                                    && AppleTVSource.confirmedHandoff(active, p, mapping(p, 3)),
+                            "Qualified boundary fixture was rejected");
+                    JSONObject chained =
+                            new JSONObject(old.toString())
+                                    .put("apple_previous_boundary", new JSONObject(old.toString()))
+                                    .put("unused_payload", "not needed for completion");
+                    JSONObject bounded = AppleTVSource.handoffBoundary(chained, before, local);
+                    check(
+                            bounded != null
+                                    && !bounded.has("apple_previous_boundary")
+                                    && !bounded.has("unused_payload"),
+                            "Successive handoffs accumulated historical checkpoint data");
+                    for (String invalid :
+                            new String[] {
+                                "session",
+                                "series",
+                                "number",
+                                "unsigned",
+                                "expired",
+                                "future",
+                                "inflated",
+                                "partial",
+                                "runtime",
+                                "reused"
+                            }) {
+                        JSONObject a = new JSONObject(active.toString()),
+                                b = new JSONObject(p.toString());
+                        switch (invalid) {
+                            case "session":
+                                b.put("session_id", "other");
+                                break;
+                            case "series":
+                                b.getJSONObject("apple_tv_metadata")
+                                        .put("series_id", "umc.cmc.cccccccccccc");
+                                break;
+                            case "number":
+                                b.getJSONObject("apple_tv_metadata").put("episode", 99);
+                                break;
+                            case "unsigned":
+                                b.getJSONObject("apple_tv_metadata")
+                                        .put("account_event_bound", false);
+                                break;
+                            case "expired":
+                                b.put("time", 4000);
+                                break;
+                            case "future":
+                                b.getJSONObject("apple_previous_boundary").put("time", 2140);
+                                break;
+                            case "inflated":
+                                b.getJSONObject("apple_previous_boundary").put("position", 2800);
+                                break;
+                            case "partial":
+                                b.getJSONObject("apple_previous_boundary").put("position", 1000);
+                                break;
+                            case "runtime":
+                                b.getJSONObject("apple_previous_boundary")
+                                        .put("next_player_duration", 1900);
+                                break;
+                            case "reused":
+                                a.put("started_at", 2140);
+                                break;
+                        }
+                        check(
+                                !AppleTVSource.confirmedHandoff(a, b, mapping(b, 3)),
+                                "Unsafe successor proof: " + invalid);
+                    }
+                    check(
+                            AppleTVSource.handoffBoundary(
+                                                    old,
+                                                    new JSONObject(before.toString())
+                                                            .put("position", 2500),
+                                                    local)
+                                            == null
+                                    && AppleTVSource.handoffBoundary(
+                                                    old,
+                                                    before,
+                                                    new JSONObject(local.toString())
+                                                            .put("duration", 2852))
+                                            == null,
+                            "Below-threshold content after offset or same-runtime boundary"
+                                + " completed");
+                });
+        r.test(
                 "Apple timeline recovery keeps its verified current ID for account refresh without"
-                    + " accepting progress",
+                        + " accepting progress",
                 () -> {
                     r.fresh();
                     AppleTVSource s = source(r);
@@ -126,15 +299,24 @@ final class AppleEpisodeEndTests {
                                                     recovered, local, recovered.getDouble("time"))
                                             .isEmpty(),
                             "Update lost an eligible canonical predecessor discovery hint");
-                    for (String invalid :
-                            new String[] {"ended", "seek", "provider", "catalog_conflict"}) {
+                    JSONObject pending =
+                            new JSONObject(active.toString())
+                                    .put("apple_seek_identity_pending", true);
+                    JSONObject pendingReference = AppleTVSource.successorCheckpoint(pending);
+                    check(
+                            pendingReference != null
+                                    && !AppleTVSource.successorPrior(
+                                                    pendingReference,
+                                                    local,
+                                                    pendingReference.getDouble("time"))
+                                            .isEmpty()
+                                    && pending.optBoolean("apple_seek_identity_pending"),
+                            "Unresolved seek discarded discovery context or accepted progress");
+                    for (String invalid : new String[] {"ended", "provider", "catalog_conflict"}) {
                         JSONObject bad = new JSONObject(active.toString());
                         switch (invalid) {
                             case "ended":
                                 bad.put("ended", true);
-                                break;
-                            case "seek":
-                                bad.put("apple_seek_identity_pending", true);
                                 break;
                             case "provider":
                                 bad.getJSONObject("mapping").put("provider", "other");
@@ -149,7 +331,7 @@ final class AppleEpisodeEndTests {
                     }
                 });
         r.test(
-                "Apple successor nomination requires a recent qualified runtime-changing boundary",
+                "Apple successor discovery is independent of watched qualification",
                 () -> {
                     JSONObject before = programme(r),
                             next = playing(2010).put("duration", 1800).put("position", 60);
@@ -159,9 +341,16 @@ final class AppleEpisodeEndTests {
                                             AppleTVSource.contentId(
                                                     before.getJSONObject("apple_tv_metadata"))),
                             "Verified predecessor lost its successor discovery hint");
+                    check(
+                            !AppleTVSource.successorPrior(
+                                            new JSONObject(before.toString()).put("position", 1000),
+                                            next,
+                                            2005)
+                                    .isEmpty(),
+                            "Partial prior blocked independently verified successor discovery");
                     for (String invalid :
                             new String[] {
-                                "partial",
+                                "invalid-position",
                                 "same-runtime",
                                 "paused",
                                 "expired",
@@ -174,8 +363,8 @@ final class AppleEpisodeEndTests {
                                 l = new JSONObject(next.toString());
                         double boundary = 2005;
                         switch (invalid) {
-                            case "partial":
-                                p.put("position", 1000);
+                            case "invalid-position":
+                                p.put("position", -1);
                                 break;
                             case "same-runtime":
                                 l.put("duration", AppleTVSource.playerDuration(p));

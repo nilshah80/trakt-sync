@@ -152,9 +152,20 @@ Apple successor regression uses a shelf containing only the prior episode and a
 canonical numbered catalog containing its successor. Removing the fallback loses
 the successor; the corrected reader still rejects missing events and conflicting
 series, numbering, assets, types and runtimes. Native cases guard the recent
-qualified reference and update recovery from a verified unfinished mapping,
-including seek, expiry, ended and foreign/conflicting-target rejection. These
+reference and update recovery from a verified unfinished mapping,
+including pending-seek lookup, expiry, ended and foreign/conflicting-target rejection. These
 automated cases do not establish live handoff latency or cold-show acquisition.
+
+The post-seek end-boundary replay expires retention, observes a local near-end
+frame and a different-runtime reset, then requires two independently signed
+canonical successor samples through the real adapter/engine flow. It preserves
+the conservative content offset and never raises the frozen progress or coverage.
+Grouped rejection cases cover partial rewinds, stale/future or reused boundaries,
+session/runtime/target conflicts and unsigned or nonadjacent episodes. A pending
+checkpoint also excludes older nested handoff data and unused source payloads.
+This keeps repeated handoffs bounded. A pending
+seek can nominate a lookup after partial progress; that reference cannot authorize
+watched history. These cases do not certify uninterrupted seek recovery.
 
 The already-published-successor case fails when a prior-ID hint is reused as an
 exact current-ID filter. The corrected request keeps those fields separate and

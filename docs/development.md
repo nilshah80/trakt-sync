@@ -49,10 +49,11 @@ same bounded candidate reads as `Continue`/`NextEpisode`. They cannot bypass the
 signed event, canonical asset, runtime or device-local clock checks. Promotional
 contexts remain excluded.
 
-Apple's different-runtime autoplay fallback uses a recent, watched-qualified
-canonical prior episode only as a discovery reference. A verified unfinished
-mapping may restore the same reference after a worker update; ended, seek-pending,
-conflicting or foreign mappings cannot. The 30-minute bound matches the account
+Apple's different-runtime autoplay fallback uses a recent canonical prior episode
+only as a discovery reference. A verified unfinished mapping may restore the same
+reference after a worker update; ended, conflicting or foreign mappings cannot.
+A pending seek does not discard lookup context or accept progress.
+The 30-minute bound matches the account
 clock window. The prior must still appear in the account shelf. One numbered
 catalog response, inspected within 40 rows, must contain that prior and one unique
 same-season successor with matching series, asset and local runtime. The ordinary
@@ -60,6 +61,21 @@ signed event and local clock checks still accept or reject it. No new title or
 watched progress is inferred from the catalog. Existing read cadence, failure
 gates, 25-second/12-request budget and the shared completion writer remain in
 control. Cold shows and equal-runtime or unlisted transitions are not covered.
+
+After a seek hold expires, a different-runtime transition can capture a prior end
+boundary only when both the frozen trusted content position and the last local
+content position reach 85%. The stored asset/content offset remains conservative;
+this never adds progress or coverage. Each checkpoint retains only the immediately
+prior item's required fields. The same local session must change runtime within
+30 seconds and restart near the beginning.
+For at most 30 minutes, a fresh
+signed canonical same-season successor can resolve that captured boundary through
+the ordinary two-sample engine handoff. Missing/conflicting proof, a below-threshold
+rewind, an unrelated episode or a session change keeps completion guarded. A lookup
+reference alone cannot complete a viewing. The existing account-read cadence,
+25-second/12-request budget and single writer remain in control. This does not
+eliminate the 120-second seek-retention expiry or
+Apple account-publication delays.
 
 Predecessor hints are a separate private request field; they never constrain the
 ordinary shelf discovery of a newly published current item. A guarded same-item

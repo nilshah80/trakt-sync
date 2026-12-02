@@ -496,6 +496,18 @@ final class Engine {
                 previous = null;
                 return;
             }
+            if (mapping != null && AppleTVSource.confirmedHandoff(active, p, mapping)) {
+                active.put("apple_seek_identity_pending", false)
+                        .put(
+                                "position",
+                                Math.min(
+                                        active.getDouble("position"),
+                                        p.getJSONObject("apple_previous_boundary")
+                                                .getDouble("position")));
+                store.event(
+                        "apple_signed_successor_end_confirmed",
+                        new JSONObject().put("progress", progress()));
+            }
             finish("item_changed");
             active = null;
         }

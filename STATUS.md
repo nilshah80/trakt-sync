@@ -1,6 +1,6 @@
 # Watch Sync status
 
-Updated **2 December 2026**. Development build: **0.5.16, debuggable, versionCode 99**.
+Updated **2 December 2026**. Development build: **0.5.16, debuggable, versionCode 101**.
 The published technical beta remains **0.5.15**.
 The earlier same-signer update restarted tracking automatically. Existing Trakt readiness
 and receiver identity were preserved; certificate renewal used the enrolled key.
@@ -96,7 +96,9 @@ three-advancing-bookmark proof are retained, with no extra HTTP requests. Succes
 identification is independent of watched qualification.
 The new positive regression failed against old behavior; corrected hosted tests
 passed **967 native scenarios and 18 Netflix-reader scenarios**, zero failures.
-No Android tests were installed on the live TV. Private receipts remain in captures.
+Those Netflix checks did not install tests on the live TV. The later Apple
+correction used a separate account-free test UID; the installed Watch Sync UID
+was never instrumented. Private receipts remain in captures.
 
 ## Latest Apple investigation
 
@@ -184,6 +186,30 @@ automatically when matching bookmark evidence arrived, followed by two matching
 Trakt checks. This exposes a remaining seek-recovery delay; it is not a passed
 uninterrupted-seek case. The snapshots do not establish how much delay came from
 provider publication versus recovery-hint expiry.
+
+A later rewind reproduced two separate handoff failures: pending seek state
+discarded a canonical lookup reference, and the guarded prior completion stayed
+blocked when the next item arrived. The correction keeps discovery independent
+of watched qualification. A captured same-session, different-runtime near-end
+boundary may resolve completion only after a fresh signed canonical same-season
+successor passes the normal two-sample handoff; progress remains capped at the
+earlier trusted position and the conservative local content position. The isolated
+regression reproduces the discarded reference on the previous code. The corrected
+native suite passed, including the real adapter/engine handoff and grouped false-
+completion rejection cases. The same-signer update is deployed; continuing player
+execution, provider sign-ins and native Trakt readiness were verified. A completion
+and successor start after user pause/resume also passed, using passive labels for
+the successor. A fresh post-seek live handoff without that recovery remains
+pending. The two-minute Now Playing retention expiry itself is unchanged:
+uninterrupted forward/backward seek recovery remains unresolved. Recovery after
+user pause/resume or separately opened controls does not verify that case.
+
+A later repeated forward/backward seek test recovered through player labels
+without an extra user pause/play or separately opened controls. A brief native
+pause/restart interval was observed. This verifies recovery when seeking exposes
+usable labels; it does not establish uninterrupted Now Playing or recovery when
+the heading stays unavailable. The same viewing later completed with verified
+watched history and automatic successor tracking, without an extra recovery action.
 
 ## Shared behavior
 
