@@ -94,6 +94,7 @@ public class SyncService extends Service {
     volatile boolean stopped, configurationChanged, powerTransition, checkTraktNowPlaying;
     volatile boolean importConfiguration, configurePlexWebhooks, checkPlexWebhooks;
     volatile long manualEpisodeId, historyRepairStopId;
+    volatile double screenOffAt;
     Store store;
     Vault vault;
     Thread worker;
@@ -101,6 +102,7 @@ public class SyncService extends Service {
     final BroadcastReceiver power =
             new BroadcastReceiver() {
                 public void onReceive(Context c, Intent i) {
+                    screenOffAt = Intent.ACTION_SCREEN_OFF.equals(i.getAction()) ? Store.now() : 0;
                     powerTransition = true;
                     synchronized (signal) {
                         signal.notifyAll();
@@ -529,6 +531,13 @@ public class SyncService extends Service {
                     engine.manualWatched(target);
                 }
                 if (!interactive) {
+                    if (ApplePlaybackEnd.mayProbeStandby(engine.active, screenOffAt, Store.now())) {
+                        JSONObject appleEnd = appleSource.poll(null);
+                        if (ApplePlaybackEnd.ownedTerminal(engine.active, appleEnd)) {
+                            engine.observe(appleEnd, engine.active.getJSONObject("mapping"));
+                            store.put("last_source", appleEnd);
+                        }
+                    }
                     engine.standby();
                     cast.close();
                     phase = "standby";
@@ -706,7 +715,12 @@ public class SyncService extends Service {
                 }
                 if (cast != null) cast.close();
             }
-            long interval = errorDelay > 0 ? errorDelay : interactive ? 5000 : 20000;
+            boolean appleTerminalCheck =
+                    !interactive
+                            && ApplePlaybackEnd.mayProbeStandby(
+                                    engine.active, screenOffAt, Store.now());
+            long interval =
+                    errorDelay > 0 ? errorDelay : interactive || appleTerminalCheck ? 5000 : 20000;
             waitFor(Math.max(500, interval - (android.os.SystemClock.elapsedRealtime() - began)));
         }
         try {

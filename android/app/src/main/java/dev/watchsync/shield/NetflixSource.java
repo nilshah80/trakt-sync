@@ -372,6 +372,33 @@ final class NetflixSource {
         }
     }
 
+    double refreshInterval(boolean playing, double now, JSONObject sample) throws Exception {
+        double readAt = sample == null ? 0 : sample.optDouble("updated_at_epoch_ms") / 1000;
+        JSONObject metadata = sample == null ? null : sample.optJSONObject("metadata_hint"),
+                hint = metadata == null ? null : metadata.optJSONObject("candidate");
+        // Legacy hints cannot supply identity before clock proof. A canonical
+        // successor may still request the existing bounded acquisition budget.
+        boolean next = NetflixRefreshPolicy.nextHint(hint, resetOldId, readAt, now);
+        if (next && NetflixHistoryProof.legacy(sample.optString("history_source")))
+            next =
+                    legacyHintEligible(
+                            hint,
+                            sample.optJSONObject("known_episode_candidate"),
+                            accepted,
+                            store.get("active"),
+                            resetAt,
+                            resetOldId,
+                            now);
+        return NetflixRefreshPolicy.interval(
+                accepted != null,
+                playing,
+                now - identityWaitAt,
+                nextEpisodeWaitAt,
+                now,
+                next,
+                Math.max(historyProof.clock.readAt, seekProof.readAt));
+    }
+
     JSONObject hold(String reason, double now) throws Exception {
         return new JSONObject()
                 .put("app", "Netflix")
@@ -570,11 +597,11 @@ final class NetflixSource {
                 readerRetries.failed("reader", Math.min(now, lastReaderStatus / 1000.0));
         }
         JSONArray samples = data.optJSONArray("samples");
-        JSONObject newest = null, seekCandidate = null, hint = null;
+        JSONObject newest = null, seekCandidate = null, hint = null, sample = null;
         double readAt = 0;
         boolean legacyVerified = false;
         if (samples != null && samples.length() > 0) {
-            JSONObject sample = samples.getJSONObject(0);
+            sample = samples.getJSONObject(0);
             readAt = sample.optDouble("updated_at_epoch_ms") / 1000;
             JSONArray candidates = sample.optJSONArray("candidates");
             if (candidates != null && candidates.length() > 0) newest = candidates.getJSONObject(0);
@@ -603,15 +630,7 @@ final class NetflixSource {
         }
         if (readerRetries.allowed("reader", now)
                 && (playing || accepted == null)
-                && now - lastRefresh
-                        >= NetflixRefreshPolicy.interval(
-                                accepted != null,
-                                playing,
-                                now - identityWaitAt,
-                                nextEpisodeWaitAt,
-                                now,
-                                NetflixRefreshPolicy.nextHint(hint, resetOldId, readAt, now),
-                                Math.max(historyProof.clock.readAt, seekProof.readAt))) {
+                && now - lastRefresh >= refreshInterval(playing, now, sample)) {
             try {
                 String known = accepted == null ? resetOldId : "" + accepted.optLong("netflix_id");
                 context.getContentResolver()

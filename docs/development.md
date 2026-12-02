@@ -35,6 +35,42 @@ A fallback must address an observed provider behavior, have a bounded request/ti
 
 ## KISS and YAGNI rules
 
+Netflix refresh scheduling reads the original account sample separately from
+identity acceptance. In the legacy route, a canonical bound successor can request
+the existing 20-second cadence for the five-minute transition window; discarding
+its unaccepted hint must not disable that budget. Scheduling never accepts an
+episode, bypasses reader failure gates or reduces the three-bookmark proof.
+
+Apple empty-discovery diagnostics summarize only the already-read shelf's first
+40 items with bounded identity/runtime fields. They stay in private TV status,
+exclude credentials and playback URLs, and never enter identity selection.
+Numbered episode labels `NewSeason`, `NextSeason` and `NewEpisode` may enter the
+same bounded candidate reads as `Continue`/`NextEpisode`. They cannot bypass the
+signed event, canonical asset, runtime or device-local clock checks. Promotional
+contexts remain excluded.
+
+Apple's different-runtime autoplay fallback uses a recent, watched-qualified
+canonical prior episode only as a discovery reference. A verified unfinished
+mapping may restore the same reference after a worker update; ended, seek-pending,
+conflicting or foreign mappings cannot. The 30-minute bound matches the account
+clock window. The prior must still appear in the account shelf. One numbered
+catalog response, inspected within 40 rows, must contain that prior and one unique
+same-season successor with matching series, asset and local runtime. The ordinary
+signed event and local clock checks still accept or reject it. No new title or
+watched progress is inferred from the catalog. Existing read cadence, failure
+gates, 25-second/12-request budget and the shared completion writer remain in
+control. Cold shows and equal-runtime or unlisted transitions are not covered.
+
+Predecessor hints are a separate private request field; they never constrain the
+ordinary shelf discovery of a newly published current item. A guarded same-item
+timeline check keeps its verified current ID for account reads while progress
+remains frozen. The existing 120-second seek-retention bound is unchanged. A
+known typed episode/movie can reload its canonical detail and unique playable
+directly after the reader process restarts, then validate the signed event. The
+shelf is not required for that known identity. One asset revalidation is allowed;
+failed evidence cannot seed the identity cache. These paths retain the same
+request/deadline limits and introduce no additional writer or stored state.
+
 - Implement a demonstrated need. Prefer a direct fix to another mode, abstraction, cache or retry branch.
 - Remove superseded implementations, test-only production wrappers and unused commands. Keep historical evidence in docs/Git, outside runtime code.
 - Preserve one completion policy and writer. Avoid provider copies of shared logic.
@@ -90,6 +126,20 @@ See [test maintenance](testing.md) for scenario grouping and count-reporting rul
 Original media-session anchors are filtered by the Apple package UID resolved on the current device. Session and owner user fields must agree with that UID; another Android user's session is ignored. The UID split follows the platform's [AOSP UserHandle namespace](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android11-dev/core/java/android/os/UserHandle.java), rather than assuming user 0 or a particular TV/account. This remains a bounded DUMP fallback; OEM dump-format compatibility and a real secondary-user installation still need live verification.
 
 ## Shared resume and delivery boundaries
+
+Apple's local session terminal can reuse a signed, canonical, watched-qualified
+checkpoint no older than 120 seconds if its session/runtime still agree and no
+ordinary seek is pending. It reuses the last trusted progress; it cannot add
+coverage or accept a new title. Only a removed/stopped local session invokes this
+path. A near-end pause without terminal evidence still requires signed done proof.
+
+During the first 60 seconds after a screen-off broadcast, the native worker may
+observe a recent qualified Apple viewing at its normal five-second cadence. Only
+an owned Apple IDLE result reaches the engine; its ordinary confirmation and
+typed completion queue remain in control. Other providers retain the normal
+standby cadence. The window does not extend itself, and adds no wake lock or
+player controls. Deep-sleep/process-loss and fresh end-to-standby live cases
+remain separate verification work.
 
 A completed viewing may restart above 30 seconds only after a substantial backwards reset with coherent advancing source samples below 85%. Lingering terminal clocks stay held. Unfinished coverage is reusable only for the same typed canonical target and runtime/label timeline. Changed targets or editions get a new checkpoint.
 

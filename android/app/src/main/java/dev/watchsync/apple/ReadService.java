@@ -42,19 +42,23 @@ public final class ReadService extends Service {
         if (started) return START_NOT_STICKY;
         started = true;
         String known = intent == null ? null : intent.getStringExtra("known_episode_id");
+        String predecessor = intent == null ? null : intent.getStringExtra("predecessor_id");
+        String knownType = intent == null ? null : intent.getStringExtra("known_media_type");
         double duration = intent == null ? 0 : intent.getDoubleExtra("expected_duration", 0);
-        worker = new Thread(() -> read(known, duration), "apple-account-read");
+        worker =
+                new Thread(
+                        () -> read(known, duration, predecessor, knownType), "apple-account-read");
         worker.start();
         return START_NOT_STICKY;
     }
 
-    void read(String known, double duration) {
+    void read(String known, double duration, String predecessor, String knownType) {
         long began = android.os.SystemClock.elapsedRealtime();
         JSONObject result;
         AccountClient client = null;
         try {
             client = AccountClient.shared(this);
-            result = client.readTracking(known, duration);
+            result = client.readTracking(known, duration, predecessor, knownType);
         } catch (Exception e) {
             result = new JSONObject();
             try {

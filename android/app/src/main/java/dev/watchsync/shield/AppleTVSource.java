@@ -148,6 +148,73 @@ final class AppleTVSource implements java.io.Closeable {
         return m == null ? "" : movie(m) ? m.optString("movie_id") : m.optString("episode_id");
     }
 
+    static JSONObject accountMetadata(
+            JSONObject programme, JSONObject selected, JSONObject retained) {
+        return programme != null
+                ? programme.optJSONObject("apple_tv_metadata")
+                : selected != null
+                        ? selected
+                        : retained == null ? null : retained.optJSONObject("apple_tv_metadata");
+    }
+
+    static String successorPrior(JSONObject prior, JSONObject local, double boundaryAt) {
+        if (prior == null
+                || local == null
+                || !"Apple TV".equals(prior.optString("app"))
+                || !"Apple TV".equals(local.optString("app"))
+                || prior.optBoolean("ad_break")
+                || local.optBoolean("ad_break")) return "";
+        JSONObject meta = prior.optJSONObject("apple_tv_metadata");
+        double age = local.optDouble("time") - boundaryAt,
+                duration = prior.optDouble("duration"),
+                position = prior.optDouble("position"),
+                nextDuration = local.optDouble("duration"),
+                nextPosition = local.optDouble("position");
+        return canonical(meta)
+                        && !movie(meta)
+                        && ("native_apple_tv_signed_account_and_mediasession"
+                                        .equals(prior.optString("source"))
+                                || "native_apple_tv_watch_next_and_mediasession"
+                                        .equals(prior.optString("source")))
+                        && "PLAYING".equals(local.optString("state"))
+                        && Double.isFinite(age)
+                        && age >= 0
+                        && age <= 1800
+                        && Double.isFinite(duration)
+                        && duration > 0
+                        && Double.isFinite(position)
+                        && position >= duration * Engine.WATCHED_FRACTION
+                        && position <= duration
+                        && Double.isFinite(nextDuration)
+                        && nextDuration > 0
+                        && nextDuration <= 86400
+                        && Math.abs(playerDuration(prior) - nextDuration) > 1
+                        && Double.isFinite(nextPosition)
+                        && nextPosition >= 0
+                        && nextPosition <= Math.min(1800, nextDuration)
+                ? contentId(meta)
+                : "";
+    }
+
+    static JSONObject successorCheckpoint(JSONObject active) throws Exception {
+        if (active == null
+                || active.optBoolean("ended")
+                || active.optBoolean("apple_seek_identity_pending")) return null;
+        JSONObject mapping = active.optJSONObject("mapping");
+        if (mapping == null || !"apple_tv".equals(mapping.optString("provider"))) return null;
+        JSONObject meta;
+        try {
+            meta = AppleTVCatalog.verify(mapping);
+        } catch (IllegalArgumentException | org.json.JSONException invalid) {
+            return null;
+        }
+        if (movie(meta)) return null;
+        return new JSONObject(active.toString())
+                .put("app", "Apple TV")
+                .put("apple_tv_metadata", meta)
+                .put("time", active.optDouble("last_seen"));
+    }
+
     static String providerId(JSONObject m) throws Exception {
         return movie(m)
                 ? "apple_tv:movie:" + contentId(m)
@@ -751,6 +818,16 @@ final class AppleTVSource implements java.io.Closeable {
         return new JSONObject(terminal.toString()).put("time", Store.now());
     }
 
+    JSONObject localTerminal(String reason, double now) throws Exception {
+        if (programme == null
+                && seekProgramme == null
+                && ApplePlaybackEnd.recentTerminalCheckpoint(boundaryProgramme, previous, now))
+            programme = boundaryProgramme;
+        if (programme == null) return null;
+        previous = seekProgramme = boundaryProgramme = null;
+        return ended(reason).put("time", now);
+    }
+
     JSONObject poll(JSONObject cast) throws Exception {
         MediaSessionManager manager =
                 (MediaSessionManager) context.getSystemService(Context.MEDIA_SESSION_SERVICE);
@@ -771,16 +848,14 @@ final class AppleTVSource implements java.io.Closeable {
             return explicit ? new JSONObject().put("app", other).put("time", Store.now()) : null;
         }
         if (apple == null) {
+            JSONObject finished = localTerminal("LOCAL_APPLE_SESSION_REMOVED", Store.now());
             retainedSession = null;
             localSessionId = "";
             seekProgramme = boundaryProgramme = null;
             lastBoundaryAt = zeroBoundaryAt = 0;
             boundaryReason = "none";
             acquisitionStarted = false;
-            if (programme != null) {
-                previous = null;
-                return ended("LOCAL_APPLE_SESSION_REMOVED");
-            }
+            if (finished != null) return finished;
             return explicit ? hold(null, "apple_local_session_unavailable") : null;
         }
         PlaybackState state = apple.getPlaybackState();
@@ -797,8 +872,9 @@ final class AppleTVSource implements java.io.Closeable {
         }
         if (state.getState() == PlaybackState.STATE_STOPPED
                 || state.getState() == PlaybackState.STATE_NONE) {
-            seekProgramme = null;
-            if (programme != null) return ended("LOCAL_APPLE_SESSION_STOPPED");
+            JSONObject finished = localTerminal("LOCAL_APPLE_SESSION_STOPPED", Store.now());
+            seekProgramme = boundaryProgramme = null;
+            if (finished != null) return finished;
             return explicit ? hold(null, "apple_stopped_without_identity") : null;
         }
         if (media == null) return explicit ? hold(null, "apple_local_metadata_unavailable") : null;
@@ -918,13 +994,25 @@ final class AppleTVSource implements java.io.Closeable {
         {
             // A fresh signed event also supplies the content/asset offset when
             // Watch Next recovered first. Keep the existing bounded read cadence.
-            String known =
+            JSONObject knownMeta =
                     completionCheck
-                            ? contentId(completionBase.getJSONObject("apple_tv_metadata"))
-                            : programme == null
-                                    ? (selected == null ? null : contentId(selected))
-                                    : contentId(programme.getJSONObject("apple_tv_metadata"));
-            if (accountRows == null) accountRows = account.poll(local, known);
+                            ? completionBase.getJSONObject("apple_tv_metadata")
+                            : accountMetadata(programme, selected, seekProgramme);
+            String known = knownMeta == null ? null : contentId(knownMeta);
+            String knownType = knownMeta == null ? "" : movie(knownMeta) ? "movie" : "episode";
+            String predecessor = null;
+            if (known == null && seekProgramme == null) {
+                JSONObject reference = boundaryProgramme;
+                if (reference == null && accountRows == null)
+                    reference = successorCheckpoint(store.get("active"));
+                double boundaryAt =
+                        boundaryProgramme == null && reference != null
+                                ? reference.optDouble("time")
+                                : lastBoundaryAt;
+                predecessor = successorPrior(reference, local, boundaryAt);
+            }
+            if (accountRows == null)
+                accountRows = account.poll(local, known, predecessor, knownType);
             boolean done = false;
             for (int i = 0; i < accountRows.length(); i++)
                 if (accountRows.getJSONObject(i).optBoolean("account_completed")) done = true;

@@ -71,6 +71,249 @@ final class AppleEpisodeEndTests {
 
     static void run(SelfTestRunner r) {
         r.test(
+                "Apple timeline recovery keeps its verified current ID for account refresh without"
+                    + " accepting progress",
+                () -> {
+                    r.fresh();
+                    AppleTVSource s = source(r);
+                    JSONObject original = s.programme.getJSONObject("apple_tv_metadata");
+                    JSONObject changed = playing(2010).put("position", 1800);
+                    s.beginBoundary(changed);
+                    check(
+                            s.programme == null && s.seekProgramme != null,
+                            "Fixture did not enter guarded same-episode timeline recovery");
+                    check(
+                            AppleTVSource.contentId(original)
+                                    .equals(
+                                            AppleTVSource.contentId(
+                                                    AppleTVSource.accountMetadata(
+                                                            s.programme, null, s.seekProgramme))),
+                            "Timeline recovery discarded the canonical ID before the signed read");
+                    JSONObject newer =
+                            new JSONObject(original.toString())
+                                    .put("episode_id", "umc.cmc.bbbbbbbbbbbb");
+                    check(
+                            AppleTVSource.accountMetadata(null, newer, s.seekProgramme) == newer,
+                            "Retained identity hid a newly verified candidate");
+                    s.seekHold(playing(2140).put("position", 1930));
+                    check(
+                            s.seekProgramme == null
+                                    && AppleTVSource.accountMetadata(null, null, s.seekProgramme)
+                                            == null,
+                            "Canonical read hint extended the expired seek retention window");
+                });
+        r.test(
+                "Apple successor discovery can reuse only its unfinished verified persisted target",
+                () -> {
+                    JSONObject p = programme(r), m = p.getJSONObject("apple_tv_metadata");
+                    JSONObject map =
+                            new JSONObject()
+                                    .put("provider", "apple_tv")
+                                    .put("provider_id", p.getString("provider_id"))
+                                    .put("apple_tv_metadata", m)
+                                    .put("duration", m.getDouble("duration"))
+                                    .put("season", m.getInt("season"))
+                                    .put("episode", m.getInt("episode"))
+                                    .put("show", m.getString("series_name"))
+                                    .put("episode_name", m.getString("episode_name"));
+                    JSONObject active =
+                            new JSONObject(p.toString()).put("mapping", map).put("last_seen", 2000);
+                    JSONObject local = playing(3100).put("duration", 1800).put("position", 1100);
+                    JSONObject recovered = AppleTVSource.successorCheckpoint(active);
+                    check(
+                            recovered != null
+                                    && !AppleTVSource.successorPrior(
+                                                    recovered, local, recovered.getDouble("time"))
+                                            .isEmpty(),
+                            "Update lost an eligible canonical predecessor discovery hint");
+                    for (String invalid :
+                            new String[] {"ended", "seek", "provider", "catalog_conflict"}) {
+                        JSONObject bad = new JSONObject(active.toString());
+                        switch (invalid) {
+                            case "ended":
+                                bad.put("ended", true);
+                                break;
+                            case "seek":
+                                bad.put("apple_seek_identity_pending", true);
+                                break;
+                            case "provider":
+                                bad.getJSONObject("mapping").put("provider", "other");
+                                break;
+                            case "catalog_conflict":
+                                bad.getJSONObject("mapping").put("season", 99);
+                                break;
+                        }
+                        check(
+                                AppleTVSource.successorCheckpoint(bad) == null,
+                                "Unsafe persisted successor context: " + invalid);
+                    }
+                });
+        r.test(
+                "Apple successor nomination requires a recent qualified runtime-changing boundary",
+                () -> {
+                    JSONObject before = programme(r),
+                            next = playing(2010).put("duration", 1800).put("position", 60);
+                    check(
+                            AppleTVSource.successorPrior(before, next, 2005)
+                                    .equals(
+                                            AppleTVSource.contentId(
+                                                    before.getJSONObject("apple_tv_metadata"))),
+                            "Verified predecessor lost its successor discovery hint");
+                    for (String invalid :
+                            new String[] {
+                                "partial",
+                                "same-runtime",
+                                "paused",
+                                "expired",
+                                "future",
+                                "ad",
+                                "foreign",
+                                "late-position"
+                            }) {
+                        JSONObject p = new JSONObject(before.toString()),
+                                l = new JSONObject(next.toString());
+                        double boundary = 2005;
+                        switch (invalid) {
+                            case "partial":
+                                p.put("position", 1000);
+                                break;
+                            case "same-runtime":
+                                l.put("duration", AppleTVSource.playerDuration(p));
+                                break;
+                            case "paused":
+                                l.put("state", "PAUSED");
+                                break;
+                            case "expired":
+                                boundary = 100;
+                                break;
+                            case "future":
+                                boundary = 2011;
+                                break;
+                            case "ad":
+                                l.put("ad_break", true);
+                                break;
+                            case "foreign":
+                                p.put("source", "unverified");
+                                break;
+                            case "late-position":
+                                l.put("position", 1801);
+                                break;
+                        }
+                        check(
+                                AppleTVSource.successorPrior(p, l, boundary).isEmpty(),
+                                "Unsafe successor reference: " + invalid);
+                    }
+                });
+        r.test(
+                "Apple terminal session loss preserves the recent qualified end checkpoint",
+                () -> {
+                    r.fresh();
+                    AppleTVSource s = source(r);
+                    JSONObject p = s.programme;
+                    JSONObject map =
+                            r.mapping(p.getString("provider_id"))
+                                    .put("provider", "apple_tv")
+                                    .put("duration", 2852)
+                                    .put("cast_title", p.getString("title"));
+                    r.engine.observe(new JSONObject(p.toString()).put("time", 1995), map);
+                    r.engine.observe(p, map);
+                    JSONObject held =
+                            s.observeLocal(local(2010), new JSONArray(), null, anchor(2010));
+                    r.engine.observe(held, null);
+                    r.engine.standby();
+                    JSONObject end = s.localTerminal("LOCAL_APPLE_SESSION_REMOVED", 2015);
+                    check(
+                            end != null
+                                    && "IDLE".equals(end.optString("state"))
+                                    && end.getDouble("position") == p.getDouble("position")
+                                    && ApplePlaybackEnd.ownedTerminal(r.engine.active, end),
+                            "Session loss discarded or inflated the last trusted checkpoint");
+                    r.engine.observe(end, map);
+                    check(
+                            ApplePlaybackEnd.mayProbeStandby(r.engine.active, 2010, 2020),
+                            "First terminal sample prevented its required confirmation");
+                    r.engine.observe(s.localTerminal("LOCAL_APPLE_SESSION_REMOVED", 2020), map);
+                    check(
+                            r.actions("stop") == 1 && r.engine.active.optBoolean("completed"),
+                            "Standby terminal duplicated or lost the qualified completion");
+                });
+        r.test(
+                "Apple terminal checkpoint rejects seek conflicts stale clocks and foreign"
+                        + " sessions",
+                () -> {
+                    for (String invalid :
+                            new String[] {
+                                "ordinary-seek",
+                                "stale",
+                                "future",
+                                "session",
+                                "runtime",
+                                "ad",
+                                "partial"
+                            }) {
+                        r.fresh();
+                        AppleTVSource s = source(r);
+                        JSONObject l = local(2010);
+                        if (invalid.equals("ordinary-seek")) l.put("position", 1800);
+                        s.observeLocal(l, new JSONArray(), null, anchor(2010));
+                        check(s.boundaryProgramme != null, "Fixture lost its boundary checkpoint");
+                        if (invalid.equals("stale")) s.boundaryProgramme.put("time", 1800);
+                        if (invalid.equals("future")) s.boundaryProgramme.put("time", 2020);
+                        if (invalid.equals("session")) s.previous.put("session_id", "other");
+                        if (invalid.equals("runtime")) s.previous.put("duration", 3000);
+                        if (invalid.equals("ad")) s.previous.put("ad_break", true);
+                        if (invalid.equals("partial")) s.boundaryProgramme.put("position", 1000);
+                        check(
+                                s.localTerminal("LOCAL_APPLE_SESSION_REMOVED", 2015) == null,
+                                "Uncertain terminal borrowed checkpoint: " + invalid);
+                    }
+                });
+        r.test(
+                "Apple standby checks are bounded to a recent owned qualified viewing",
+                () -> {
+                    r.fresh();
+                    JSONObject p = programme(r);
+                    JSONObject map =
+                            r.mapping(p.getString("provider_id"))
+                                    .put("provider", "apple_tv")
+                                    .put("duration", 2852)
+                                    .put("cast_title", p.getString("title"));
+                    r.engine.observe(new JSONObject(p.toString()).put("time", 1995), map);
+                    r.engine.observe(p, map);
+                    JSONObject active = r.engine.active;
+                    check(
+                            ApplePlaybackEnd.mayProbeStandby(active, 2010, 2010)
+                                    && ApplePlaybackEnd.mayProbeStandby(active, 2010, 2069)
+                                    && !ApplePlaybackEnd.mayProbeStandby(active, 2010, 2070)
+                                    && !ApplePlaybackEnd.mayProbeStandby(active, 2010, 2009)
+                                    && !ApplePlaybackEnd.mayProbeStandby(active, 0, 2010),
+                            "Standby drain window was absent or unbounded");
+                    for (String invalid :
+                            new String[] {"ended", "seek", "partial", "stale", "other-provider"}) {
+                        JSONObject bad = new JSONObject(active.toString());
+                        if (invalid.equals("ended")) bad.put("ended", true);
+                        if (invalid.equals("seek")) bad.put("apple_seek_identity_pending", true);
+                        if (invalid.equals("partial")) bad.put("position", 1000);
+                        if (invalid.equals("stale")) bad.put("last_seen", 1800);
+                        if (invalid.equals("other-provider"))
+                            bad.getJSONObject("mapping").put("provider", "prime");
+                        check(
+                                !ApplePlaybackEnd.mayProbeStandby(bad, 2010, 2010),
+                                "Standby probe escaped ownership: " + invalid);
+                    }
+                    JSONObject paused = new JSONObject(p.toString()).put("state", "PAUSED");
+                    check(
+                            !ApplePlaybackEnd.ownedTerminal(active, paused),
+                            "An ordinary pause became a terminal");
+                    JSONObject other =
+                            new JSONObject(p.toString())
+                                    .put("state", "IDLE")
+                                    .put("provider_id", "other");
+                    check(
+                            !ApplePlaybackEnd.ownedTerminal(active, other),
+                            "Another episode's terminal ended the active viewing");
+                });
+        r.test(
                 "Apple repeated end-screen observation gaps retain qualified identity until signed"
                         + " proof arrives",
                 () -> {

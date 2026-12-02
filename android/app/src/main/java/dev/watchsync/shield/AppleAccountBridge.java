@@ -255,7 +255,8 @@ final class AppleAccountBridge {
         }
     }
 
-    JSONArray poll(JSONObject local, String known) throws Exception {
+    JSONArray poll(JSONObject local, String known, String predecessor, String knownType)
+            throws Exception {
         double now = Store.now();
         JSONObject data = peek(local);
         try {
@@ -264,6 +265,9 @@ final class AppleAccountBridge {
                 Bundle extras = new Bundle();
                 extras.putDouble("expected_duration", local.optDouble("duration", 0));
                 extras.putBoolean("recovery", recovery);
+                if (AppleTVSource.publicId(predecessor))
+                    extras.putString("predecessor_id", predecessor);
+                extras.putString("known_media_type", knownType);
                 context.getContentResolver().call(URI, "refresh", known, extras);
                 lastRefresh = now;
                 if (recovery) recoveryRequests++;

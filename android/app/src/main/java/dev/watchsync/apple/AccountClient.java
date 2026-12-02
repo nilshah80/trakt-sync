@@ -28,7 +28,8 @@ final class AccountClient {
             CONFIG = "/api/uts/v3/configurations",
             SHELF = "/api/uts/v3/shelves/uts.col.UpNext";
     static final String AGENT =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko)"
+                    + " Chrome/120.0.0.0 Safari/537.36";
     final SessionStore store;
     final Gateway gateway;
     String cookies, developerToken = "", stage = "session";
@@ -36,6 +37,7 @@ final class AccountClient {
     long configuredAt, requests, bytes, readDeadline;
     int readRequests;
     double serverClockOffset = Double.NaN, serverClockAt;
+    JSONObject discovery;
     final LinkedHashMap<String, JSONObject> identities = new LinkedHashMap<>();
     static AccountClient shared;
 
@@ -59,7 +61,8 @@ final class AccountClient {
                                 "message",
                                 auth
                                         ? "Sign in to Apple and save the session first."
-                                        : "Apple metadata read failed; only validation codes are logged.")
+                                        : "Apple metadata read failed; only validation codes are"
+                                                + " logged.")
                         .put("failure_stage", stage);
         if (error instanceof ValidationFailure) {
             ValidationFailure f = (ValidationFailure) error;
@@ -121,6 +124,9 @@ final class AccountClient {
                             || u.getPath()
                                     .matches(
                                             "/api/uts/v3/(?:episodes|movies)/umc\\.cmc\\.[a-z0-9]{10,64}")
+                            || u.getPath()
+                                    .matches(
+                                            "/api/uts/v3/shows/umc\\.cmc\\.[a-z0-9]{10,64}/episodes")
                             || u.getPath()
                                     .matches(
                                             "/api/uts/v3/contents/umc\\.cmc\\.[a-z0-9]{10,64}/personalized-flags"));
@@ -541,7 +547,11 @@ final class AccountClient {
                                         && !item.has("seasonNumber")
                                         && !item.has("episodeNumber"))
                         || !("Continue".equals(item.optString("context"))
-                                || "NextEpisode".equals(item.optString("context")))
+                                || "NextEpisode".equals(item.optString("context"))
+                                || "Episode".equals(item.optString("type"))
+                                        && ("NewSeason".equals(item.optString("context"))
+                                                || "NextSeason".equals(item.optString("context"))
+                                                || "NewEpisode".equals(item.optString("context"))))
                         || !publicId(item.optString("id"))
                         || "Episode".equals(item.optString("type"))
                                 && (item.optInt("seasonNumber") < 1
@@ -670,6 +680,112 @@ final class AccountClient {
         identities.put(contentId(meta), meta);
     }
 
+    static JSONObject uniquePlayable(JSONObject playables, String id) {
+        if (playables == null) return null;
+        JSONObject found = null;
+        java.util.Iterator<String> keys = playables.keys();
+        while (keys.hasNext()) {
+            JSONObject value = playables.optJSONObject(keys.next());
+            if (value == null || !id.equals(value.optString("canonicalId"))) continue;
+            if (found != null
+                    || !"Vod".equals(value.optString("type"))
+                    || value.optString("externalId").isEmpty()) return null;
+            found = value;
+        }
+        return found;
+    }
+
+    JSONObject freshKnown(String id, String type, double duration) throws Exception {
+        stage = "known_content";
+        JSONObject detail =
+                new JSONObject(
+                        get(
+                                "/api/uts/v3/"
+                                        + ("movie".equals(type) ? "movies/" : "episodes/")
+                                        + id
+                                        + query(parameters),
+                                true));
+        JSONObject data = detail.getJSONObject("data"),
+                content = data.getJSONObject("content"),
+                playable = uniquePlayable(data.optJSONObject("playables"), id);
+        if (playable == null
+                || !durationHint(
+                        new JSONObject()
+                                .put("duration", playable.optDouble("duration"))
+                                .put("media_type", type),
+                        duration))
+            throw new ValidationFailure("known_playable_conflict", new JSONObject());
+        JSONObject item =
+                new JSONObject(content.toString())
+                        .put("id", id)
+                        .put("type", "movie".equals(type) ? "Movie" : "Episode")
+                        .put("playable", playable);
+        return identity(item, detail);
+    }
+
+    /** A prior local identity nominates one numbered successor; its event is still required. */
+    JSONObject successor(JSONArray shelf, String known, double duration) throws Exception {
+        JSONArray priors = candidates(shelf, known, 0);
+        if (!publicId(known)
+                || !Double.isFinite(duration)
+                || duration <= 0
+                || duration > 86400
+                || priors.length() != 1) return null;
+        JSONObject prior = priors.getJSONObject(0);
+        if (!"Episode".equals(prior.optString("type"))
+                || durationHint(prior.getJSONObject("playable"), duration)) return null;
+        JSONObject before = freshIdentity(prior);
+        stage = "successor_catalog";
+        JSONObject data =
+                new JSONObject(
+                                get(
+                                        "/api/uts/v3/shows/"
+                                                + before.getString("series_id")
+                                                + "/episodes"
+                                                + query(parameters),
+                                        true))
+                        .getJSONObject("data");
+        return numberedSuccessor(before, data, duration);
+    }
+
+    static JSONObject numberedSuccessor(JSONObject before, JSONObject data, double duration)
+            throws Exception {
+        JSONArray episodes = data.optJSONArray("episodes");
+        JSONObject playables = data.optJSONObject("playables"), found = null;
+        if (episodes == null || episodes.length() > 40 || playables == null) return null;
+        java.util.HashSet<String> ids = new java.util.HashSet<>(),
+                numbers = new java.util.HashSet<>();
+        boolean priorListed = false;
+        int season = before.optInt("season"), priorNumber = before.optInt("episode");
+        for (int i = 0; i < episodes.length(); i++) {
+            JSONObject row = episodes.getJSONObject(i);
+            String id = row.optString("id"),
+                    number = row.optInt("seasonNumber") + ":" + row.optInt("episodeNumber");
+            if (!publicId(id)
+                    || !"Episode".equals(row.optString("type"))
+                    || !before.optString("series_id").equals(row.optString("showId"))
+                    || row.optInt("seasonNumber") < 1
+                    || row.optInt("episodeNumber") < 1
+                    || row.optDouble("fractionalEpisodeNumber", row.optInt("episodeNumber"))
+                            != row.optInt("episodeNumber")
+                    || !ids.add(id)
+                    || !numbers.add(number)) return null;
+            if (id.equals(before.optString("episode_id"))) {
+                if (row.optInt("seasonNumber") != season
+                        || row.optInt("episodeNumber") != priorNumber) return null;
+                priorListed = true;
+            }
+            if (row.optInt("seasonNumber") == season
+                    && row.optInt("episodeNumber") == priorNumber + 1) found = row;
+        }
+        if (!priorListed || found == null) return null;
+        JSONObject playable = uniquePlayable(playables, found.getString("id"));
+        if (playable == null || !durationHint(playable, duration)) return null;
+        return new JSONObject(found.toString())
+                .put("context", "NextEpisode")
+                .put("playable", playable);
+    }
+
     static boolean cachedAgrees(JSONObject meta, JSONObject item) {
         JSONObject p = item.optJSONObject("playable");
         return p != null
@@ -708,14 +824,17 @@ final class AccountClient {
                         .put(
                                 "message",
                                 failed
-                                        ? "Apple candidate validation failed; only validation codes are logged."
-                                        : "Apple playback metadata read; Shield must verify the live clock before tracking.")
+                                        ? "Apple candidate validation failed; only validation codes"
+                                                + " are logged."
+                                        : "Apple playback metadata read; Shield must verify the"
+                                                + " live clock before tracking.")
                         .put("native_metadata", rows)
                         .put("candidate_rejections", rejected)
                         .put("cache_revalidations", revalidations)
                         .put("http_requests_this_process", requests)
                         .put("response_body_bytes_this_process", bytes)
                         .put("device_current_playback_verified", false);
+        if (rows.length() == 0 && discovery != null) out.put("discovery", discovery);
         if (failed)
             out.put(
                     "failure_reason",
@@ -723,11 +842,12 @@ final class AccountClient {
         return out;
     }
 
-    synchronized JSONObject readTracking(String known, double duration) throws Exception {
+    synchronized JSONObject readTracking(
+            String known, double duration, String predecessor, String knownType) throws Exception {
         readDeadline = android.os.SystemClock.elapsedRealtime() + 25000;
         readRequests = 0;
         try {
-            return readCandidates(known, duration);
+            return readCandidates(known, duration, predecessor, knownType);
         } catch (SecurityException e) {
             parameters = null;
             configuredAt = 0;
@@ -737,31 +857,69 @@ final class AccountClient {
         }
     }
 
-    JSONObject readCandidates(String known, double duration) throws Exception {
+    JSONObject readCandidates(String known, double duration, String predecessor, String knownType)
+            throws Exception {
+        discovery = null;
         stage = "configuration";
         configure();
         JSONArray rows = new JSONArray(), rejected = new JSONArray();
         int revalidations = 0;
         JSONObject cached = publicId(known) ? identities.get(known) : null, retryFlags = null;
+        boolean typedKnown =
+                publicId(known) && ("episode".equals(knownType) || "movie".equals(knownType));
+        boolean reused = cached != null;
         double retryAt = 0;
+        if (typedKnown
+                && (cached == null
+                        || !durationHint(cached, duration)
+                        || !knownType.equals(cached.optString("media_type", "episode")))) {
+            try {
+                cached = freshKnown(known, knownType, duration);
+                reused = false;
+            } catch (ValidationFailure | org.json.JSONException e) {
+                identities.remove(known);
+                rejected.put(rejection(e, stage));
+                return result(rows, rejected, 0);
+            }
+        }
         if (cached != null && durationHint(cached, duration)) {
             stage = "known_event";
             retryFlags = flags(known);
             retryAt = System.currentTimeMillis() / 1000.0;
             try {
                 rows.put(clockedEvent(cached, retryFlags, retryAt));
+                remember(cached);
                 return result(rows, rejected, 0);
             } catch (ValidationFailure | org.json.JSONException e) {
                 identities.remove(known);
                 rejected.put(rejection(e, stage));
                 revalidations = 1;
+                if (typedKnown) {
+                    if (reused)
+                        try {
+                            JSONObject refreshed = freshKnown(known, knownType, duration);
+                            rows.put(clockedEvent(refreshed, retryFlags, retryAt));
+                            remember(refreshed);
+                        } catch (ValidationFailure | org.json.JSONException invalid) {
+                            rejected.put(rejection(invalid, stage));
+                        }
+                    return result(rows, rejected, reused ? 1 : 0);
+                }
             }
         }
         stage = "shelf";
         JSONObject shelf = new JSONObject(get(SHELF + query(parameters), true)),
                 data = shelf.optJSONObject("data"),
                 s = data == null ? null : data.optJSONObject("shelf");
-        JSONArray items = candidates(s == null ? null : s.optJSONArray("items"), known, duration);
+        JSONArray shelfItems = s == null ? null : s.optJSONArray("items");
+        discovery = discoverySummary(shelfItems, known, duration);
+        discovery.put("predecessor_hint_supplied", publicId(predecessor));
+        JSONArray items = candidates(shelfItems, known, duration);
+        if (items.length() == 0 && !publicId(known) && publicId(predecessor)) {
+            JSONObject next = successor(shelfItems, predecessor, duration);
+            if (next != null) items.put(next);
+        }
+        discovery.put("selected_candidates", items.length());
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.getJSONObject(i);
             String id = item.getString("id");
@@ -771,7 +929,7 @@ final class AccountClient {
                 meta = null;
                 revalidations++;
             }
-            boolean reused = meta != null;
+            boolean reusedItem = meta != null;
             try {
                 if (meta == null) meta = freshIdentity(item);
                 JSONObject personal =
@@ -786,7 +944,7 @@ final class AccountClient {
                 try {
                     row = clockedEvent(meta, personal, at);
                 } catch (ValidationFailure e) {
-                    if (!reused || revalidations >= 1) throw e;
+                    if (!reusedItem || revalidations >= 1) throw e;
                     identities.remove(id);
                     rejected.put(rejection(e, stage));
                     revalidations++;
@@ -803,5 +961,40 @@ final class AccountClient {
             }
         }
         return result(rows, rejected, revalidations);
+    }
+
+    /** Bounded private diagnostics for empty discovery; never supplies playback identity. */
+    static JSONObject discoverySummary(JSONArray items, String known, double duration)
+            throws Exception {
+        JSONArray summary = new JSONArray();
+        for (int i = 0; items != null && i < Math.min(items.length(), 40); i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item == null || !publicId(item.optString("id"))) continue;
+            JSONObject row = new JSONObject();
+            for (String key :
+                    new String[] {
+                        "id",
+                        "type",
+                        "context",
+                        "title",
+                        "showTitle",
+                        "seasonNumber",
+                        "episodeNumber"
+                    }) {
+                Object value = item.opt(key);
+                if (value instanceof Number
+                        || value instanceof String && ((String) value).length() <= 200)
+                    row.put(key, value);
+            }
+            JSONObject playable = item.optJSONObject("playable");
+            if (playable != null && Double.isFinite(playable.optDouble("duration")))
+                row.put("duration", playable.optDouble("duration"));
+            summary.put(row);
+        }
+        return new JSONObject()
+                .put("expected_duration", duration)
+                .put("known_id_supplied", publicId(known))
+                .put("shelf_items", items == null ? 0 : items.length())
+                .put("items", summary);
     }
 }

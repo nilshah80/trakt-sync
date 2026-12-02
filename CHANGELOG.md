@@ -3,6 +3,31 @@
 Changes are grouped by user-visible behavior. App versions come from the Android
 manifest; documentation and repository maintenance do not change the app version.
 
+## 0.5.16 — Unreleased
+
+- Preserve verified Netflix successor hints for the bounded transition refresh
+  schedule when activity comes from the legacy feed. They still cannot identify
+  an episode without the existing three advancing, local-clock-correlated bookmarks.
+  Canonical predecessor/series, freshness, session and completion guards remain.
+- Record bounded private Apple shelf diagnostics when discovery returns no usable
+  playback event. These make missing/filtered candidates distinguishable without
+  logging credentials, playback URLs or changing identity acceptance.
+- Discover numbered Apple episodes carrying new-episode/new-season shelf labels.
+  These labels only permit fetching signed playback evidence; canonical asset,
+  local clock, runtime and completion checks still decide whether to track.
+- Preserve a recent, qualified signed Apple checkpoint through an observed local
+  session terminal. Check that terminal briefly during the screen-off handoff so
+  an immediate move to standby does not require another service to release it.
+  Ordinary pauses, unresolved seeks and unqualified progress remain protected.
+- Nominate a verified Apple episode's same-season successor from the canonical
+  numbered catalog when the account shelf still lists its predecessor. The
+  bounded hint also survives a worker update through existing unfinished state;
+  signed playback evidence and local clock checks still control acceptance.
+- Keep predecessor discovery hints separate from the current exact identity, so
+  a fresh successor shelf entry is not hidden. Preserve the verified current ID
+  while checking a pause/resume timeline change, and reload known episode/movie
+  metadata directly after a reader restart instead of depending on the shelf.
+
 ## 0.5.15 — 2026-11-30
 
 - Add on-TV Trakt device authorization and same-account reconnection with bounded polling,

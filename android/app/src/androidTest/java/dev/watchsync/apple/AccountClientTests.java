@@ -82,6 +82,7 @@ public final class AccountClientTests extends Instrumentation {
         final ArrayList<String> calls = new ArrayList<>();
         JSONArray items = new JSONArray();
         HashMap<String, JSONObject> details = new HashMap<>(), flags = new HashMap<>();
+        JSONObject numberedEpisodes;
         String failId = "";
         boolean authFailure;
 
@@ -140,6 +141,10 @@ public final class AccountClientTests extends Instrumentation {
                                                                     "shelf",
                                                                     new JSONObject()
                                                                             .put("items", items)))
+                                            .toString();
+                                if (clean.equals("/api/uts/v3/shows/" + SHOW + "/episodes"))
+                                    return new JSONObject()
+                                            .put("data", numberedEpisodes)
                                             .toString();
                                 if (clean.startsWith("/api/uts/v3/episodes/")
                                         || clean.startsWith("/api/uts/v3/movies/"))
@@ -200,6 +205,45 @@ public final class AccountClientTests extends Instrumentation {
                     .getJSONObject("lastPlayEvent");
         }
 
+        void successor() throws Exception {
+            add(B, "asset-next");
+            JSONObject next = items.getJSONObject(1);
+            next.put("episodeNumber", 2);
+            next.getJSONObject("playable").put("duration", 1800).put("type", "Vod");
+            JSONObject detail = details.get(B).getJSONObject("data").getJSONObject("content");
+            detail.put("episodeNumber", 2);
+            event(B).put("contentMediaLengthInSeconds", 1800)
+                    .put("mediaLengthInSeconds", 1800)
+                    .put("playCursorInSeconds", 120)
+                    .put("contentPlayCursorInSeconds", 120);
+            JSONObject priorRow =
+                    new JSONObject(
+                            details.get(A)
+                                    .getJSONObject("data")
+                                    .getJSONObject("content")
+                                    .toString());
+            JSONObject nextRow = new JSONObject(detail.toString()).put("showTitle", "Fixture Show");
+            numberedEpisodes =
+                    new JSONObject()
+                            .put("episodes", new JSONArray().put(priorRow).put(nextRow))
+                            .put(
+                                    "playables",
+                                    new JSONObject()
+                                            .put("next-asset", next.getJSONObject("playable")));
+            items = new JSONArray().put(items.getJSONObject(0));
+        }
+
+        void directDetail() throws Exception {
+            JSONObject data = details.get(A).getJSONObject("data");
+            if ("Episode".equals(data.getJSONObject("content").optString("type")))
+                data.getJSONObject("content").put("showTitle", "Fixture Show");
+            JSONObject playable =
+                    new JSONObject(items.getJSONObject(0).getJSONObject("playable").toString())
+                            .put("type", "Vod");
+            data.put("playables", new JSONObject().put("asset", playable));
+            items = new JSONArray();
+        }
+
         public void close() {
             store.clear();
             remove(dir);
@@ -241,7 +285,8 @@ public final class AccountClientTests extends Instrumentation {
                                             AccountClient.clockSample(1400, 0, 1000, 1001, 1)));
                 });
         test(
-                "Signed event timestamps normalize without altering the original response or asset proof",
+                "Signed event timestamps normalize without altering the original response or asset"
+                        + " proof",
                 () -> {
                     try (Rig r = new Rig()) {
                         double at = System.currentTimeMillis() / 1000.0;
@@ -278,7 +323,7 @@ public final class AccountClientTests extends Instrumentation {
                                                 .put("at", System.currentTimeMillis() / 1000.0));
                         JSONObject m =
                                 r.client
-                                        .readTracking(null, 0)
+                                        .readTracking(null, 0, null, null)
                                         .getJSONArray("native_metadata")
                                         .getJSONObject(0);
                         check(!m.has("event_time_basis") && !m.has("server_clock_offset_seconds"));
@@ -341,7 +386,7 @@ public final class AccountClientTests extends Instrumentation {
                 () -> {
                     try (Rig r = new Rig()) {
                         movie(r);
-                        JSONObject d = r.client.readTracking(null, 3700),
+                        JSONObject d = r.client.readTracking(null, 3700, null, null),
                                 m = d.getJSONArray("native_metadata").getJSONObject(0);
                         check(
                                 m.getString("movie_id").equals(A)
@@ -360,7 +405,7 @@ public final class AccountClientTests extends Instrumentation {
                         r.items.getJSONObject(0).getJSONObject("playable").put("duration", 3578);
                         check(
                                 r.client
-                                                .readTracking(null, 3700)
+                                                .readTracking(null, 3700, null, null)
                                                 .getJSONArray("native_metadata")
                                                 .getJSONObject(0)
                                                 .getDouble("duration")
@@ -378,7 +423,7 @@ public final class AccountClientTests extends Instrumentation {
                                 .put("isDone", true);
                         JSONObject m =
                                 r.client
-                                        .readTracking(null, 3700)
+                                        .readTracking(null, 3700, null, null)
                                         .getJSONArray("native_metadata")
                                         .getJSONObject(0);
                         check(
@@ -393,11 +438,11 @@ public final class AccountClientTests extends Instrumentation {
                 () -> {
                     try (Rig r = new Rig()) {
                         movie(r);
-                        r.client.readTracking(null, 3700);
+                        r.client.readTracking(null, 3700, null, null);
                         int n = r.calls.size();
                         check(
                                 r.client
-                                                        .readTracking(A, 3700)
+                                                        .readTracking(A, 3700, null, null)
                                                         .getJSONArray("native_metadata")
                                                         .length()
                                                 == 1
@@ -430,7 +475,7 @@ public final class AccountClientTests extends Instrumentation {
                             if (mode == 2) c.put("title", "Other");
                             check(
                                     r.client
-                                                    .readTracking(null, 3700)
+                                                    .readTracking(null, 3700, null, null)
                                                     .getString("phase")
                                                     .equals("read_failed")
                                             && !r.client.identities.containsKey(A));
@@ -448,7 +493,7 @@ public final class AccountClientTests extends Instrumentation {
                                 .remove("releaseDate");
                         check(
                                 r.client
-                                        .readTracking(null, 3700)
+                                        .readTracking(null, 3700, null, null)
                                         .getString("phase")
                                         .equals("read_failed"));
                     }
@@ -463,7 +508,7 @@ public final class AccountClientTests extends Instrumentation {
                                 .remove("contentPlayCursorInSeconds");
                         JSONObject m =
                                 r.client
-                                        .readTracking(null, 3700)
+                                        .readTracking(null, 3700, null, null)
                                         .getJSONArray("native_metadata")
                                         .getJSONObject(0);
                         check(
@@ -481,7 +526,7 @@ public final class AccountClientTests extends Instrumentation {
                         r.event(A).put("externalPlayableId", "other");
                         check(
                                 r.client
-                                        .readTracking(null, 3577)
+                                        .readTracking(null, 3577, null, null)
                                         .getString("phase")
                                         .equals("read_failed"));
                     }
@@ -491,7 +536,7 @@ public final class AccountClientTests extends Instrumentation {
                 () -> {
                     try (Rig r = new Rig()) {
                         movie(r);
-                        r.client.readTracking(null, 3700);
+                        r.client.readTracking(null, 3700, null, null);
                         JSONObject saved = r.client.identities.get(A);
                         check(
                                 !AccountClient.cachedAgrees(
@@ -516,7 +561,7 @@ public final class AccountClientTests extends Instrumentation {
                 "Cold reader acquires metadata without a known item or controls",
                 () -> {
                     try (Rig r = new Rig()) {
-                        JSONObject d = r.client.readTracking(null, 3577);
+                        JSONObject d = r.client.readTracking(null, 3577, null, null);
                         check(
                                 d.getString("phase").equals("account_metadata")
                                         && d.getJSONArray("native_metadata").length() == 1
@@ -531,11 +576,11 @@ public final class AccountClientTests extends Instrumentation {
                 "Verified known episode needs only one personalized read",
                 () -> {
                     try (Rig r = new Rig()) {
-                        r.client.readTracking(null, 3577);
+                        r.client.readTracking(null, 3577, null, null);
                         int n = r.calls.size();
                         check(
                                 r.client
-                                                        .readTracking(A, 3577)
+                                                        .readTracking(A, 3577, null, null)
                                                         .getJSONArray("native_metadata")
                                                         .length()
                                                 == 1
@@ -546,14 +591,14 @@ public final class AccountClientTests extends Instrumentation {
                 "Stale cached asset revalidates once without restarting the reader",
                 () -> {
                     try (Rig r = new Rig()) {
-                        r.client.readTracking(null, 3577);
+                        r.client.readTracking(null, 3577, null, null);
                         r.items
                                 .getJSONObject(0)
                                 .getJSONObject("playable")
                                 .put("externalId", "asset-new");
                         r.event(A).put("externalPlayableId", "asset-new");
                         int n = r.calls.size();
-                        JSONObject d = r.client.readTracking(A, 3577);
+                        JSONObject d = r.client.readTracking(A, 3577, null, null);
                         check(
                                 d.getString("phase").equals("account_metadata")
                                         && d.getJSONArray("native_metadata").length() == 1
@@ -566,13 +611,13 @@ public final class AccountClientTests extends Instrumentation {
                 "Fresh shelf changes refresh cached metadata before validation",
                 () -> {
                     try (Rig r = new Rig()) {
-                        r.client.readTracking(null, 3577);
+                        r.client.readTracking(null, 3577, null, null);
                         r.items
                                 .getJSONObject(0)
                                 .getJSONObject("playable")
                                 .put("externalId", "asset-new");
                         r.event(A).put("externalPlayableId", "asset-new");
-                        JSONObject d = r.client.readTracking(null, 3577);
+                        JSONObject d = r.client.readTracking(null, 3577, null, null);
                         check(
                                 d.getJSONArray("native_metadata").length() == 1
                                         && d.getInt("cache_revalidations") == 1);
@@ -583,14 +628,14 @@ public final class AccountClientTests extends Instrumentation {
                 () -> {
                     try (Rig r = new Rig()) {
                         r.event(A).put("externalPlayableId", "unbound");
-                        JSONObject d = r.client.readTracking(null, 3577);
+                        JSONObject d = r.client.readTracking(null, 3577, null, null);
                         check(
                                 d.getString("phase").equals("read_failed")
                                         && !r.client.identities.containsKey(A));
                         r.event(A).put("externalPlayableId", "asset-first");
                         check(
                                 r.client
-                                                .readTracking(null, 3577)
+                                                .readTracking(null, 3577, null, null)
                                                 .getJSONArray("native_metadata")
                                                 .length()
                                         == 1);
@@ -602,7 +647,7 @@ public final class AccountClientTests extends Instrumentation {
                     try (Rig r = new Rig()) {
                         r.add(B, "asset-second");
                         r.event(B).put("contentMediaLengthInSeconds", 3999);
-                        JSONObject d = r.client.readTracking(null, 3577);
+                        JSONObject d = r.client.readTracking(null, 3577, null, null);
                         check(
                                 d.getString("phase").equals("account_metadata")
                                         && d.getJSONArray("native_metadata").length() == 1
@@ -623,7 +668,7 @@ public final class AccountClientTests extends Instrumentation {
                                                         .put(
                                                                 "contentPersonalizedInfo",
                                                                 new JSONObject())));
-                        JSONObject d = r.client.readTracking(null, 3577);
+                        JSONObject d = r.client.readTracking(null, 3577, null, null);
                         check(
                                 d.getJSONArray("native_metadata").length() == 0
                                         && !r.client.identities.containsKey(A));
@@ -634,7 +679,7 @@ public final class AccountClientTests extends Instrumentation {
                 () -> {
                     try (Rig r = new Rig()) {
                         r.items.put(new JSONObject(r.items.getJSONObject(0).toString()));
-                        JSONObject d = r.client.readTracking(null, 3577);
+                        JSONObject d = r.client.readTracking(null, 3577, null, null);
                         check(
                                 d.getJSONArray("native_metadata").length() == 1
                                         && r.calls.size() == 5);
@@ -649,7 +694,7 @@ public final class AccountClientTests extends Instrumentation {
                         r.authFailure = true;
                         boolean failed = false;
                         try {
-                            r.client.readTracking(null, 3577);
+                            r.client.readTracking(null, 3577, null, null);
                         } catch (IllegalStateException e) {
                             failed =
                                     AccountClient.failure(e, "event")
@@ -663,11 +708,11 @@ public final class AccountClientTests extends Instrumentation {
                 "Invalid cached parameters are cleared before the next read",
                 () -> {
                     try (Rig r = new Rig()) {
-                        r.client.readTracking(null, 3577);
+                        r.client.readTracking(null, 3577, null, null);
                         r.client.parameters.put("unsupported", new JSONObject());
                         boolean failed = false;
                         try {
-                            r.client.readTracking(A, 3577);
+                            r.client.readTracking(A, 3577, null, null);
                         } catch (SecurityException e) {
                             failed = true;
                         }
@@ -675,7 +720,7 @@ public final class AccountClientTests extends Instrumentation {
                                 failed
                                         && r.client.parameters == null
                                         && r.client
-                                                        .readTracking(A, 3577)
+                                                        .readTracking(A, 3577, null, null)
                                                         .getJSONArray("native_metadata")
                                                         .length()
                                                 == 1);
@@ -702,7 +747,8 @@ public final class AccountClientTests extends Instrumentation {
                     JSONObject d =
                             AccountClient.failure(
                                     new SecurityException(
-                                            "cookie=private-secret https://example.invalid/signed-url"),
+                                            "cookie=private-secret"
+                                                    + " https://example.invalid/signed-url"),
                                     "event");
                     check(
                             d.getString("failure_reason").equals("security_validation_failed")
@@ -770,6 +816,282 @@ public final class AccountClientTests extends Instrumentation {
                                     && found.getJSONObject(0)
                                             .getString("id")
                                             .equals("umc.cmc.bbbbbbbbbbbb"));
+                });
+        test(
+                "Empty discovery diagnostics stay bounded and exclude private payload fields",
+                () -> {
+                    JSONArray items = new JSONArray();
+                    for (int i = 0; i < 45; i++)
+                        items.put(
+                                candidate("umc.cmc.aaaaaaaaaaaa", 3577, "Continue", 1)
+                                        .put("cookies", "private-cookie")
+                                        .put("intent", "https://example.invalid/private-playback"));
+                    JSONObject d = AccountClient.discoverySummary(items, null, 3141);
+                    check(
+                            d.getJSONArray("items").length() == 40
+                                    && d.getInt("shelf_items") == 45
+                                    && d.getDouble("expected_duration") == 3141
+                                    && !d.toString().contains("private-cookie")
+                                    && !d.toString().contains("private-playback"));
+                });
+        test(
+                "New-season shelf discovery requires signed playback evidence, not a Continue"
+                        + " label",
+                () -> {
+                    for (String label : new String[] {"NewSeason", "NextSeason", "NewEpisode"})
+                        try (Rig r = new Rig()) {
+                            r.items.getJSONObject(0).put("context", label);
+                            check(
+                                    r.client
+                                                    .readTracking(null, 3577, null, null)
+                                                    .getJSONArray("native_metadata")
+                                                    .length()
+                                            == 1);
+                        }
+                    try (Rig r = new Rig()) {
+                        r.items.getJSONObject(0).put("context", "NewSeason");
+                        r.flags.put(
+                                A,
+                                new JSONObject()
+                                        .put(
+                                                "data",
+                                                new JSONObject()
+                                                        .put(
+                                                                "contentPersonalizedInfo",
+                                                                new JSONObject())));
+                        JSONObject result = r.client.readTracking(null, 3577, null, null);
+                        check(
+                                result.getJSONArray("native_metadata").length() == 0
+                                        && result.getJSONObject("discovery")
+                                                        .getInt("selected_candidates")
+                                                == 1);
+                    }
+                    for (String label : new String[] {"Trailer", "Preview", "Recommendation"})
+                        try (Rig r = new Rig()) {
+                            r.items.getJSONObject(0).put("context", label);
+                            check(
+                                    r.client
+                                                    .readTracking(null, 3577, null, null)
+                                                    .getJSONArray("native_metadata")
+                                                    .length()
+                                            == 0);
+                        }
+                });
+        test(
+                "Known predecessor nominates a missing same-season successor without trusting the"
+                        + " catalog clock",
+                () -> {
+                    try (Rig r = new Rig()) {
+                        r.successor();
+                        check(
+                                r.client
+                                                .readTracking(null, 1800, null, null)
+                                                .getJSONArray("native_metadata")
+                                                .length()
+                                        == 0);
+                        JSONObject row =
+                                r.client
+                                        .readTracking(null, 1800, A, null)
+                                        .getJSONArray("native_metadata")
+                                        .getJSONObject(0);
+                        check(
+                                B.equals(row.getString("episode_id"))
+                                        && row.getInt("episode") == 2
+                                        && row.getDouble("duration") == 1800);
+                        check(r.calls.contains("/api/uts/v3/shows/" + SHOW + "/episodes"));
+                    }
+                    try (Rig r = new Rig()) {
+                        r.successor();
+                        r.flags.put(
+                                B,
+                                new JSONObject()
+                                        .put(
+                                                "data",
+                                                new JSONObject()
+                                                        .put(
+                                                                "contentPersonalizedInfo",
+                                                                new JSONObject())));
+                        check(
+                                r.client
+                                                .readTracking(null, 1800, A, null)
+                                                .getJSONArray("native_metadata")
+                                                .length()
+                                        == 0);
+                        check(!r.client.identities.containsKey(B));
+                    }
+                });
+        test(
+                "Known episode and movie can refresh after a reader restart with an empty shelf",
+                () -> {
+                    for (String type : new String[] {"episode", "movie"})
+                        try (Rig r = new Rig()) {
+                            if (type.equals("movie")) movie(r);
+                            r.directDetail();
+                            check(
+                                    r.client
+                                                    .readTracking(A, 3577, null, null)
+                                                    .getJSONArray("native_metadata")
+                                                    .length()
+                                            == 0);
+                            r.calls.clear();
+                            JSONObject row =
+                                    r.client
+                                            .readTracking(A, 3577, null, type)
+                                            .getJSONArray("native_metadata")
+                                            .getJSONObject(0);
+                            check(
+                                    A.equals(AccountClient.contentId(row))
+                                            && !r.calls.contains(AccountClient.SHELF));
+                            int calls = r.calls.size();
+                            r.client.readTracking(A, 3577, null, type);
+                            check(r.calls.size() - calls == 1);
+                            r.event(A).put("externalPlayableId", "replacement-asset");
+                            r.details
+                                    .get(A)
+                                    .getJSONObject("data")
+                                    .getJSONObject("playables")
+                                    .getJSONObject("asset")
+                                    .put("externalId", "replacement-asset");
+                            check(
+                                    r.client
+                                                    .readTracking(A, 3577, null, type)
+                                                    .getJSONArray("native_metadata")
+                                                    .length()
+                                            == 1);
+                        }
+                });
+        test(
+                "Direct known reads reject conflicting canonical type assets and missing events"
+                    + " without poisoning cache",
+                () -> {
+                    for (String invalid :
+                            new String[] {
+                                "id", "type", "asset", "duplicate", "event_asset", "missing_event"
+                            })
+                        try (Rig r = new Rig()) {
+                            r.directDetail();
+                            JSONObject data = r.details.get(A).getJSONObject("data"),
+                                    playable =
+                                            data.getJSONObject("playables").getJSONObject("asset");
+                            switch (invalid) {
+                                case "id":
+                                    data.getJSONObject("content").put("id", B);
+                                    break;
+                                case "type":
+                                    data.getJSONObject("content").put("type", "Preview");
+                                    break;
+                                case "asset":
+                                    playable.put("canonicalId", B);
+                                    break;
+                                case "duplicate":
+                                    data.getJSONObject("playables")
+                                            .put("other", new JSONObject(playable.toString()));
+                                    break;
+                                case "event_asset":
+                                    r.event(A).put("externalPlayableId", "other-asset");
+                                    break;
+                                case "missing_event":
+                                    r.flags.put(
+                                            A,
+                                            new JSONObject()
+                                                    .put(
+                                                            "data",
+                                                            new JSONObject()
+                                                                    .put(
+                                                                            "contentPersonalizedInfo",
+                                                                            new JSONObject())));
+                                    break;
+                            }
+                            check(
+                                    r.client
+                                                    .readTracking(A, 3577, null, "episode")
+                                                    .getJSONArray("native_metadata")
+                                                    .length()
+                                            == 0);
+                            check(!r.client.identities.containsKey(A));
+                        }
+                });
+        test(
+                "Published successor remains discoverable when its predecessor leaves the shelf",
+                () -> {
+                    try (Rig r = new Rig()) {
+                        r.successor();
+                        JSONObject current = candidate(B, 1800, "Continue", 2);
+                        current.getJSONObject("playable")
+                                .put("externalId", "asset-next")
+                                .put("type", "Vod");
+                        r.items = new JSONArray().put(current);
+                        JSONObject row =
+                                r.client
+                                        .readTracking(null, 1800, A, null)
+                                        .getJSONArray("native_metadata")
+                                        .getJSONObject(0);
+                        check(B.equals(row.getString("episode_id")));
+                        check(!r.calls.contains("/api/uts/v3/shows/" + SHOW + "/episodes"));
+                        check(
+                                r.client
+                                                .readTracking(A, 1800, A, null)
+                                                .getJSONArray("native_metadata")
+                                                .length()
+                                        == 0);
+                    }
+                });
+        test(
+                "Numbered successors reject conflicting series numbers assets types and runtime",
+                () -> {
+                    for (String conflict :
+                            new String[] {
+                                "series",
+                                "number",
+                                "missing_prior",
+                                "duplicate",
+                                "asset",
+                                "runtime",
+                                "preview",
+                                "season"
+                            })
+                        try (Rig r = new Rig()) {
+                            r.successor();
+                            JSONObject before =
+                                    AccountClient.identity(
+                                            r.items.getJSONObject(0), r.details.get(A));
+                            JSONArray episodes = r.numberedEpisodes.getJSONArray("episodes");
+                            JSONObject next = episodes.getJSONObject(1),
+                                    playable =
+                                            r.numberedEpisodes
+                                                    .getJSONObject("playables")
+                                                    .getJSONObject("next-asset");
+                            switch (conflict) {
+                                case "series":
+                                    next.put("showId", B);
+                                    break;
+                                case "number":
+                                    next.put("episodeNumber", 3);
+                                    break;
+                                case "missing_prior":
+                                    episodes.remove(0);
+                                    break;
+                                case "duplicate":
+                                    episodes.put(new JSONObject(next.toString()));
+                                    break;
+                                case "asset":
+                                    playable.put("canonicalId", A);
+                                    break;
+                                case "runtime":
+                                    playable.put("duration", 1805);
+                                    break;
+                                case "preview":
+                                    next.put("type", "Preview");
+                                    break;
+                                case "season":
+                                    next.put("seasonNumber", 2);
+                                    break;
+                            }
+                            check(
+                                    AccountClient.numberedSuccessor(
+                                                    before, r.numberedEpisodes, 1800)
+                                            == null);
+                        }
                 });
         test(
                 "First episodes and NextEpisode pointers are eligible only as candidates",
@@ -994,7 +1316,7 @@ public final class AccountClientTests extends Instrumentation {
                         r.event(A)
                                 .put("playCursorInSeconds", 0)
                                 .remove("contentPlayCursorInSeconds");
-                        JSONObject d = r.client.readTracking(null, 3577),
+                        JSONObject d = r.client.readTracking(null, 3577, null, null),
                                 m = d.getJSONArray("native_metadata").getJSONObject(0);
                         check(
                                 d.getString("phase").equals("account_metadata")
@@ -1013,7 +1335,7 @@ public final class AccountClientTests extends Instrumentation {
                                 .put("contentPlayCursorInSeconds", 0);
                         check(
                                 r.client
-                                        .readTracking(null, 3577)
+                                        .readTracking(null, 3577, null, null)
                                         .getJSONArray("native_metadata")
                                         .getJSONObject(0)
                                         .getBoolean("content_cursor_pending"));
@@ -1026,16 +1348,16 @@ public final class AccountClientTests extends Instrumentation {
                         r.event(A)
                                 .put("playCursorInSeconds", 0)
                                 .remove("contentPlayCursorInSeconds");
-                        r.client.readTracking(null, 3577);
+                        r.client.readTracking(null, 3577, null, null);
                         int n = r.calls.size();
-                        r.client.readTracking(A, 3577);
+                        r.client.readTracking(A, 3577, null, null);
                         check(r.calls.size() - n == 1);
                         r.event(A)
                                 .put("playCursorInSeconds", 900)
                                 .put("contentPlayCursorInSeconds", 854);
                         JSONObject m =
                                 r.client
-                                        .readTracking(A, 3577)
+                                        .readTracking(A, 3577, null, null)
                                         .getJSONArray("native_metadata")
                                         .getJSONObject(0);
                         check(
@@ -1050,7 +1372,7 @@ public final class AccountClientTests extends Instrumentation {
                         r.event(A).remove("contentPlayCursorInSeconds");
                         check(
                                 r.client
-                                        .readTracking(null, 3577)
+                                        .readTracking(null, 3577, null, null)
                                         .getString("phase")
                                         .equals("read_failed"));
                         r.event(A)
@@ -1058,7 +1380,7 @@ public final class AccountClientTests extends Instrumentation {
                                 .put("contentPlayCursorInSeconds", "bad");
                         check(
                                 r.client
-                                        .readTracking(null, 3577)
+                                        .readTracking(null, 3577, null, null)
                                         .getString("phase")
                                         .equals("read_failed"));
                     }
@@ -1073,7 +1395,7 @@ public final class AccountClientTests extends Instrumentation {
                         r.event(A).put("externalPlayableId", "different");
                         check(
                                 r.client
-                                        .readTracking(null, 3577)
+                                        .readTracking(null, 3577, null, null)
                                         .getString("phase")
                                         .equals("read_failed"));
                         r.event(A)
@@ -1081,7 +1403,7 @@ public final class AccountClientTests extends Instrumentation {
                                 .put("occurredAt", System.currentTimeMillis() + 30000);
                         check(
                                 r.client
-                                        .readTracking(null, 3577)
+                                        .readTracking(null, 3577, null, null)
                                         .getString("phase")
                                         .equals("read_failed"));
                     }
@@ -1231,7 +1553,8 @@ public final class AccountClientTests extends Instrumentation {
                 () -> {
                     check(
                             AccountClient.cookie(
-                                                    "not-media-user-token=bad; media-user-token=fixture==",
+                                                    "not-media-user-token=bad;"
+                                                            + " media-user-token=fixture==",
                                                     "media-user-token")
                                             .equals("fixture==")
                                     && AccountClient.cookie(null, "media-user-token").isEmpty());

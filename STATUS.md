@@ -1,6 +1,7 @@
 # Watch Sync status
 
-Updated **30 November 2026**. Release build: **0.5.15, debuggable, versionCode 93**.
+Updated **2 December 2026**. Development build: **0.5.16, debuggable, versionCode 99**.
+The published technical beta remains **0.5.15**.
 The earlier same-signer update restarted tracking automatically. Existing Trakt readiness
 and receiver identity were preserved; certificate renewal used the enrolled key.
 No controls, app-data reset, setup-screen launch or continuous Mac monitor was used.
@@ -9,7 +10,8 @@ unchanged streaming-player process were verified. Netflix season/successor
 recovery and an explicitly requested recent completion have live receipts. A later
 unchanged-build same-season completion/autoplay cycle passed history verification
 and two matching successor Now Playing checks. Account publication still delayed
-that handoff by several minutes. An unattended 85–90% completion on the unchanged build remains pending.
+that handoff by several minutes. An unattended 85–90% completion on the unchanged
+build subsequently passed history verification, followed by a verified successor.
 This is a technical beta. Source review, automated checks and live verification
 are separate; open cases below prevent a general stable-release claim.
 
@@ -62,7 +64,7 @@ stable-release readiness.
 | Prime Video | Regular TV; movies with explicit original-edition fallback | Exact GTI identity, pause/resume, seeking, partial stop/later resume, standby/wake, TV completion/rewatch/transitions; movie identity/Now Playing, partial clearing and translated-edition matching | One-shot/seek-near-end completion; movie full controls/completion/rewatch/lifecycle; broader editions and ad-supported playback; profile filtering is not implemented |
 | Plex | Regular TV and movies through a linked owned server | Bound sessions, real playback webhooks, 60-second safety reads and polling fallback; TV controls, seeking, natural completion and automatic transitions; movie identity/Now Playing and partial handoff | Lost/delayed/reordered real callbacks, extended outage/standby and rounded terminal clocks; movie controls/later resume/completion/rewatch; managed-user filtering is not implemented |
 | Sony LIV | Regular TV with absolute-order proof and ad holds | Automatic episode matching, repeated ad holds/resumes excluding ad coverage, qualified TV rewatch on exit | Next-episode Trakt start, standalone end card, other/missing ad signals, larger cold catalogs, broader order/lifecycle; movies are not implemented |
-| Apple TV | Regular TV; signed canonical movies | Earlier identity/control cases, warm recovery, saved-position resume behind retained Cast and automatic IDLE completion; movie identity/Now Playing and qualified app-handoff completion | Hidden-controls PAUSED end-screen completion and next episode; cold/new-show acquisition, unassisted seek/restart recovery, ordinary-pause safety, isolated movie resume, standalone movie end/rewatch and account/lifecycle variants |
+| Apple TV | Regular TV; signed canonical movies | Earlier identity/control cases, warm recovery, saved-position resume behind retained Cast and automatic IDLE completion; new-season acquisition and a fast same-season completion/autoplay with signed evidence and the existing diagnostic grant; successor pause/resume; movie identity/Now Playing and qualified app-handoff completion | Standalone hidden-controls PAUSED end-screen completion; repeated autoplay and pause/resume on the latest correction, broader cold/new-show acquisition including without optional grants, unassisted seek/restart recovery, ordinary-pause safety, isolated movie resume, standalone movie end/rewatch and account/lifecycle variants |
 
 Jellyfin remains an external integration; Watch Sync ignores its playback.
 Use one TV writer per Trakt account. Simultaneous-device/profile discrimination
@@ -71,6 +73,20 @@ is not guaranteed. All six services have live coverage **only in India**, on
 devices without a local Cast receiver are unsupported.
 
 ## Latest Netflix correction
+
+The legacy activity route discarded its metadata hint before selecting the
+refresh interval, making the intended fast transition budget unreachable there.
+The scheduling decision now uses the original signed sample and requires the
+existing canonical prior/successor linkage. This changes only read timing: the
+three advancing bookmarks and all acceptance/completion guards remain unchanged.
+Faster checks are limited to active playback in the existing five-minute
+transition window; normal cadence and reader retry gates remain. Live timing and
+request-volume comparison on a fresh Netflix transition are pending.
+The positive scheduling regression failed against the earlier decision and passed
+after correction, alongside the native regression and unchanged identity/clock
+families. The same-signer debuggable update is deployed on the test TV. Account
+file hashes and the streaming-player process were preserved, and current Apple
+episode tracking resumed automatically without controls or a setup screen.
 
 The signed reader links same-season successors and an adjacent season premiere
 to their canonical predecessor using matching series IDs and complete contiguous
@@ -81,6 +97,93 @@ identification is independent of watched qualification.
 The new positive regression failed against old behavior; corrected hosted tests
 passed **967 native scenarios and 18 Netflix-reader scenarios**, zero failures.
 No Android tests were installed on the live TV. Private receipts remain in captures.
+
+## Latest Apple investigation
+
+An empty signed account discovery held acquisition while the local player clock
+continued normally. The missing event later appeared and tracking recovered;
+this does not establish that cold acquisition latency is fixed. Private empty-
+discovery diagnostics now summarize the already-read shelf within its existing
+item bound, without additional HTTP requests or weaker identity checks. A current
+hidden-controls episode acquisition and two matching Trakt checks passed. The
+end-screen and lifecycle cases above remain pending.
+
+A subsequent new-show start was held: fresh successful account reads omitted
+the playing episode from the discovery shelf, while local playback exposed only
+its clock. A fresh local Watch Next bookmark restored tracking after user
+pause/resume and controls visibility; a control label did not supply the accepted
+identity. This does not verify untouched automatic recovery. The new-season
+correction below does not resolve this missing-record case. No manual identity or
+title mapping was inserted; broader new-show acquisition remains open.
+
+A later new-season transition exposed a concrete discovery failure: a matching
+numbered episode was labeled `NewSeason` rather than `Continue`/`NextEpisode`, so
+the reader never fetched its signed event. Numbered `NewSeason`, `NextSeason` and
+`NewEpisode` candidates are now eligible for the existing bounded reads. Trailers,
+previews, other recommendation contexts and missing/conflicting playback events
+remain rejected. This does not make a shelf label playback proof. The isolated
+new-season regression fails against the previous filter and passes after the
+correction. Same-signer deployment, automatic new-season acquisition from a signed
+zero-start event, the existing optional diagnostic grant and two matching Trakt
+Now Playing checks passed without opening controls. Account files and the player
+process were preserved. Broader cold acquisition without optional grants remains
+pending; this is not a blanket resolution of Apple feed publication delays.
+
+A finished episode later finalized only after wake/application handoff. The
+terminal path could discard its qualified checkpoint when the local Apple session
+vanished during an end-clock transition, and the standby loop stopped observing.
+The correction retains only a recent signed checkpoint for an actual local
+terminal and checks eligible Apple playback for at most one minute after screen
+off. Existing seek, identity, typed-owner and watched-progress guards remain; a
+pause or screen-off alone is insufficient. Fresh unassisted end-to-standby live
+verification remains pending. The terminal-loss regression reproduces the earlier
+checkpoint discard and the corrected full native suite passes. The same-signer
+update is deployed; current Prime playback resumed with two matching Trakt checks,
+unchanged accounts and an unchanged streaming-player process.
+
+A later same-season autoplay recovered on the unchanged installed build only
+after a lengthy signed-account publication delay, then verified the prior watched
+entry and successor Now Playing. A further correction nominates only a known
+episode's canonical same-season successor when a qualified prior viewing is
+followed by a different local runtime and the shelf still lists the predecessor.
+Existing unfinished state can supply that discovery reference after an update;
+it cannot supply new playback proof. The reference expires after 30 minutes.
+Cold new shows, equal-runtime transitions, absent prior shelf records and missing
+catalog entries remain outside this fallback. The isolated reader regression
+fails without the correction and passes with it; the full native suite also
+passes. Request-volume and repeated transition comparisons remain pending.
+The same-signer update is deployed, with unchanged encrypted account hashes and
+streaming-player process. The current episode resumed tracking and passed two
+Trakt checks without controls; this is update recovery, not yet a fresh test of
+the successor fallback. A later untouched warm completion/autoplay verified the
+prior history and accepted the signed successor on Trakt in about 22 seconds.
+The successor's pause and resume were also observed correctly. This single
+handoff does not resolve cold new-show publication delays or standalone end cards.
+
+Follow-up review reproduced a hint-routing failure: using the predecessor as an
+exact current-ID filter can hide an already-published successor after the prior
+leaves the shelf. Those inputs are now separate, and ordinary discovery takes
+precedence. A later pause/resume clock change also discarded the retained current
+ID before account refresh, reverting to a stale shelf. Timeline recovery now
+keeps that verified read ID within its existing retention bound. Known typed
+episodes/movies can reload canonical metadata directly after a reader restart;
+ambiguous assets or failed signed events remain rejected. Reader regressions
+pass, including empty-shelf recovery and no cache poisoning. Two consecutive
+warm transitions on the follow-up build verified their prior watched entries and
+accepted each successor in about 20 seconds, with two matching Trakt checks and
+no controls. Fresh pause/resume on that build, cold/seek/lifecycle variants and
+request-volume comparisons remain pending.
+The follow-up native suite passes, and the same-signer update is deployed with
+unchanged account hashes and player process. The running episode recovered
+automatically with a matching Trakt check. Unknown cold titles still require
+independent identity evidence; a known-ID read is not a general discovery fix.
+
+A later intro-skip/seek on the follow-up build triggered a clock-proof hold and
+a delayed Trakt restart. The native worker stayed running and recovered
+automatically when matching bookmark evidence arrived, followed by two matching
+Trakt checks. This exposes a remaining seek-recovery delay; it is not a passed
+uninterrupted-seek case. The snapshots do not establish how much delay came from
+provider publication versus recovery-hint expiry.
 
 ## Shared behavior
 

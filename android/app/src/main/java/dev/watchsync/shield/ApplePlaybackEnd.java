@@ -5,22 +5,17 @@ import org.json.JSONObject;
 
 /** A known movie or episode can end on a fresh signed reset bound to its paused player. */
 final class ApplePlaybackEnd {
-    static boolean qualifiedPause(JSONObject programme, JSONObject local) {
+    static boolean qualifiedProgramme(JSONObject programme) {
         if (programme == null
                 || !"Apple TV".equals(programme.optString("app"))
-                || !"Apple TV".equals(local.optString("app"))
                 || !"native_apple_tv_signed_account_and_mediasession"
                         .equals(programme.optString("source"))
                 || programme.optString("session_id").isEmpty()
-                || programme.optBoolean("ad_break")
-                || local.optBoolean("ad_break")
-                || !"PAUSED".equals(local.optString("state"))
-                || !programme.optString("session_id").equals(local.optString("session_id")))
+                || programme.optBoolean("ad_break"))
             return false;
         JSONObject meta = programme.optJSONObject("apple_tv_metadata");
         String type = programme.optString("media_type");
         if (!AppleTVSource.canonical(meta)
-                || !AppleTVSource.durationAgrees(meta, local)
                 || (AppleTVSource.movie(meta)
                         ? !"movie".equals(type)
                         : !type.isEmpty() && !"episode".equals(type))) return false;
@@ -31,6 +26,75 @@ final class ApplePlaybackEnd {
                 && duration > 0
                 && position >= duration * Engine.WATCHED_FRACTION
                 && position <= duration;
+    }
+
+    static boolean qualifiedPause(JSONObject programme, JSONObject local) {
+        return qualifiedProgramme(programme)
+                && "Apple TV".equals(local.optString("app"))
+                && !local.optBoolean("ad_break")
+                && "PAUSED".equals(local.optString("state"))
+                && programme.optString("session_id").equals(local.optString("session_id"))
+                && AppleTVSource.durationAgrees(programme.optJSONObject("apple_tv_metadata"), local);
+    }
+
+    static boolean recentTerminalCheckpoint(JSONObject programme, JSONObject previous, double now)
+            throws Exception {
+        if (!qualifiedProgramme(programme) || previous == null || previous.optBoolean("ad_break"))
+            return false;
+        JSONObject meta = programme.getJSONObject("apple_tv_metadata");
+        double age = now - programme.optDouble("time");
+        String id = programme.optString("provider_id");
+        return Double.isFinite(age)
+                && age >= 0
+                && age <= 120
+                && programme.optString("session_id").equals(previous.optString("session_id"))
+                && AppleTVSource.durationAgrees(meta, previous)
+                && meta.optBoolean("account_event_bound")
+                && "dev.watchsync.shield".equals(meta.optString("reader_package"))
+                && (id.equals(AppleTVSource.providerId(meta))
+                        || !AppleTVSource.movie(meta) && id.equals(AppleTVSource.key(meta)));
+    }
+
+    static boolean mayProbeStandby(JSONObject active, double screenOffAt, double now) {
+        if (active == null
+                || active.optBoolean("ended")
+                || active.optBoolean("apple_seek_identity_pending")) return false;
+        JSONObject mapping = active.optJSONObject("mapping");
+        double age = now - screenOffAt,
+                seen = now - active.optDouble("last_seen"),
+                position = active.optDouble("position"),
+                duration = active.optDouble("duration");
+        return mapping != null
+                && "apple_tv".equals(mapping.optString("provider"))
+                && "native_apple_tv_signed_account_and_mediasession"
+                        .equals(active.optString("source"))
+                && screenOffAt > 0
+                && Double.isFinite(age)
+                && age >= 0
+                && age < 60
+                && Double.isFinite(seen)
+                && seen >= -2
+                && seen <= 120
+                && Double.isFinite(position)
+                && Double.isFinite(duration)
+                && duration > 0
+                && position >= duration * Engine.WATCHED_FRACTION
+                && position <= duration;
+    }
+
+    static boolean ownedTerminal(JSONObject active, JSONObject point) {
+        if (active == null
+                || active.optBoolean("ended")
+                || point == null
+                || !"Apple TV".equals(point.optString("app"))
+                || !"IDLE".equals(point.optString("state"))
+                || point.optBoolean("ad_break"))
+            return false;
+        JSONObject mapping = active.optJSONObject("mapping");
+        return mapping != null
+                && "apple_tv".equals(mapping.optString("provider"))
+                && !mapping.optString("provider_id").isEmpty()
+                && mapping.optString("provider_id").equals(point.optString("provider_id"));
     }
 
     static JSONObject select(

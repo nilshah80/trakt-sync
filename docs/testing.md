@@ -130,6 +130,41 @@ gapped, hidden, expired or conflicting evidence. A canonical successor can be id
 link from already-fetched series metadata; series titles and numeric adjacency
 alone do not establish a season boundary.
 
+The legacy Netflix refresh regression reproduces the discarded successor hint at
+the actual adapter scheduling boundary. It checks the bounded faster cadence,
+rejection of unrelated/stale/future/conflicting hints and paused/expired budgets,
+while the existing successor tests retain all three advancing publications before
+identity acceptance. The new positive case fails with the earlier scheduling
+decision. Apple empty-discovery diagnostics are checked for their item bound and
+exclusion of private payload fields.
+Apple new-season discovery is replayed through the synthetic reader gateway,
+including successful signed events, missing events and excluded promotional
+contexts. The positive new-season case fails with the previous shelf filter.
+Apple terminal-loss regressions replay a qualified playback, an unresolved end
+clock transition, standby and local session removal through the adapter/engine.
+They require one typed stop at the unchanged trusted position and reject ordinary
+seeks, partial/stale/future checkpoints, ads and session/runtime conflicts. Separate
+guards cover the bounded screen-off window, its second terminal confirmation and
+refusal to finish another provider/target or an ordinary paused frame. These do
+not substitute for a fresh physical end-to-standby test.
+
+Apple successor regression uses a shelf containing only the prior episode and a
+canonical numbered catalog containing its successor. Removing the fallback loses
+the successor; the corrected reader still rejects missing events and conflicting
+series, numbering, assets, types and runtimes. Native cases guard the recent
+qualified reference and update recovery from a verified unfinished mapping,
+including seek, expiry, ended and foreign/conflicting-target rejection. These
+automated cases do not establish live handoff latency or cold-show acquisition.
+
+The already-published-successor case fails when a prior-ID hint is reused as an
+exact current-ID filter. The corrected request keeps those fields separate and
+avoids a catalog request when normal discovery succeeds. Known-ID cases replay a
+reader restart with an empty shelf for both episodes and movies, cache hits and
+one asset revalidation. Conflicting IDs/types/assets, duplicate playables and
+missing signed events remain rejected. A native timeline-boundary replay keeps
+the current read ID while progress is unaccepted and drops retention at the
+existing deadline. Live pause/resume checks remain distinct from these replays.
+
 The hosted workflow intentionally uses only standard public-repository compute,
 which [GitHub lists as free](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 It skips private/internal repositories and uses no artifact/cache storage or larger

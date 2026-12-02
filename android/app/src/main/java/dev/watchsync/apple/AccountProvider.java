@@ -66,6 +66,12 @@ public final class AccountProvider extends ContentProvider {
                 || arg != null && !arg.isEmpty() && !AccountClient.publicId(arg))
             throw new IllegalArgumentException("Invalid metadata request");
         double duration = expectedDuration(extras);
+        String predecessor = extras == null ? "" : extras.getString("predecessor_id", "");
+        if (!predecessor.isEmpty() && !AccountClient.publicId(predecessor))
+            throw new IllegalArgumentException("Invalid predecessor reference");
+        String knownType = extras == null ? "" : extras.getString("known_media_type", "");
+        if (!knownType.isEmpty() && !"episode".equals(knownType) && !"movie".equals(knownType))
+            throw new IllegalArgumentException("Invalid known media type");
         boolean recovery = extras != null && extras.getBoolean("recovery", false);
         long caller = android.os.Binder.clearCallingIdentity();
         try {
@@ -88,6 +94,8 @@ public final class AccountProvider extends ContentProvider {
                         .startForegroundService(
                                 new Intent(getContext(), ReadService.class)
                                         .putExtra("known_episode_id", arg == null ? "" : arg)
+                                        .putExtra("predecessor_id", predecessor)
+                                        .putExtra("known_media_type", knownType)
                                         .putExtra("expected_duration", duration));
             }
         } catch (Exception ignored) {

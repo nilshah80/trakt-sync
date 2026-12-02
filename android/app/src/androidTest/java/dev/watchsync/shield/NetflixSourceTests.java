@@ -48,6 +48,52 @@ final class NetflixSourceTests {
 
     static void run(SelfTestRunner r) {
         r.test(
+                "Netflix legacy successor discovery keeps its bounded fast refresh budget",
+                () -> {
+                    NetflixSource source = legacySource(r);
+                    source.identityWaitAt = source.nextEpisodeWaitAt = 2000;
+                    JSONObject sample =
+                            new JSONObject()
+                                    .put("history_source", NetflixHistoryProof.LEGACY)
+                                    .put("updated_at_epoch_ms", 2170000)
+                                    .put("known_episode_candidate", episode(12, 6, 2500))
+                                    .put(
+                                            "metadata_hint",
+                                            new JSONObject().put("candidate", episode(13, 7, 120)));
+                    SelfTestRunner.check(
+                            source.refreshInterval(true, 2180, sample) == 20,
+                            "Legacy hint was discarded before the transition refresh decision");
+                    SelfTestRunner.check(
+                            source.accepted == null,
+                            "A faster metadata read must not accept the hinted episode");
+                    for (String invalid :
+                            new String[] {
+                                "wrong-series", "wrong-predecessor", "unrelated", "stale", "future"
+                            }) {
+                        JSONObject bad = new JSONObject(sample.toString());
+                        JSONObject hint =
+                                bad.getJSONObject("metadata_hint").getJSONObject("candidate");
+                        if (invalid.equals("wrong-series")) hint.put("metadata_series_id", 999);
+                        if (invalid.equals("wrong-predecessor"))
+                            hint.put("metadata_previous_episode_id", 999);
+                        if (invalid.equals("unrelated")) hint.put("episode", 9);
+                        if (invalid.equals("stale")) bad.put("updated_at_epoch_ms", 2000000);
+                        if (invalid.equals("future")) bad.put("updated_at_epoch_ms", 2200000);
+                        SelfTestRunner.check(
+                                source.refreshInterval(true, 2180, bad) == 60,
+                                "Unverified successor entered fast acquisition: " + invalid);
+                    }
+                    SelfTestRunner.check(
+                            source.refreshInterval(false, 2180, sample) == 60
+                                    && source.refreshInterval(
+                                                    true,
+                                                    2300,
+                                                    new JSONObject(sample.toString())
+                                                            .put("updated_at_epoch_ms", 2300000))
+                                            == 120,
+                            "Successor acquisition exceeded its playing/time budget");
+                });
+        r.test(
                 "Netflix season successor requires canonical finale linkage and advancing proof",
                 () -> {
                     NetflixSource source = legacySource(r);
