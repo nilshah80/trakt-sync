@@ -61,6 +61,13 @@ class PlexServerSource {
                                         && "IDLE".equals(point.optString("state")));
     }
 
+    static boolean webhookEligible(JSONObject point, boolean localPlexPlaying) {
+        return localPlexPlaying
+                || point == null
+                || !Engine.supported(point.optString("app"))
+                || "Plex".equals(point.optString("app"));
+    }
+
     String otherPlayer() {
         localPlexPlaying = false;
         String other = "";
@@ -71,9 +78,12 @@ class PlexServerSource {
                 manager.getActiveSessions(
                         new android.content.ComponentName(context, PlaybackAccess.class))) {
             android.media.session.PlaybackState s = c.getPlaybackState();
-            if (s != null && s.getState() == android.media.session.PlaybackState.STATE_PLAYING) {
-                if ("com.plexapp.android".equals(c.getPackageName())) localPlexPlaying = true;
-                else if (other.isEmpty()) other = c.getPackageName();
+            if (s != null) {
+                if ("com.plexapp.android".equals(c.getPackageName())) {
+                    if (s.getState() == android.media.session.PlaybackState.STATE_PLAYING)
+                        localPlexPlaying = true;
+                } else if (PlaybackClocks.activeState(s.getState()) && other.isEmpty())
+                    other = c.getPackageName();
             }
         }
         return other;

@@ -568,15 +568,25 @@ public class SyncService extends Service {
                         point = sonySource.poll(point);
                     if (point != null && "Prime Video".equals(point.optString("app")))
                         point = primeSource.poll(point);
-                    else if (point == null && "Prime Video".equals(cast.app))
-                        point = primeSource.whenCastMissing();
+                    point =
+                            LocalPlayback.prefer(
+                                    point,
+                                    cast.app,
+                                    engine.active == null || engine.active.optBoolean("ended")
+                                            ? ""
+                                            : CatalogBoundary.app(
+                                                    engine.active.getJSONObject("mapping")),
+                                    primeSource::pollLocal,
+                                    hotstarSource::pollLocal);
                     boolean explicitApple =
                             point != null && "Apple TV".equals(point.optString("app"));
                     serverPlex =
                             !explicitApple
                                     && (PlexServerSource.eligible(point, cast.app)
                                             || (webhooks.journal.pending(Store.now())
-                                                    && plexServer.otherPlayer().isEmpty()))
+                                                    && plexServer.otherPlayer().isEmpty()
+                                                    && PlexServerSource.webhookEligible(
+                                                            point, plexServer.localPlexPlaying)))
                                     && plexServer.enabled();
                     if (serverPlex) {
                         point = plexServer.poll();

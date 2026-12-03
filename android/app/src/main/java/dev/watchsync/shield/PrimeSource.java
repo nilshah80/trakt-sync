@@ -12,11 +12,73 @@ import org.json.JSONObject;
 /** Matching published GTI from two local feeds; no Prime credentials or controls. */
 final class PrimeSource {
     final Context context;
+    final LocalPlayback localPlayback;
     JSONObject programme;
     boolean held;
 
     PrimeSource(Context c) {
         context = c;
+        localPlayback = new LocalPlayback(c);
+    }
+
+    JSONObject pollLocal() throws Exception {
+        JSONObject local =
+                localPlayback.read(
+                        "com.amazon.amazonvideo.livingroom",
+                        "com.amazon.amazonvideo.livingroom.nvidia");
+        if (local == null) {
+            if (localPlayback.otherOwns) return null;
+            return programme != null
+                            && "native_prime_exact_local_mediasession"
+                                    .equals(programme.optString("source"))
+                            && Store.now() >= programme.optDouble("time")
+                            && Store.now() - programme.optDouble("time") <= 30
+                    ? whenCastMissing()
+                    : null;
+        }
+        return local(local);
+    }
+
+    JSONObject local(JSONObject local) throws Exception {
+        JSONObject point =
+                new JSONObject()
+                        .put("app", "Prime Video")
+                        .put("time", local.optDouble("time", Store.now()));
+        if (!local.optString("hold_reason").isEmpty())
+            return hold(point, local.getString("hold_reason"));
+        String id = local.optString("media_id"), alexa = local.optString("alexa_id");
+        if (id.isEmpty()) id = alexa;
+        if (!PrimeCatalog.validGti(id) || !alexa.isEmpty() && !id.equals(alexa))
+            return hold(point, "prime_local_gti_missing_or_conflicting");
+        if (local.optBoolean("ad_break")) return hold(point, "prime_local_advertisement");
+        int state = local.optInt("state_code", -1);
+        if (programme != null
+                && !held
+                && localEnd(programme.optString("prime_gti"), id, state, false)
+                && programme.optString("session_id").equals(local.optString("session_id"))
+                && local.optDouble("time") >= programme.optDouble("time")
+                && local.optDouble("time") - programme.optDouble("time") <= 30)
+            return new JSONObject(programme.toString())
+                    .put("time", local.getDouble("time"))
+                    .put("state", "IDLE")
+                    .put("idle_reason", "LOCAL_PRIME_SESSION_STOPPED");
+        double position = local.optDouble("raw_position"), duration = local.optDouble("duration");
+        if (!local.optBoolean("seek_available")
+                || local.optString("session_id").isEmpty()
+                || !Double.isFinite(position)
+                || position < 0
+                || !Double.isFinite(duration)
+                || duration > 86400) return hold(point, "prime_local_clock_or_seek_unavailable");
+        held = false;
+        return point.put("state", LocalPlayback.state(local))
+                .put("provider_id", "prime:" + id)
+                .put("prime_gti", id)
+                .put("session_id", local.getString("session_id"))
+                .put("position", position)
+                .put("duration", Math.max(0, duration))
+                .put("reported_duration", Math.max(0, duration))
+                .put("seek_available", true)
+                .put("source", "native_prime_exact_local_mediasession");
     }
 
     static boolean coherent(

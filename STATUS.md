@@ -1,6 +1,6 @@
 # Watch Sync status
 
-Updated **2 December 2026**. Development build: **0.5.16, debuggable, versionCode 101**.
+Updated **4 December 2026**. Development build: **0.5.16, debuggable, versionCode 104**.
 The published technical beta remains **0.5.15**.
 The earlier same-signer update restarted tracking automatically. Existing Trakt readiness
 and receiver identity were preserved; certificate renewal used the enrolled key.
@@ -71,6 +71,61 @@ Use one TV writer per Trakt account. Simultaneous-device/profile discrimination
 is not guaranteed. All six services have live coverage **only in India**, on
 **NVIDIA Shield / Android 11**. Other regions and Cast-enabled TVs are unverified;
 devices without a local Cast receiver are unsupported.
+
+## Playback without an active Cast application
+
+A fresh receiver check returned no active Cast application while Prime published
+an exact local GTI and a moving clock. The tracker therefore never entered catalog
+resolution; Trakt authorization was ready and no completion was queued. A local
+player package reported by the Plex ownership probe was not a changed Cast label.
+
+The correction routes exclusive local Prime and JioHotstar sessions through their
+existing catalog resolvers when Cast has no usable owner. Prime requires agreeing
+local identity fields and obtains a missing runtime from the exact public title.
+Hotstar still requires a canonical path or an independently learned asset binding.
+Raw published clocks are used without projecting coarse timestamps. Ads,
+nonseekable or competing playback, unknown IDs and conflicting runtimes remain
+held. The shared completion policy, catalog budgets and writer are unchanged.
+
+Grouped isolated regressions passed for routing, missing runtime, conflicting IDs,
+ads, clock bounds, URI removal, pause safety and qualified local completion. The
+full native suite, tool checks and repository checks passed. The same-signer
+update is deployed; the streaming-player process and encrypted accounts were
+preserved. Prime acquired a fresh episode without Cast and passed authenticated
+Trakt Now Playing readback. A later watched-qualified completion passed history
+verification, followed by automatic successor tracking and two matching Now
+Playing checks without player controls or manual history recovery. This verifies
+one local-session transition; standalone end cards, seeking, ads and lifecycle
+variants remain open. Hotstar acquisition on this path still needs live verification.
+
+A later user-confirmed seek briefly let a Plex missing-session hold replace Prime
+before local-source recovery ran. Prime restored itself, but Now Playing briefly
+cleared. Local recovery now runs before PMS safety reads, and queued webhooks
+cannot replace a known local owner without actual local Plex playback. Other
+players' seek/buffering states count as active. Inactive old local sessions yield
+to another active player and cannot replace the current owner's paused state.
+Grouped ownership regressions and the full isolated suite pass. The same-signer
+correction is deployed. A user-confirmed rewind retained Prime ownership, refreshed
+the same episode's position without a pause/stop and passed two matching Trakt
+checks. Two subsequent qualified completions passed history verification and their
+successors started automatically with matching Now Playing checks. User-confirmed
+pause/resume combined with rewind also cleared/restored Now Playing on the same
+episode; crossing the watched threshold while paused did not queue completion.
+A later user-confirmed forward/intro skip also refreshed the same episode without
+a pause/stop or Plex takeover and passed two matching Trakt checks. Forward,
+rewind and actual pause/resume therefore have selected live passes on the local
+Prime path. Cross-service verification of this selection change, broader seeks,
+ads, standalone end cards and lifecycle variants remain pending.
+
+Follow-up integration replay found that the catalog-outage boundary guard still
+recognized only the older Cast-backed source markers. Valid local Prime/Hotstar
+IDs therefore could not finish a known qualified prior viewing while the next
+catalog match was unavailable. The new grouped regression reproduced both
+failures on the old guard. The correction accepts the two verified local markers
+through the same freshness/session, identity, ad, seek and progress checks. It
+never starts an unknown target or changes prior progress/coverage. The corrected
+full isolated suite passes, and the same-signer update is deployed. No live API
+outage was induced; a natural outage on these new paths remains separate live work.
 
 ## Latest Netflix correction
 

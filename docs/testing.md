@@ -91,6 +91,37 @@ Reader tests use synthetic sessions and fixtures. Tool tests mock ADB/network ca
 
 ## Live verification
 
+Missing-Cast regressions route local Prime/Hotstar ownership returned by the Plex
+probe without replacing another active receiver or bypassing an existing Cast
+hold. They exercise exact local IDs, missing Prime runtime filled by its catalog,
+raw clocks, ads/nonseekable/competing evidence, Hotstar canonical-path rejection,
+URI removal, pause safety and qualified local completion through the shared
+engine. Prime acquisition and one qualified completion/successor transition have
+fresh live evidence on this path. Hotstar acquisition, broader controls/seeks,
+ads, standalone end cards and lifecycle cases remain separate from older
+Cast-backed passes.
+
+Ownership replay covers local playing, paused, buffering and held states before
+PMS safety/webhook selection. It rejects takeover by queued callbacks without
+actual local Plex playback, preserves an explicitly active Plex receiver, and
+keeps stale paused/terminal local sessions from reclaiming current Plex ownership.
+Other-player seek/buffering states retain conflict protection. A user-confirmed
+rewind passed without a pause/stop and with two matching Trakt checks after the
+correction. A separate user-confirmed pause/resume with rewind cleared/restored
+the same episode above the watched threshold without queueing completion on pause;
+the later qualifying transition passed history verification. A user-confirmed
+forward/intro skip also refreshed the same target without pause/stop and passed
+two matching Trakt checks. Broader control/lifecycle variants and cross-service
+handoffs remain separate live checks.
+
+Local-source outage replay covers Prime without reported runtime/title and
+Hotstar with its verified canonical ID. Two matching source observations may
+finish only the known qualified prior target; they cannot change its progress or
+coverage or start an unresolved item. Partial progress, ads, nonseekable playback,
+same-item resets and unknown source markers remain rejected. The positive cases
+fail against the previous Cast-only source whitelist. This synthetic replay does
+not establish a live provider/API outage pass for the new paths.
+
 Use the native observer and sanitized diagnostic receipts to verify the exact current item, accepted start, matching Trakt readbacks and eventual history entry. Keep real OAuth refresh and writes on the TV. Do not infer completion from an HTTP success alone, or certify another Android TV model from a Shield-only fixture run.
 
 Live coverage still needs provider control/lifecycle, real account expiry, ads, outages, interruption during writes and cross-device/profile cases listed in [STATUS.md](../STATUS.md). Test counts should support those decisions, not replace them.

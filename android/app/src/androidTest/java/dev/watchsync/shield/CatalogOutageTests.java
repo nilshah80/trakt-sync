@@ -105,6 +105,58 @@ final class CatalogOutageTests {
     }
 
     static void run(SelfTestRunner r) {
+        r.test(
+                "Local Prime and Hotstar retain catalog-outage completion with identity and ad"
+                    + " guards",
+                () -> {
+                    java.util.ArrayList<String> failures = new java.util.ArrayList<>();
+                    for (String app : new String[] {"Prime Video", "JioHotstar"}) {
+                        String source =
+                                "Prime Video".equals(app)
+                                        ? "native_prime_exact_local_mediasession"
+                                        : "native_hotstar_verified_local_mediasession";
+                        for (String variant :
+                                new String[] {
+                                    "qualified",
+                                    "partial",
+                                    "ad",
+                                    "nonseekable",
+                                    "same_item",
+                                    "untrusted"
+                                }) {
+                            double at = prepare(r, app, "partial".equals(variant) ? 84.99 : 95);
+                            double coverage = r.engine.coverage();
+                            JSONObject next =
+                                    point(app, "same_item".equals(variant) ? 0 : 1, at - 10, 0)
+                                            .put(
+                                                    "source",
+                                                    "untrusted".equals(variant)
+                                                            ? "unknown_local_source"
+                                                            : source);
+                            if ("Prime Video".equals(app)) next.put("duration", 0).remove("title");
+                            if ("ad".equals(variant)) next.put("ad_break", true);
+                            if ("nonseekable".equals(variant)) next.put("seek_available", false);
+                            r.engine.observe(held(next), null);
+                            check(
+                                    r.actions("stop") == 0,
+                                    "One local frame finalized the prior episode");
+                            r.engine.observe(
+                                    held(
+                                            new JSONObject(next.toString())
+                                                    .put("time", at - 5)
+                                                    .put("position", 5)),
+                                    null);
+                            boolean qualified = "qualified".equals(variant);
+                            if (r.actions("stop") != (qualified ? 1 : 0)
+                                    || qualified
+                                            && (!r.engine.active.optBoolean("completed")
+                                                    || r.engine.progress() != 95
+                                                    || r.engine.coverage() != coverage)
+                                    || r.actions("start") != 1) failures.add(app + ":" + variant);
+                        }
+                    }
+                    check(failures.isEmpty(), "Local outage boundary failed: " + failures);
+                });
         for (String app : APPS) {
             r.test(
                     app + " completes known episode without the next catalog match",
@@ -123,7 +175,8 @@ final class CatalogOutageTests {
                                         && r.engine.progress() == 95
                                         && r.engine.coverage() == coverage
                                         && r.actions("start") == 1,
-                                "Known completion waited for catalog, changed evidence, or started unknown item");
+                                "Known completion waited for catalog, changed evidence, or started"
+                                    + " unknown item");
                     });
             r.test(
                     app + " partial catalog-outage boundary remains unfinished",

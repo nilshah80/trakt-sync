@@ -28,12 +28,33 @@ A fallback must address an observed provider behavior, have a bounded request/ti
 
 - Hotstar: rich Cast/canonical URI first; a legacy asset needs a binding learned from an independently verified canonical Cast ID and matching local playback. Prior-show context or cached title/runtime alone cannot identify a new asset. Unknown assets remain held; the obsolete inferred-series pagination fallback is removed.
 - Netflix: signed exact account episode/movie identity must correlate with the local clock. Legacy acquisition and every movie acquisition need three advancing correlated bookmarks. Movies require explicit movie classification, an exact signed movie ID, title/year and runtime; a unique shared movie match creates a typed Trakt movie target. Provider runtime drives progress. The shared engine/writer handles movie controls, resume, completion and delivery; no separate writer or account sign-in is added. Cold saved-position acquisition can use older activity within the local playback timeline; activity before that timeline or in the future cannot use this allowance, and a detected local reset retains its own boundary guard. The existing clock validator checks each distinct HTTP snapshot; rereading the same snapshot neither counts as fresh proof nor erases collected proof while it ages. A new incoherent snapshot still resets acquisition. Fresh correlated acquisition/seek proof keeps the ordinary refresh interval at no more than 60 seconds, so prolonged-wait backoff cannot starve proof; absent/stale or paused evidence retains backoff, and reader failure gates still apply. When legacy activity is stale, exact signed metadata may corroborate an unfinished canonical prior episode or its exact successor. Successors require matching canonical series IDs and a predecessor ID derived from complete contiguous numbered season lists in the same fetched metadata. A season boundary must join a finale to the adjacent season premiere. Both paths require guarded prior identity, three advancing publications and acquisition within 900 seconds; cold/unrelated/conflicting successor hints remain held. Identifying a successor does not qualify its predecessor as watched; the shared ≥85% progress rule remains separate. Established metadata continuity keeps the ordinary freshness/clock checks. A bounded same-episode seek check can retain Now Playing while trusted progress freezes. Account publication can delay acquisition/autoplay.
-- Prime: exact local GTI with public catalog classification. Movies may use an explicitly published original-edition relationship; the playing edition's runtime remains authoritative.
+- Prime: exact local GTI with public catalog classification. If Cast has no active application, an exclusive local session can provide matching media/Alexa IDs and the published clock; the same public catalog supplies an omitted runtime. Ads, nonseekable or competing playback stay held. Movies may use an explicitly published original-edition relationship; the playing edition's runtime remains authoritative.
 - Plex: authenticated owned-server session bound to Shield. Webhooks wake/reconcile server reads; healthy operation retains safety polling. Missing/unhealthy callbacks use polling fallback. Callback progress cannot independently mark an item watched.
 - Sony LIV: require matching local/Cast episode metadata and a usable content clock. Ads/nonseekable or contradictory clocks hold progress and completion.
 - Apple TV: signed event/local clock correlation is primary. Exclusive local Apple playback can be probed behind a retained Cast receiver; competing local players and the bound Plex server path stay guarded. Ownership tokens are released on handoff. Watch Next is optional corroboration: unavailable records are cleared and retried on change or a 60-second safety interval while signed metadata can continue. Passive labels retain strict session/boundary guards; the app never opens controls. Seek retention remains bounded to 120 seconds, and a paused seek clears Now Playing. A Cast terminal needs FINISHED, no ad flag and a settled local state; qualified paused end screens can also use fresh signed done/reset proof. Fresh live end/seek/handoff cases remain pending.
 
 ## KISS and YAGNI rules
+
+Missing-Cast local acquisition is limited to Prime and JioHotstar. The existing
+Plex ownership probe may report the actual Android package instead of a Cast
+application; routing that package to its source does not accept a title. Local
+session tokens are retained per installation/process, competing players are held,
+and only published positions count. Hotstar still needs a canonical media path or
+an independently enrolled asset binding; an unknown legacy asset cannot use its
+title alone. Media URIs stay in memory and never enter the resulting source point.
+Only a fresh, exact local target may supply a stopped/removed-session boundary.
+The shared catalog budgets, engine, 85% policy and single writer are unchanged.
+Local recovery precedes PMS safety polling. A pending Plex webhook cannot replace
+a known supported local source without actual local Plex playback; other apps'
+seek/buffering states still count as active. A paused/terminal old local source
+cannot replace another current owner, and an inactive local session yields when
+a different player starts. These bounds keep a seek from becoming a Plex hold
+while preserving real handoffs back to Plex.
+The shared catalog-outage guard recognizes these verified local source markers
+as well as the established Cast-backed markers. An exact, fresh new content ID
+can finish a qualified known prior viewing before the new Trakt match exists;
+unknown new targets still cannot generate a start. Existing clock/session,
+ad/nonseekable and two-observation boundaries remain in force.
 
 Netflix refresh scheduling reads the original account sample separately from
 identity acceptance. In the legacy route, a canonical bound successor can request

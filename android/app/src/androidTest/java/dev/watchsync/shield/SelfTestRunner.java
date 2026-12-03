@@ -3502,6 +3502,7 @@ public final class SelfTestRunner extends Instrumentation {
         NowPlayingLeaseTests.run(this);
         NowPlayingVerifierTests.run(this);
         PrimeTerminalTests.run(this);
+        LocalPlaybackTests.run(this);
         MovieTests.run(this);
         PrimeMovieEditionTests.run(this);
         HotstarMovieTests.run(this);

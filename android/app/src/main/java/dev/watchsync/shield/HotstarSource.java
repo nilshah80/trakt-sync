@@ -23,6 +23,7 @@ final class HotstarSource {
 
     final Context context;
     final HotstarIdentity identity;
+    final LocalPlayback localPlayback;
     JSONObject programme;
     boolean held;
 
@@ -33,6 +34,74 @@ final class HotstarSource {
     HotstarSource(Context c, HotstarIdentity i) {
         context = c;
         identity = i;
+        localPlayback = new LocalPlayback(c);
+    }
+
+    JSONObject pollLocal() throws Exception {
+        JSONObject local = localPlayback.read("in.startv.hotstar");
+        if (local == null) {
+            if (localPlayback.otherOwns) return null;
+            if (programme == null
+                    || held
+                    || !"native_hotstar_verified_local_mediasession"
+                            .equals(programme.optString("source"))
+                    || Store.now() < programme.optDouble("time")
+                    || Store.now() - programme.optDouble("time") > 30) return null;
+            return new JSONObject(programme.toString())
+                    .put("time", Store.now())
+                    .put("state", "IDLE")
+                    .put("idle_reason", "LOCAL_HOTSTAR_SESSION_REMOVED");
+        }
+        return local(local);
+    }
+
+    JSONObject local(JSONObject local) throws Exception {
+        JSONObject point =
+                new JSONObject()
+                        .put("app", "JioHotstar")
+                        .put("time", local.optDouble("time", Store.now()));
+        if (!local.optString("hold_reason").isEmpty())
+            return hold(point, local.getString("hold_reason"));
+        double duration = local.optDouble("duration"), position = local.optDouble("raw_position");
+        if (local.optBoolean("ad_break")
+                || !local.optBoolean("seek_available")
+                || local.optString("session_id").isEmpty()
+                || !Double.isFinite(duration)
+                || duration <= 0
+                || duration > 86400
+                || !Double.isFinite(position)
+                || position < 0
+                || position > duration + 3) return hold(point, "hotstar_local_clock_or_ad_hold");
+        point.put("state", LocalPlayback.state(local))
+                .put("duration", duration)
+                .put("position", position)
+                .put("session_id", local.getString("session_id"))
+                .put("seek_available", true);
+        JSONObject prior = programme;
+        boolean priorHeld = held;
+        JSONObject result = poll(point, () -> new JSONArray().put(local));
+        if ("PLAYING".equals(result.optString("state"))
+                || "PAUSED".equals(result.optString("state"))) {
+            result.put("source", "native_hotstar_verified_local_mediasession");
+            programme = new JSONObject(result.toString());
+        } else {
+            programme = prior;
+            int code = local.optInt("state_code", -1);
+            if (!priorHeld
+                    && prior != null
+                    && (code == PlaybackState.STATE_STOPPED || code == PlaybackState.STATE_NONE)
+                    && "native_hotstar_verified_local_mediasession"
+                            .equals(prior.optString("source"))
+                    && prior.optString("provider_id").equals(result.optString("provider_id"))
+                    && prior.optString("session_id").equals(local.optString("session_id"))
+                    && local.optDouble("time") >= prior.optDouble("time")
+                    && local.optDouble("time") - prior.optDouble("time") <= 30)
+                return new JSONObject(prior.toString())
+                        .put("time", local.getDouble("time"))
+                        .put("state", "IDLE")
+                        .put("idle_reason", "LOCAL_HOTSTAR_SESSION_STOPPED");
+        }
+        return result;
     }
 
     HotstarSource(Context c, Store store, HotstarCatalog catalog) {

@@ -123,7 +123,8 @@ final class PrimeCatalog {
                 .put("duration_source", "public_prime_catalog")
                 .put(
                         "provenance",
-                        "Exact GTI in Prime public hydration, canonical path, episode sequence and season membership");
+                        "Exact GTI in Prime public hydration, canonical path, episode sequence and"
+                            + " season membership");
     }
 
     static JSONObject publicTitle(String id) throws Exception {
@@ -180,6 +181,11 @@ final class PrimeCatalog {
         double reported = point.optDouble("reported_duration", -1);
         if (reported > 0 && Math.abs(reported - mapping.getDouble("duration")) > 3)
             throw new IllegalArgumentException("Prime live and catalog runtimes disagree");
+        if ("native_prime_exact_local_mediasession".equals(point.optString("source"))
+                && (!Double.isFinite(point.optDouble("position"))
+                        || point.optDouble("position") < 0
+                        || point.optDouble("position") > mapping.getDouble("duration") + 3))
+            throw new IllegalArgumentException("Prime local clock exceeds canonical runtime");
         point.put("title", mapping.getString("cast_title"))
                 .put("duration", mapping.getDouble("duration"))
                 .put("duration_source", "public_prime_catalog")
@@ -269,7 +275,8 @@ final class PrimeCatalog {
                         .put("prime_metadata", p)
                         .put(
                                 "provenance",
-                                "Matching local Prime GTI, canonical numbered public episode and unique Trakt match: "
+                                "Matching local Prime GTI, canonical numbered public episode and"
+                                    + " unique Trakt match: "
                                         + matchMethod)
                         .put("resolved_at", Store.now());
         EpisodeMatch.annotate(store, m, exact.get(0), matchMethod);

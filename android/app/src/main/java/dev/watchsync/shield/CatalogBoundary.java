@@ -61,13 +61,15 @@ final class CatalogBoundary {
                                     || "native_hotstar_matching_mediasession_and_cast"
                                             .equals(source)
                                     || "native_hotstar_bound_asset_and_mediasession_and_cast"
-                                            .equals(source))
+                                            .equals(source)
+                                    || "native_hotstar_verified_local_mediasession".equals(source))
                     ? id
                     : "";
         if (prime)
             return PrimeCatalog.validGti(p.optString("prime_gti"))
                             && id.equals("prime:" + p.optString("prime_gti"))
-                            && "native_prime_matching_mediasession_and_pinned_cast".equals(source)
+                            && ("native_prime_matching_mediasession_and_pinned_cast".equals(source)
+                                    || "native_prime_exact_local_mediasession".equals(source))
                     ? id
                     : "";
         if ("Sony LIV".equals(app))
