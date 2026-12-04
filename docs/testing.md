@@ -71,6 +71,48 @@ adb -s "$TV_DEVICE" uninstall dev.watchsync.shield.tests
 
 `-e scope review` runs the shared-runtime review subset; `-e scope apple` runs the Apple TV/movie ownership, account-correlation, seek/resume and end cases. `-e scope second` runs the follow-up cache/freshness/OAuth/remote-state/ad-terminal families. These scopes are included in the full run and must not be added again when reporting totals.
 
+`-e scope local-playback` runs local acquisition, source handoffs and terminal
+guards. The grouped ended-source regression reproduces an old Netflix IDLE sample
+blocking exclusive Prime playback without a Cast owner. It also covers other
+supported terminal owners and Hotstar, while rejecting nonterminal sources and
+different Cast owners. The Plex-reported-player family exercises the guarded
+package handoff into the existing adapter, with normal Plex data, stale/future
+reports, unknown packages, absent metadata and competing-session holds. It does
+not relax ordinary receiver eligibility. These families remain included once in
+the full suite. Capture the native `cast_observer.app` field when diagnosing a
+retained receiver; an independent later Cast snapshot does not establish the
+earlier value used by the worker.
+
+`-e scope hotstar` runs the canonical path, source clock and public identity
+families. The grouped URI contract includes the bounded CDN storage root, the
+existing direct/alternate layouts, untrusted authorities, unknown/nested/encoded
+prefixes and attempts to substitute asset/query IDs. These cases remain included
+once in the full suite.
+
+The focused Hotstar scope also covers season-order and anchor families. Conjunction
+variants exercise title precedence over a different numbered slot, old fallback
+cache revalidation, ambiguous normalized titles and a live engine correction that
+never queues completion for the superseded target.
+
+### Pending-catalog completion checks
+
+`-e scope pending-catalog` runs the grouped Prime TV pending-catalog families;
+they are also included once in the full/review suites. Synthetic gateways change
+an episode from absent to canonical without contacting real accounts. Checks cover
+no playback writes before resolution, partial resume and restart, qualified ends,
+pause/ad/shadow rejection, bounded retries and rate limits, immutable provider
+identity, atomic enqueue rollback, original watched timestamps and preservation
+of current Now Playing, including a same-episode rewatch. Delivery cases exercise
+existing/ambiguous history, missing targets and an interrupted POST followed by
+history reconciliation without a duplicate write. Long-held rows receive a fresh
+submission acknowledgement window; delayed visibility and synthetic process loss
+after acceptance remain uncertain until readback, preserving the original date.
+
+These automated results do not verify real catalog publication timing. A live
+verified Prime episode must finish while its Trakt entry is missing, survive a
+restart if applicable, then deliver one history entry with the original watched
+time when that entry appears. Keep the provider evidence and receipts private.
+
 ## Account-reader and computer-tool tests
 
 ```sh
@@ -91,13 +133,52 @@ Reader tests use synthetic sessions and fixtures. Tool tests mock ADB/network ca
 
 ## Live verification
 
+Standby source replays cover recent qualified Prime/Hotstar checkpoints restored
+after a worker restart, two stopped/removed-session observations, preserved
+progress/coverage and duplicate suppression. Partial/stale/held/advertisement,
+ordinary paused/playing/buffering, competing and expired-window cases are rejected.
+Hotstar additionally replays a persisted independently enrolled asset through the
+local-only route and rejects an unknown successor without a catalog guess.
+
+Opaque-asset boundaries replay a qualified known item followed by two fresh
+different-asset/number/runtime observations. The prior item completes without
+identifying the successor; partial, conflicting, stale, ad and paused evidence
+cannot complete it. Completion remains durable across engine restarts.
+
+Global Hotstar matching uses synthetic grouped scenarios for cold unique search
+and canonical verification, per-asset caching, pause/resume and stopped-session
+completion. Rejections cover missing/incomplete pagination, multiple candidates,
+conflicting parent/episode IDs, title/coordinate changes, untrusted origins, ads,
+stale clocks and changed cached proof. Trakt runtime is deliberately different
+from provider duration. Rendition and provider-ID route changes preserve one
+viewing and its completed guard. No test performs real account writes or seeds
+an identity from a prior show. Live acquisition and later completion/autoplay
+must be recorded separately.
+
+Apple ownership replay exercises repeated forward/backward seeks through the real
+source and shared engine while the signed bookmark stays unchanged. Fresh original
+anchors and two advancing confirmations restore the same target without a pause
+or controls. Rejection cases include pre-seek/stale anchors, clock disagreement,
+paused or changed sessions, runtime/cursor conflicts and stale account evidence.
+These synthetic passes do not certify a fresh natural end-to-standby or unassisted
+Apple seek on a particular installation; those remain live checks in STATUS.md.
+
+Signed zero-start replay also covers an original state published after a startup
+clock boundary, while the canonical start event remains unchanged. The old guard
+fails this source-level acquisition; the correction still requires two samples.
+Grouped rejection cases retain old-anchor, actual forward/rewind, stale-read,
+event-lag and excessive-padding holds. Padding bounds follow the shared watched
+fraction and preserve a lower estimate for every tested prefix/suffix placement
+and clock jitter. These checks do not replace live end-screen/handoff verification.
+
 Missing-Cast regressions route local Prime/Hotstar ownership returned by the Plex
 probe without replacing another active receiver or bypassing an existing Cast
 hold. They exercise exact local IDs, missing Prime runtime filled by its catalog,
 raw clocks, ads/nonseekable/competing evidence, Hotstar canonical-path rejection,
 URI removal, pause safety and qualified local completion through the shared
 engine. Prime acquisition and one qualified completion/successor transition have
-fresh live evidence on this path. Hotstar acquisition, broader controls/seeks,
+fresh live evidence on this path. A Hotstar local-only bound-asset resume after
+handoff passed two matching Trakt checks. Broader Hotstar acquisition, controls/seeks,
 ads, standalone end cards and lifecycle cases remain separate from older
 Cast-backed passes.
 

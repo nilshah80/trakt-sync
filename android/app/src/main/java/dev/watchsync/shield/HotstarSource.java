@@ -11,6 +11,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,8 +44,9 @@ final class HotstarSource {
             if (localPlayback.otherOwns) return null;
             if (programme == null
                     || held
-                    || !"native_hotstar_verified_local_mediasession"
-                            .equals(programme.optString("source"))
+                    || !("native_hotstar_verified_local_mediasession"
+                                    .equals(programme.optString("source"))
+                            || HotstarAssetCatalog.SOURCE.equals(programme.optString("source")))
                     || Store.now() < programme.optDouble("time")
                     || Store.now() - programme.optDouble("time") > 30) return null;
             return new JSONObject(programme.toString())
@@ -55,6 +57,18 @@ final class HotstarSource {
         return local(local);
     }
 
+    JSONObject standby(JSONObject active, JSONObject saved, double now) throws Exception {
+        JSONObject known = LocalPlayback.checkpoint(active, saved, now);
+        if (known == null || !"JioHotstar".equals(known.optString("app"))) return null;
+        JSONObject raw = localPlayback.read("in.startv.hotstar");
+        int code = raw == null ? -1 : raw.optInt("state_code", -1);
+        if ((code == PlaybackState.STATE_STOPPED || code == PlaybackState.STATE_NONE)
+                && HotstarAssetCatalog.matchesLocal(known, raw))
+            return LocalPlayback.terminal(known, raw, known, localPlayback.otherOwns, now);
+        return LocalPlayback.terminal(
+                known, raw, raw == null ? null : local(raw), localPlayback.otherOwns, now);
+    }
+
     JSONObject local(JSONObject local) throws Exception {
         JSONObject point =
                 new JSONObject()
@@ -62,6 +76,18 @@ final class HotstarSource {
                         .put("time", local.optDouble("time", Store.now()));
         if (!local.optString("hold_reason").isEmpty())
             return hold(point, local.getString("hold_reason"));
+        int code = local.optInt("state_code", -1);
+        if (!held
+                && programme != null
+                && (code == PlaybackState.STATE_STOPPED || code == PlaybackState.STATE_NONE)
+                && programme.optString("session_id").equals(local.optString("session_id"))
+                && local.optDouble("time") >= programme.optDouble("time")
+                && local.optDouble("time") - programme.optDouble("time") <= 30
+                && HotstarAssetCatalog.matchesLocal(programme, local))
+            return new JSONObject(programme.toString())
+                    .put("state", "IDLE")
+                    .put("time", local.getDouble("time"))
+                    .put("idle_reason", "LOCAL_HOTSTAR_SESSION_STOPPED");
         double duration = local.optDouble("duration"), position = local.optDouble("raw_position");
         if (local.optBoolean("ad_break")
                 || !local.optBoolean("seek_available")
@@ -80,13 +106,29 @@ final class HotstarSource {
         JSONObject prior = programme;
         boolean priorHeld = held;
         JSONObject result = poll(point, () -> new JSONArray().put(local));
+        if (identity != null
+                && "hotstar_asset_binding_required".equals(result.optString("hold_reason"))
+                && (local.optInt("state_code", -1) == PlaybackState.STATE_PLAYING
+                        || local.optInt("state_code", -1) == PlaybackState.STATE_PAUSED)) {
+            String asset;
+            try {
+                asset = HotstarIdentity.asset(local.optString("uri"));
+            } catch (java.net.URISyntaxException invalid) {
+                asset = "";
+            }
+            if (!asset.isEmpty() && identity.store.get(HotstarIdentity.key(asset)) == null)
+                result.put("source", "native_hotstar_unresolved_local_asset")
+                        .put("reported_state", LocalPlayback.state(local))
+                        .put(
+                                "hotstar_asset_hash",
+                                CastAuth.hash(asset.getBytes(StandardCharsets.UTF_8)));
+        }
         if ("PLAYING".equals(result.optString("state"))
                 || "PAUSED".equals(result.optString("state"))) {
             result.put("source", "native_hotstar_verified_local_mediasession");
             programme = new JSONObject(result.toString());
         } else {
             programme = prior;
-            int code = local.optInt("state_code", -1);
             if (!priorHeld
                     && prior != null
                     && (code == PlaybackState.STATE_STOPPED || code == PlaybackState.STATE_NONE)
@@ -104,6 +146,64 @@ final class HotstarSource {
         return result;
     }
 
+    /** A different playable asset can end the known item without identifying its successor. */
+    static String assetBoundary(JSONObject active, JSONObject point) throws Exception {
+        if (active == null
+                || active.optBoolean("ended")
+                || !("native_hotstar_verified_local_mediasession".equals(active.optString("source"))
+                        || HotstarAssetCatalog.SOURCE.equals(active.optString("source")))
+                || !"JioHotstar".equals(point.optString("app"))
+                || !"IDENTITY_HOLD".equals(point.optString("state"))
+                || !"native_hotstar_unresolved_local_asset".equals(point.optString("source"))
+                || !"hotstar_asset_binding_required".equals(point.optString("hold_reason"))
+                || !"PLAYING".equals(point.optString("reported_state"))
+                || point.optBoolean("ad_break")
+                || !point.optBoolean("seek_available")
+                || point.optString("session_id").isEmpty()
+                || !point.optString("hotstar_asset_hash").matches("[0-9a-f]{64}")
+                || !PlaybackApplicationBoundary.fresh(point.optDouble("time"), Store.now())
+                || point.optDouble("time") < active.optDouble("last_seen")) return "";
+        JSONObject mapping = active.optJSONObject("mapping");
+        if (mapping != null
+                && "hotstar_trakt".equals(mapping.optString("provider"))
+                && point.optString("hotstar_asset_hash")
+                        .equals(
+                                mapping.getJSONObject("hotstar_asset_metadata")
+                                        .optString("asset_hash"))) return "";
+        double duration = active.optDouble("duration"),
+                position = active.optDouble("position"),
+                nextDuration = point.optDouble("duration"),
+                nextPosition = point.optDouble("position");
+        if (mapping == null
+                || !"JioHotstar".equals(CatalogBoundary.app(mapping))
+                || !Double.isFinite(duration)
+                || duration <= 0
+                || !Double.isFinite(position)
+                || position < duration * Engine.WATCHED_FRACTION
+                || position > duration
+                || !Double.isFinite(nextDuration)
+                || nextDuration <= 0
+                || nextDuration > 86400
+                || !Double.isFinite(nextPosition)
+                || nextPosition < 0
+                || nextPosition > nextDuration + 3
+                || Math.abs(duration - nextDuration) <= 1) return "";
+        JSONObject before, after;
+        try {
+            before = HotstarIdentity.label(mapping.optString("cast_title"));
+            after = HotstarIdentity.label(point.optString("unverified_title"));
+        } catch (IllegalArgumentException invalid) {
+            return "";
+        }
+        if (before.optInt("season") == after.optInt("season")
+                && before.optInt("episode") == after.optInt("episode")) return "";
+        return active.getString("viewing")
+                + "|JioHotstar|asset:"
+                + point.getString("hotstar_asset_hash")
+                + "|"
+                + point.getString("session_id");
+    }
+
     HotstarSource(Context c, Store store, HotstarCatalog catalog) {
         this(c, new HotstarIdentity(store, catalog));
     }
@@ -119,6 +219,9 @@ final class HotstarSource {
                 || uri.getFragment() != null)
             throw new IllegalArgumentException("Unrecognized Hotstar media origin");
         String path = uri.getRawPath() == null ? "" : uri.getRawPath();
+        // This CDN storage root preserves the canonical /videos/... identity slots.
+        String storageRoot = "/gsvod1/movies-prod-origin1";
+        if (path.startsWith(storageRoot + "/videos/")) path = path.substring(storageRoot.length());
         Matcher m =
                 Pattern.compile("^/(?:videos/)?hotstarint/v3/([0-9]{8,12})/([0-9]{8,12})/")
                         .matcher(path);
@@ -218,6 +321,11 @@ final class HotstarSource {
     }
 
     void remember(JSONObject point, JSONObject mapping) throws Exception {
+        if (HotstarAssetCatalog.SOURCE.equals(point.optString("source"))) {
+            programme = new JSONObject(point.toString());
+            held = false;
+            return;
+        }
         if (identity == null
                 || "movie".equals(mapping.optString("media_type"))
                 || !"native_hotstar_pinned_cast".equals(point.optString("source"))) return;

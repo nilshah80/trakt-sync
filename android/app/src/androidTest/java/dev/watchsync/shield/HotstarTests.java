@@ -33,9 +33,19 @@ final class HotstarTests {
                     for (String[] row :
                             new String[][] {
                                 {URL, "12345678", "87654321"},
+                                {
+                                    URL.replace("/videos/", "/gsvod1/movies-prod-origin1/videos/"),
+                                    "12345678",
+                                    "87654321"
+                                },
                                 {URL.replace("/videos/", "/"), "12345678", "87654321"},
                                 {ALTERNATE, "12345678", "87654321"},
                                 {WORLD, "1260000001", "1270000002"},
+                                {
+                                    WORLD.replace("/videos/", "/gsvod1/movies-prod-origin1/videos/"),
+                                    "1260000001",
+                                    "1270000002"
+                                },
                                 {DIRECT, "1260000001", "1270000002"},
                                 {
                                     DIRECT.replace("hses9.hotstar.com", "HSES9.HOTSTAR.COM"),
@@ -60,7 +70,11 @@ final class HotstarTests {
         r.test(
                 "Hotstar origin contract rejects untrusted authorities for each supported layout",
                 () -> {
-                    for (String url : new String[] {URL, ALTERNATE, WORLD, DIRECT}) {
+                    for (String url :
+                            new String[] {
+                                URL, ALTERNATE, WORLD, DIRECT,
+                                URL.replace("/videos/", "/gsvod1/movies-prod-origin1/videos/")
+                            }) {
                         String host = new java.net.URI(url).getHost();
                         for (String bad :
                                 new String[] {
@@ -87,6 +101,19 @@ final class HotstarTests {
                 "Hotstar canonical grammar rejects embedded paths changed slots and unknown"
                     + " versions",
                 () -> {
+                    for (String prefix :
+                            new String[] {
+                                "/prefix/",
+                                "/gsvod1/movies-prod-origin2/",
+                                "/gsvod1/movies-prod-origin1/extra/",
+                                "/extra/gsvod1/movies-prod-origin1/",
+                                "/gsvod1/movies-prod-origin1/gsvod1/movies-prod-origin1/",
+                                "/gsvod1/movies-prod-origin1/../",
+                                "/gsvod1%2Fmovies-prod-origin1/"
+                            })
+                        check(
+                                rejected(URL.replace("/videos/", prefix + "videos/")),
+                                "Unrecognized or nested storage prefix was accepted");
                     for (String url : new String[] {ALTERNATE, WORLD, DIRECT}) {
                         String show = url.equals(ALTERNATE) ? "12345678" : "1260000001";
                         String episode = url.equals(ALTERNATE) ? "87654321" : "1270000002";

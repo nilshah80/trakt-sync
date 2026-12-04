@@ -1259,6 +1259,16 @@ final class AppleTVSource implements java.io.Closeable {
                 }
             }
         }
+        if (selected == null && seekProgramme != null) {
+            selected =
+                    AppleResumeAnchor.seek(
+                            seekProgramme,
+                            rawBoundary ? null : previous,
+                            local,
+                            accountRows,
+                            rawAnchor == null ? resumeAnchor.read(20) : rawAnchor,
+                            lastBoundaryAt);
+        }
         boolean labelVerified = false;
         if (ApplePlayerLabel.fresh(observation, local, lastBoundaryAt)) {
             JSONObject ui = ApplePlayerLabel.metadata(observation, rows, duration);

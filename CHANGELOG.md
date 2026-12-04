@@ -5,6 +5,23 @@ manifest; documentation and repository maintenance do not change the app version
 
 ## 0.5.16 — Unreleased
 
+- Normalize `&` and `and` consistently when comparing media names. Recheck older
+  Hotstar numbering fallbacks so a unique season title can correct a shifted
+  Trakt episode; switch the live target without completing the old target.
+- Recognize Hotstar's bounded CDN storage prefix before its canonical video path.
+  Preserve trusted-origin, anchored-ID, public metadata, label and runtime checks;
+  no content mappings or player controls are added.
+- Allow exclusive local Prime/Hotstar acquisition when Cast has no application
+  and another provider retains an ended sample. Active source ownership, Cast
+  terminal signals, competing sessions and normal identity/ad guards still apply.
+- Route fresh Prime/Hotstar package reports from Plex's local ownership probe
+  through their existing adapters when a receiver label remains retained. Preserve
+  normal Plex data and local identity/conflict holds; record the native Cast app
+  name in diagnostics to make receiver ownership visible.
+- Retain verified Prime TV viewings when the episode is missing from Trakt.
+  Qualified completions survive restarts and retry canonical resolution with
+  bounded backoff. Later delivery preserves the original watched time and current
+  Now Playing, with history reconciliation before retrying uncertain writes.
 - Preserve verified Netflix successor hints for the bounded transition refresh
   schedule when activity comes from the legacy feed. They still cannot identify
   an episode without the existing three advancing, local-clock-correlated bookmarks.

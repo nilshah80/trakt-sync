@@ -27,6 +27,138 @@ final class AppleOwnershipTests {
 
     static void run(SelfTestRunner r) {
         r.test(
+                "Apple repeated forward and rewind recover without bookmark changes or controls",
+                () -> {
+                    AppleTVSource source = source(r);
+                    JSONObject mapping =
+                            r.mapping("apple_tv:" + AppleTVTests.EP)
+                                    .put("provider", "apple_tv")
+                                    .put("cast_title", "S2 E4 Test Episode")
+                                    .put("duration", 3577);
+                    for (int i = 0; i < 3; i++) {
+                        JSONObject p =
+                                source.observeLocal(
+                                        at(1020 + i * 5, 920 + i * 5, "PLAYING")
+                                                .put("elapsed_realtime_ms", (1020 + i * 5) * 1000),
+                                        new JSONArray().put(AppleAccountTests.metadata()),
+                                        null);
+                        r.engine.observe(
+                                p, "PLAYING".equals(p.optString("state")) ? mapping : null);
+                    }
+                    SelfTestRunner.check(
+                            r.actions("start") == 1
+                                    && "start".equals(r.engine.active.optString("last_action")),
+                            "Fixture did not establish an accepted Trakt start");
+                    double time = 1035;
+                    for (double position : new double[] {970, 870, 1130, 1000}) {
+                        JSONObject old = AppleAccountTests.metadata().put("account_read_at", time);
+                        JSONObject local =
+                                at(time, position, "PLAYING")
+                                        .put("elapsed_realtime_ms", time * 1000);
+                        JSONObject held =
+                                source.observeLocal(local, new JSONArray().put(old), null);
+                        r.engine.observe(held, null);
+                        SelfTestRunner.check(
+                                held.optBoolean("keep_current_now_playing"),
+                                "Seek cleared Now Playing");
+                        double anchorAt = time;
+                        for (int i = 1; i <= 2; i++) {
+                            double at = time + i * 5;
+                            local =
+                                    at(at, position + i * 5, "PLAYING")
+                                            .put("elapsed_realtime_ms", at * 1000);
+                            JSONObject anchor =
+                                    new JSONObject()
+                                            .put("package", AppleTVSource.PACKAGE)
+                                            .put("state", "PLAYING")
+                                            .put("position", position)
+                                            .put("speed", 1)
+                                            .put("updated_elapsed_ms", anchorAt * 1000)
+                                            .put("anchor_at", anchorAt)
+                                            .put("read_at", at);
+                            JSONObject p =
+                                    source.observeLocal(
+                                            local,
+                                            new JSONArray().put(old.put("account_read_at", at)),
+                                            null,
+                                            anchor);
+                            r.engine.observe(
+                                    p, "PLAYING".equals(p.optString("state")) ? mapping : null);
+                            if (i == 2)
+                                SelfTestRunner.check(
+                                        "PLAYING".equals(p.optString("state"))
+                                                && Math.abs(
+                                                                p.optDouble("position")
+                                                                        - (position + 10 - 46))
+                                                        < .001
+                                                && p.getJSONObject("apple_tv_metadata")
+                                                        .optBoolean("seek_anchor_verified"),
+                                        "Fresh local seek anchor did not recover unchanged signed"
+                                                + " checkpoint");
+                        }
+                        time += 15;
+                    }
+                    SelfTestRunner.check(
+                            r.actions("pause") == 0
+                                    && r.actions("stop") == 0
+                                    && !r.engine.active.optBoolean("apple_seek_identity_pending"),
+                            "Unassisted seeks paused or completed the viewing");
+                });
+        r.test(
+                "Apple seek anchors reject stale conflicting paused and changed-session evidence",
+                () -> {
+                    r.fresh();
+                    JSONObject accepted =
+                            new AppleTVSource(r.getTargetContext(), r.db, () -> {})
+                                    .point(at(1025, 925, "PLAYING"), AppleAccountTests.metadata());
+                    for (String invalid :
+                            new String[] {
+                                "old_anchor",
+                                "stale_anchor",
+                                "clock",
+                                "paused",
+                                "session",
+                                "runtime",
+                                "changed_cursor",
+                                "conflict",
+                                "stale_account"
+                            }) {
+                        JSONObject previous = at(1040, 975, "PLAYING");
+                        JSONObject local =
+                                at(1045, 980, "PLAYING").put("elapsed_realtime_ms", 1045000);
+                        JSONObject event =
+                                AppleAccountTests.metadata().put("account_read_at", 1045);
+                        JSONObject anchor =
+                                new JSONObject()
+                                        .put("package", AppleTVSource.PACKAGE)
+                                        .put("state", "PLAYING")
+                                        .put("position", 965)
+                                        .put("speed", 1)
+                                        .put("updated_elapsed_ms", 1030000)
+                                        .put("anchor_at", 1030)
+                                        .put("read_at", 1045);
+                        JSONArray events = new JSONArray().put(event);
+                        if ("old_anchor".equals(invalid)) anchor.put("anchor_at", 1020);
+                        if ("stale_anchor".equals(invalid)) anchor.put("read_at", 1000);
+                        if ("clock".equals(invalid)) anchor.put("position", 500);
+                        if ("paused".equals(invalid)) local.put("state", "PAUSED");
+                        if ("session".equals(invalid)) local.put("session_id", "different-session");
+                        if ("runtime".equals(invalid)) local.put("duration", 3000);
+                        if ("changed_cursor".equals(invalid)) event.put("clock_offset", 60);
+                        if ("conflict".equals(invalid))
+                            events.put(
+                                    new JSONObject(event.toString())
+                                            .put("episode_id", AppleTVTests.OTHER)
+                                            .put("episode_name", "Other"));
+                        if ("stale_account".equals(invalid)) event.put("account_read_at", 900);
+                        SelfTestRunner.check(
+                                AppleResumeAnchor.seek(
+                                                accepted, previous, local, events, anchor, 1030)
+                                        == null,
+                                "Invalid seek proof accepted: " + invalid);
+                    }
+                });
+        r.test(
                 "Apple exclusive ownership requires one live or retained session and no competing"
                         + " player",
                 () -> {

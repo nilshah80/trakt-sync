@@ -8,7 +8,11 @@ certification. [STATUS.md](../STATUS.md) separates live passes from remaining wo
 
 - JioHotstar no longer infers an unknown legacy asset from a prior show or matching
   title/runtime. Bindings need independent canonical Cast identity and matching
-  local playback. Unknown assets and contradictory evidence remain held.
+  local playback. The guarded global fallback additionally permits one exact
+  episode-title/coordinate result from a complete Trakt search, followed by
+  canonical verification and per-asset caching. Search misses, incomplete results,
+  ambiguity and contradictory evidence remain held. Search-index omissions still
+  prevent acquisition even when a canonical episode record exists.
 - Apple releases retained ownership on proved handoff. Exclusive local Apple
   playback can be probed behind retained Cast labels; competing local players and
   bound Plex server sessions remain guarded. Optional TV records recover after

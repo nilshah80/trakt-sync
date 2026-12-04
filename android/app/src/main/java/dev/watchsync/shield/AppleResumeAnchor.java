@@ -216,6 +216,59 @@ final class AppleResumeAnchor {
         }
     }
 
+    /** A fresh device seek anchor can rebind an unchanged signed checkpoint. */
+    static JSONObject seek(
+            JSONObject accepted,
+            JSONObject previous,
+            JSONObject local,
+            JSONArray events,
+            JSONObject anchor,
+            double boundary)
+            throws Exception {
+        if (accepted == null
+                || previous == null
+                || !live(anchor, local)
+                || !"PLAYING".equals(local.optString("state"))
+                || !"native_apple_tv_signed_account_and_mediasession"
+                        .equals(accepted.optString("source"))
+                || !accepted.optString("session_id").equals(local.optString("session_id"))
+                || !previous.optString("session_id").equals(local.optString("session_id"))
+                || AppleTVSource.boundary(previous, local)
+                || Math.abs(AppleTVSource.playerDuration(accepted) - local.optDouble("duration"))
+                        > 1) return null;
+        double at = anchor.optDouble("anchor_at"),
+                now = local.optDouble("time"),
+                elapsed = now - previous.optDouble("time"),
+                movement = local.optDouble("position") - previous.optDouble("position");
+        if (!Double.isFinite(boundary)
+                || boundary <= 0
+                || !Double.isFinite(at)
+                || at < boundary - 2
+                || at > now + 2
+                || now - at > 120
+                || elapsed <= 0
+                || elapsed > 30
+                || movement <= 0
+                || Math.abs(movement - elapsed * local.optDouble("speed", 1)) > 3) return null;
+        JSONObject prior = accepted.optJSONObject("apple_tv_metadata"), selected = null;
+        if (!AppleTVSource.canonical(prior)) return null;
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject event = events.getJSONObject(i);
+            if (!AppleAccountBridge.fresh(event, now) || event.optBoolean("account_completed"))
+                continue;
+            if (AppleTVSource.durationAgrees(event, local)
+                    && !AppleTVSource.identityAgrees(prior, event)) return null;
+            if (!AppleAccountBridge.sameCheckpoint(prior, event)
+                    || !AppleTVSource.durationAgrees(event, local)) continue;
+            selected = event;
+        }
+        return selected == null
+                ? null
+                : new JSONObject(selected.toString())
+                        .put("seek_anchor_verified", true)
+                        .put("seek_anchor_at", at);
+    }
+
     static JSONObject prior(JSONObject viewing) throws Exception {
         JSONObject meta = viewing.optJSONObject("last_apple_tv_metadata");
         return meta == null
@@ -263,7 +316,12 @@ final class AppleResumeAnchor {
         JSONObject selected = null;
         double origin = anchor.optDouble("anchor_at") - anchor.optDouble("position"),
                 now = local.optDouble("time");
-        if (!Double.isFinite(origin) || origin < boundary - 30) return null;
+        // A later original state can reaffirm the same start after a bootstrap
+        // clock correction. Old anchors still cannot cross a real boundary;
+        // the signed event must independently agree with this origin below.
+        if (!Double.isFinite(origin)
+                || origin < boundary - 30 && anchor.optDouble("anchor_at") < boundary - 2)
+            return null;
         for (int i = 0; i < events.length(); i++) {
             JSONObject row = events.getJSONObject(i);
             double duration = row.optDouble("duration"),
@@ -294,7 +352,7 @@ final class AppleResumeAnchor {
                     || (!trimmed && Math.abs(duration - local.optDouble("duration")) > 1)
                     || !Double.isFinite(asset)
                     || padding < 0
-                    || upper > Math.min(900, duration * .1)
+                    || upper > Math.min(900, duration * (1 - Engine.WATCHED_FRACTION))
                     || !Double.isFinite(at)
                     || at <= 0
                     || at > now + 2

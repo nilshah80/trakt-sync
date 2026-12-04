@@ -337,6 +337,7 @@ public class SyncService extends Service {
                         });
         AppleTVCatalog appleCatalog = new AppleTVCatalog(store, http);
         Writer writer = new Writer(store, vault, http);
+        PendingCatalog pendingCatalog = new PendingCatalog(store, primeCatalog);
         HistoryCatalogRepair historyRepair =
                 new HistoryCatalogRepair(
                         store,
@@ -357,6 +358,7 @@ public class SyncService extends Service {
         PlaybackApplicationBoundary applicationBoundary = new PlaybackApplicationBoundary(this);
         try {
             engine = new Engine(store);
+            engine.catalogWritesAllowed = vault.execute();
             engine.recoverPrimeFinished();
             engine.forceControl();
         } catch (Exception e) {
@@ -398,6 +400,7 @@ public class SyncService extends Service {
                 JSONObject config = vault.get();
                 boolean ready = !config.optString("access_token").isEmpty(),
                         execute = vault.execute();
+                engine.catalogWritesAllowed = execute;
                 if (!ready) {
                     phase = "setup_required";
                     publish(engine, phase, interactive, false, null, "", null);
@@ -457,7 +460,10 @@ public class SyncService extends Service {
                                         .put("trakt_account_http", account.code)
                                         .put("credentials_encrypted", true)
                                         .put("writer_enabled", execute);
-                        if (engine.active != null && !engine.active.optBoolean("ended")) {
+                        if (engine.active != null
+                                && !engine.active.optBoolean("ended")
+                                && !PendingCatalog.verified(
+                                        engine.active.getJSONObject("mapping"))) {
                             JSONObject m = engine.active.getJSONObject("mapping"), publicMeta;
                             if ("netflix".equals(m.optString("provider")))
                                 publicMeta =
@@ -531,6 +537,18 @@ public class SyncService extends Service {
                     engine.manualWatched(target);
                 }
                 if (!interactive) {
+                    JSONObject saved = store.get("last_source");
+                    if (LocalPlayback.mayProbeStandby(
+                            engine.active, saved, screenOffAt, Store.now())) {
+                        JSONObject end =
+                                "Prime Video".equals(saved.optString("app"))
+                                        ? primeSource.standby(engine.active, saved, Store.now())
+                                        : hotstarSource.standby(engine.active, saved, Store.now());
+                        if (end != null) {
+                            store.put("last_source", end);
+                            engine.observe(end, engine.active.getJSONObject("mapping"));
+                        }
+                    }
                     if (ApplePlaybackEnd.mayProbeStandby(engine.active, screenOffAt, Store.now())) {
                         JSONObject appleEnd = appleSource.poll(null);
                         if (ApplePlaybackEnd.ownedTerminal(engine.active, appleEnd)) {
@@ -568,14 +586,15 @@ public class SyncService extends Service {
                         point = sonySource.poll(point);
                     if (point != null && "Prime Video".equals(point.optString("app")))
                         point = primeSource.poll(point);
+                    String localOwner =
+                            engine.active == null || engine.active.optBoolean("ended")
+                                    ? ""
+                                    : CatalogBoundary.app(engine.active.getJSONObject("mapping"));
                     point =
                             LocalPlayback.prefer(
                                     point,
                                     cast.app,
-                                    engine.active == null || engine.active.optBoolean("ended")
-                                            ? ""
-                                            : CatalogBoundary.app(
-                                                    engine.active.getJSONObject("mapping")),
+                                    localOwner,
                                     primeSource::pollLocal,
                                     hotstarSource::pollLocal);
                     boolean explicitApple =
@@ -590,6 +609,14 @@ public class SyncService extends Service {
                                     && plexServer.enabled();
                     if (serverPlex) {
                         point = plexServer.poll();
+                        JSONObject reported = point;
+                        point =
+                                LocalPlayback.reportedPlayer(
+                                        reported,
+                                        localOwner,
+                                        primeSource::pollLocal,
+                                        hotstarSource::pollLocal);
+                        if (point != reported) serverPlex = false;
                         if (point != null && "com.netflix.ninja".equals(point.optString("app"))) {
                             point = netflixSource.poll();
                             serverPlex = false;
@@ -622,11 +649,16 @@ public class SyncService extends Service {
                         JSONObject mapping = null;
                         if (Engine.supported(point.optString("app"))
                                 && ("PLAYING".equals(point.optString("state"))
-                                        || "PAUSED".equals(point.optString("state")))
+                                        || "PAUSED".equals(point.optString("state"))
+                                        || HotstarAssetCatalog.eligible(point))
                                 && (point.optDouble("duration", 0) > 0
                                         || "Prime Video".equals(point.optString("app")))) {
                             String resolutionKey =
-                                    point.optString("app") + "|" + point.optString("provider_id");
+                                    point.optString("app")
+                                            + "|"
+                                            + point.optString(
+                                                    "provider_id",
+                                                    point.optString("hotstar_asset_hash"));
                             if (catalogRetries.allowed(resolutionKey, Store.now())) {
                                 int retryAfter = 0;
                                 Http.beginCatalog();
@@ -654,7 +686,7 @@ public class SyncService extends Service {
                                     retryAfter = Http.catalogRetryAfter();
                                     Http.endCatalog();
                                 }
-                                if (mapping == null) {
+                                if (mapping == null || PendingCatalog.unresolved(mapping)) {
                                     double delay =
                                             catalogRetries.failed(
                                                     resolutionKey,
@@ -668,6 +700,8 @@ public class SyncService extends Service {
                                 } else catalogRetries.success(resolutionKey);
                             }
                         }
+                        if (mapping == null && "Prime Video".equals(point.optString("app")))
+                            mapping = primeCatalog.cachedPlayback(point);
                         if (mapping != null && "JioHotstar".equals(point.optString("app")))
                             hotstarSource.remember(point, mapping);
                         if (mapping != null && "Prime Video".equals(point.optString("app")))
@@ -679,10 +713,12 @@ public class SyncService extends Service {
                         store.put("last_source", point);
                         engine.observe(point, mapping);
                         phase =
-                                Engine.supported(point.optString("app"))
-                                        ? point.optString("state")
-                                                .toLowerCase(java.util.Locale.ROOT)
-                                        : "waiting_for_supported_playback";
+                                PendingCatalog.verified(mapping)
+                                        ? "awaiting_catalog"
+                                        : Engine.supported(point.optString("app"))
+                                                ? point.optString("state")
+                                                        .toLowerCase(java.util.Locale.ROOT)
+                                                : "waiting_for_supported_playback";
                         lastError = "";
                     } else if (!(serverPlex && plexServer.waiting)) {
                         engine.gap(Store.now() - lastFresh);
@@ -696,6 +732,7 @@ public class SyncService extends Service {
                 if (checked) {
                     writer.tick();
                     if (execute) {
+                        pendingCatalog.tick(engine);
                         if (historyRepairStopId > 0) {
                             long repair = historyRepairStopId;
                             historyRepairStopId = 0;
@@ -725,12 +762,13 @@ public class SyncService extends Service {
                 }
                 if (cast != null) cast.close();
             }
-            boolean appleTerminalCheck =
+            boolean terminalCheck =
                     !interactive
-                            && ApplePlaybackEnd.mayProbeStandby(
-                                    engine.active, screenOffAt, Store.now());
+                            && (ApplePlaybackEnd.mayProbeStandby(
+                                            engine.active, screenOffAt, Store.now())
+                                    || localStandbyPending(engine, screenOffAt));
             long interval =
-                    errorDelay > 0 ? errorDelay : interactive || appleTerminalCheck ? 5000 : 20000;
+                    errorDelay > 0 ? errorDelay : interactive || terminalCheck ? 5000 : 20000;
             waitFor(Math.max(500, interval - (android.os.SystemClock.elapsedRealtime() - began)));
         }
         try {
@@ -741,6 +779,15 @@ public class SyncService extends Service {
         }
         appleSource.close();
         if (cast != null) cast.close();
+    }
+
+    boolean localStandbyPending(Engine engine, double screenOffAt) {
+        try {
+            return LocalPlayback.mayProbeStandby(
+                    engine.active, store.get("last_source"), screenOffAt, Store.now());
+        } catch (Exception unavailable) {
+            return false;
+        }
     }
 
     static JSONObject preflightFailure(int code, Exception error, double retryAt) throws Exception {
@@ -814,6 +861,7 @@ public class SyncService extends Service {
             s.put(
                     "cast_observer",
                     new JSONObject()
+                            .put("app", cast.app)
                             .put("error", cast.observationError)
                             .put("retry_at", cast.retryAt)
                             .put("connected", cast.socket != null));
@@ -839,50 +887,70 @@ public class SyncService extends Service {
         s.put(
                 "recent_events",
                 store.rows("SELECT at,kind,data FROM events ORDER BY id DESC LIMIT 8"));
+        s.put("pending_catalog", PendingCatalog.status(store));
         if (engine.active != null) {
             JSONObject m = engine.active.getJSONObject("mapping");
-            MediaTarget target = MediaTarget.mapping(m);
-            s.put("media_type", target.type)
-                    .put("media_id", target.id)
-                    .put("title", m.optString("title", m.optString("cast_title")))
-                    .put("position_seconds", engine.active.optDouble("position"))
-                    .put("ended", engine.active.optBoolean("ended"))
-                    .put("completed", engine.active.optBoolean("completed"));
-            if ("movie".equals(target.type))
-                s.put("movie", m.getString("title"))
-                        .put("year", m.getInt("year"))
-                        .put("trakt_movie_id", target.id);
-            else
-                s.put("show", m.optString("show"))
-                        .put(
-                                "episode",
-                                "sonyliv".equals(m.optString("provider"))
-                                        ? "S"
-                                                + m.optInt("season")
-                                                + " E"
-                                                + m.optInt("episode")
-                                                + " "
-                                                + m.optString("episode_name")
-                                        : m.optString("cast_title"))
-                        .put("trakt_episode_id", target.id);
+            if (PendingCatalog.verified(m)) {
+                s.put("awaiting_catalog", true)
+                        .put("title", m.optString("cast_title"))
+                        .put("show", m.optString("show"))
+                        .put("episode", m.optString("cast_title"))
+                        .put("position_seconds", engine.active.optDouble("position"))
+                        .put("ended", engine.active.optBoolean("ended"))
+                        .put("completion_qualified", engine.active.optBoolean("completed"))
+                        .put("completed", false);
+            } else {
+                MediaTarget target = MediaTarget.mapping(m);
+                s.put("media_type", target.type)
+                        .put("media_id", target.id)
+                        .put("title", m.optString("title", m.optString("cast_title")))
+                        .put("position_seconds", engine.active.optDouble("position"))
+                        .put("ended", engine.active.optBoolean("ended"))
+                        .put("completed", engine.active.optBoolean("completed"));
+                if ("movie".equals(target.type))
+                    s.put("movie", m.getString("title"))
+                            .put("year", m.getInt("year"))
+                            .put("trakt_movie_id", target.id);
+                else
+                    s.put("show", m.optString("show"))
+                            .put(
+                                    "episode",
+                                    "sonyliv".equals(m.optString("provider"))
+                                            ? "S"
+                                                    + m.optInt("season")
+                                                    + " E"
+                                                    + m.optInt("episode")
+                                                    + " "
+                                                    + m.optString("episode_name")
+                                            : m.optString("cast_title"))
+                            .put("trakt_episode_id", target.id);
+            }
         }
         store.status(s);
         String note =
                 phase.equals("standby")
                         ? "Ready to resume after standby"
-                        : phase.equals("playing")
-                                ? ("movie".equals(s.optString("media_type"))
-                                        ? s.optString("movie") + " (" + s.optInt("year") + ")"
-                                        : s.optString("show") + " · " + s.optString("episode"))
-                                : phase.equals("paused")
-                                        ? "Playback paused"
-                                        : phase.equals("stopped")
-                                                ? "Tracking stopped · setup available"
-                                                : phase.equals("setup_required")
-                                                        ? "Setup required"
-                                                        : "Watching for Netflix, JioHotstar, Sony"
-                                                                + " LIV, Prime Video, Plex or Apple"
-                                                                + " TV playback";
+                        : phase.equals("awaiting_catalog")
+                                ? "Waiting for Trakt catalog"
+                                : phase.equals("playing")
+                                        ? ("movie".equals(s.optString("media_type"))
+                                                ? s.optString("movie")
+                                                        + " ("
+                                                        + s.optInt("year")
+                                                        + ")"
+                                                : s.optString("show")
+                                                        + " · "
+                                                        + s.optString("episode"))
+                                        : phase.equals("paused")
+                                                ? "Playback paused"
+                                                : phase.equals("stopped")
+                                                        ? "Tracking stopped · setup available"
+                                                        : phase.equals("setup_required")
+                                                                ? "Setup required"
+                                                                : "Watching for Netflix,"
+                                                                      + " JioHotstar, Sony LIV,"
+                                                                      + " Prime Video, Plex or"
+                                                                      + " Apple TV playback";
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
                 .notify(1, notification(note));
     }

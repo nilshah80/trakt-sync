@@ -124,7 +124,7 @@ final class PrimeCatalog {
                 .put(
                         "provenance",
                         "Exact GTI in Prime public hydration, canonical path, episode sequence and"
-                            + " season membership");
+                                + " season membership");
     }
 
     static JSONObject publicTitle(String id) throws Exception {
@@ -205,9 +205,19 @@ final class PrimeCatalog {
             enrich(point, cached);
             return cached;
         }
-        JSONObject p = gateway.title(id);
+        JSONObject saved = store.get(PendingCatalog.providerKey(id));
+        JSONObject p =
+                PendingCatalog.verified(saved)
+                        ? saved.getJSONObject("prime_metadata")
+                        : gateway.title(id);
+        if (!id.equals(p.optString("gti")))
+            throw new IllegalArgumentException("Prime public GTI conflict");
         if ("movie".equals(p.optString("media_type")))
             return new PrimeMovieCatalog(store, gateway).resolve(point, p);
+        JSONObject provider = PendingCatalog.provisional(p);
+        store.put(PendingCatalog.providerKey(id), provider);
+        p = provider.getJSONObject("prime_metadata");
+        enrich(point, provider);
         String showTitle = p.getString("series_name"), title = p.getString("episode_name");
         int season = p.getInt("season"), number = p.getInt("episode");
         Http.Reply search =
@@ -255,7 +265,7 @@ final class PrimeCatalog {
         if (exact.size() != 1) {
             store.review(
                     point, "Prime exact Trakt series/season/episode/title missing or ambiguous");
-            return null;
+            return cachedPlayback(point);
         }
         JSONObject m =
                 new JSONObject()
@@ -276,13 +286,38 @@ final class PrimeCatalog {
                         .put(
                                 "provenance",
                                 "Matching local Prime GTI, canonical numbered public episode and"
-                                    + " unique Trakt match: "
+                                        + " unique Trakt match: "
                                         + matchMethod)
                         .put("resolved_at", Store.now());
         EpisodeMatch.annotate(store, m, exact.get(0), matchMethod);
         enrich(point, m);
         store.mapping(m);
+        store.put(PendingCatalog.providerKey(id), null);
         store.event("identity_resolved", m);
+        return m;
+    }
+
+    JSONObject cachedPlayback(JSONObject point) throws Exception {
+        if (!"Prime Video".equals(point.optString("app"))
+                || !("PLAYING".equals(point.optString("state"))
+                        || "PAUSED".equals(point.optString("state")))
+                || !CatalogBoundary.identity(point).equals(point.optString("provider_id")))
+            return null;
+        String id = point.optString("prime_gti");
+        if (store.mapping("prime:" + id) != null) {
+            try {
+                return resolve(point);
+            } catch (IllegalArgumentException conflict) {
+                return null;
+            }
+        }
+        JSONObject m = store.get(PendingCatalog.providerKey(id));
+        if (!PendingCatalog.verified(m) || !id.equals(m.optString("prime_gti"))) return null;
+        try {
+            enrich(point, m);
+        } catch (IllegalArgumentException conflict) {
+            return null;
+        }
         return m;
     }
 }

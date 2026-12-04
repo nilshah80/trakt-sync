@@ -25,7 +25,7 @@ def observation(status):
     keys = ("updated_at_epoch", "pid", "running", "phase", "interactive", "writer_enabled",
             "writer_ready", "configured", "media_type", "media_id", "title", "show", "episode",
             "movie", "year", "position_seconds", "progress_percent", "coverage_percent",
-            "ended", "completed", "process_cpu_ms", "process_uptime_ms")
+            "ended", "completed", "awaiting_catalog", "completion_qualified", "process_cpu_ms", "process_uptime_ms")
     result = {key: status[key] for key in keys if key in status and
               isinstance(status[key], (str, bool, int, float, type(None)))}
     result["error_present"] = bool(status.get("error"))
@@ -35,6 +35,8 @@ def observation(status):
         "trakt_readback": ("at", "http_status", "phase", "read_only", "media_type", "media_id", "title", "show", "season", "episode"),
         "hotstar_identity": ("at", "phase", "stage", "error_type", "retry_at"),
         "internet_http": ("requests_since_process_start", "response_body_bytes", "request_payload_bytes"),
+        "pending_catalog": ("pending", "queued", "needs_review", "shadow", "next_retry_at"),
+        "cast_observer": ("app", "connected", "retry_at", "error"),
     }
     for name, fields in sections.items():
         source = status.get(name) or {}

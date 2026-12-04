@@ -60,10 +60,11 @@ final class HotstarOrderTests {
     static final class Fake implements HotstarCatalog.Gateway {
         int calls;
         JSONArray list;
-        JSONObject numbered;
+        JSONObject numbered, metadata;
         int seasonCode = 200, numberCode = 200;
 
         Fake() throws Exception {
+            metadata = provider();
             list = season();
             numbered = episode(4, "Following title");
         }
@@ -71,7 +72,7 @@ final class HotstarOrderTests {
         public JSONObject title(String id) throws Exception {
             calls++;
             check(id.equals("87654321"), "Wrong canonical provider ID");
-            return provider();
+            return new JSONObject(metadata.toString());
         }
 
         public Http.Reply trakt(String path) throws Exception {
@@ -148,6 +149,61 @@ final class HotstarOrderTests {
                                             .getInt("number")
                                     == 3,
                             "Normalized exact title failed");
+                    check(
+                            HotstarCatalog.seasonTitle(
+                                                    provider().put("episode_name", "Alpha & Beta"),
+                                                    new JSONArray()
+                                                            .put(episode(4, "Unrelated numbered title"))
+                                                            .put(episode(5, "Alpha and Beta")))
+                                            .getInt("number")
+                                    == 5,
+                            "Conjunction spelling hid the exact title at another number");
+                });
+        r.test(
+                "Hotstar conjunction correction rechecks old cache and never completes wrong target",
+                () -> {
+                    r.fresh();
+                    Fake f = new Fake();
+                    f.metadata.put("episode_name", "Alpha & Beta");
+                    f.numbered = episode(4, "Unrelated numbered title");
+                    f.list = new JSONArray().put(f.numbered);
+                    HotstarCatalog c = new HotstarCatalog(r.db, f);
+                    double at = Store.now();
+                    JSONObject p = point(at - 20, 1000).put("title", "S1 E4 Alpha & Beta");
+                    JSONObject old = c.resolve(p).put("episode_order_policy", 2);
+                    r.db.mapping(old);
+                    check(HotstarCatalog.orderRecheck(old), "Previous matching policy stayed trusted");
+                    r.engine.observe(p, old);
+                    r.engine.observe(new JSONObject(p.toString()).put("time", at - 15), old);
+                    f.list.put(episode(5, "Alpha and Beta"));
+                    JSONObject corrected =
+                            new HotstarCatalog(r.db, f)
+                                    .resolve(new JSONObject(p.toString()).put("time", at - 10));
+                    check(
+                            corrected.getLong("trakt_episode_id") == 105
+                                    && corrected.getInt("episode") == 4
+                                    && corrected.getInt("trakt_episode") == 5
+                                    && corrected.optInt("episode_order_policy") >= 3
+                                    && "exact_title_season_order".equals(
+                                            corrected.optString("episode_match_method")),
+                            "Old numbering cache hid the canonical conjunction title");
+                    r.engine.observe(new JSONObject(p.toString()).put("time", at - 10), corrected);
+                    r.engine.observe(new JSONObject(p.toString()).put("time", at - 5), corrected);
+                    check(
+                            r.engine.active.getJSONObject("mapping").getLong("trakt_episode_id") == 105
+                                    && r.actions("stop") == 0,
+                            "Correction completed the wrong target or failed to replace it");
+                    boolean ambiguous = false;
+                    try {
+                        HotstarCatalog.seasonTitle(
+                                f.metadata,
+                                new JSONArray()
+                                        .put(episode(4, "Alpha & Beta"))
+                                        .put(episode(5, "Alpha and Beta")));
+                    } catch (IllegalArgumentException expected) {
+                        ambiguous = true;
+                    }
+                    check(ambiguous, "Equivalent conjunction titles selected an ambiguous slot");
                 });
         r.test(
                 "Hotstar ambiguous season titles fail closed",

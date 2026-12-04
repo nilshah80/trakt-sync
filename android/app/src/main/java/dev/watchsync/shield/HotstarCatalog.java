@@ -13,6 +13,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class HotstarCatalog {
+    static final int ORDER_POLICY = 3;
     interface Gateway {
         JSONObject title(String id) throws Exception;
 
@@ -143,7 +144,7 @@ final class HotstarCatalog {
                         .put(
                                 "User-Agent",
                                 "ShieldWatchSyncMetadataBot/0.1 (Googlebot-compatible; public"
-                                    + " metadata only)")
+                                        + " metadata only)")
                         .put("Accept", "text/html");
         Http.Reply reply = Http.call("https://www.hotstar.com/in/" + id, headers, null, 4_000_000);
         if (reply.code != 200) throw new IllegalStateException("Public catalog HTTP " + reply.code);
@@ -162,6 +163,8 @@ final class HotstarCatalog {
     }
 
     JSONObject verify(JSONObject mapping) throws Exception {
+        if ("hotstar_trakt".equals(mapping.optString("provider")))
+            return HotstarAssetCatalog.verify(mapping);
         if ("movie".equals(mapping.optString("media_type")))
             return HotstarMovieCatalog.verify(
                     publicTitle(mapping.getString("provider_id")), mapping);
@@ -230,10 +233,12 @@ final class HotstarCatalog {
 
     static boolean orderRecheck(JSONObject m) {
         return "exact_numbering_unique_show".equals(m.optString("episode_match_method"))
-                && m.optInt("episode_order_policy") < 2;
+                && m.optInt("episode_order_policy") < ORDER_POLICY;
     }
 
     JSONObject resolve(JSONObject point) throws Exception {
+        if (HotstarAssetCatalog.eligible(point))
+            return HotstarAssetCatalog.resolve(store, gateway, point);
         String id = point.optString("provider_id"), label = point.optString("title");
         double duration = point.optDouble("duration");
         Matcher match = Pattern.compile("S(\\d+)\\s+E(\\d+)\\s+(.+)").matcher(label);
@@ -370,7 +375,7 @@ final class HotstarCatalog {
                         store.review(
                                 point,
                                 "Known season numbering differs; title variant needs two exact"
-                                    + " adjacent anchors");
+                                        + " adjacent anchors");
                         continue;
                     }
                 }
@@ -403,9 +408,9 @@ final class HotstarCatalog {
                         .put(
                                 "provenance",
                                 "Native automatic public canonical episode + structured TV metadata"
-                                    + " + unique exact Trakt match")
+                                        + " + unique exact Trakt match")
                         .put("resolved_at", Store.now());
-        m.put("episode_order_policy", 2)
+        m.put("episode_order_policy", ORDER_POLICY)
                 .put("trakt_season", exact.get(0).getInt("season"))
                 .put("trakt_episode", exact.get(0).getInt("number"));
         EpisodeMatch.annotate(store, m, exact.get(0), matchMethod);

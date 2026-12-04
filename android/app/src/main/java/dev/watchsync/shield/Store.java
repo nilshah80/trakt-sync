@@ -24,11 +24,16 @@ class Store {
         db.execSQL("PRAGMA synchronous=FULL");
         db.execSQL("CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
         db.execSQL(
-                "CREATE TABLE IF NOT EXISTS mappings(provider_id TEXT PRIMARY KEY,value TEXT NOT NULL)");
+                "CREATE TABLE IF NOT EXISTS mappings(provider_id TEXT PRIMARY KEY,value TEXT NOT"
+                    + " NULL)");
         db.execSQL(
-                "CREATE TABLE IF NOT EXISTS reviews(provider_id TEXT PRIMARY KEY,reason TEXT,observed TEXT,updated REAL)");
+                "CREATE TABLE IF NOT EXISTS reviews(provider_id TEXT PRIMARY KEY,reason"
+                    + " TEXT,observed TEXT,updated REAL)");
         db.execSQL(
-                "CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY,viewing TEXT,action TEXT,episode_id INTEGER,progress REAL,status TEXT DEFAULT 'pending',attempts INTEGER DEFAULT 0,next_try REAL DEFAULT 0,created REAL,baseline TEXT,response TEXT)");
+                "CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY,viewing TEXT,action"
+                    + " TEXT,episode_id INTEGER,progress REAL,status TEXT DEFAULT"
+                    + " 'pending',attempts INTEGER DEFAULT 0,next_try REAL DEFAULT 0,created"
+                    + " REAL,baseline TEXT,response TEXT)");
         db.beginTransaction();
         try {
             java.util.HashSet<String> columns = new java.util.HashSet<>();
@@ -46,12 +51,25 @@ class Store {
                 db.execSQL("ALTER TABLE outbox ADD COLUMN media_title TEXT");
             if (!columns.contains("media_year"))
                 db.execSQL("ALTER TABLE outbox ADD COLUMN media_year INTEGER");
+            if (!columns.contains("history_only"))
+                db.execSQL("ALTER TABLE outbox ADD COLUMN history_only INTEGER NOT NULL DEFAULT 0");
+            if (!columns.contains("watched_at"))
+                db.execSQL("ALTER TABLE outbox ADD COLUMN watched_at REAL");
+            db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS catalog_completions(viewing TEXT PRIMARY KEY,"
+                        + " provider_id TEXT NOT NULL, value TEXT NOT NULL, status TEXT NOT NULL"
+                        + " DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, next_try REAL"
+                        + " NOT NULL DEFAULT 0)");
+            db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS catalog_completions_due ON"
+                        + " catalog_completions(status,next_try)");
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
         db.execSQL(
-                "CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,at REAL,kind TEXT,data TEXT)");
+                "CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,at REAL,kind TEXT,data"
+                    + " TEXT)");
     }
 
     static double now() {

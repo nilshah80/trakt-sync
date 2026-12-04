@@ -41,6 +41,15 @@ final class MediaTarget {
                 m.optInt("year"));
     }
 
+    static boolean available(JSONObject mapping) {
+        try {
+            mapping(mapping);
+            return true;
+        } catch (Exception unresolved) {
+            return false;
+        }
+    }
+
     static MediaTarget item(JSONObject item) throws Exception {
         String type = item.optString("media_type", "episode");
         return checked(

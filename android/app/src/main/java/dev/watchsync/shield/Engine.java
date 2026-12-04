@@ -18,6 +18,7 @@ final class Engine {
     String candidate = "";
     int count;
     double catalogBoundaryAt;
+    boolean catalogWritesAllowed = true;
 
     Engine(Store store) throws Exception {
         this.store = store;
@@ -75,6 +76,12 @@ final class Engine {
 
     private void queue(String action, boolean preserveOtherControls) throws Exception {
         if (active == null || action.equals(active.optString("last_action"))) return;
+        if (PendingCatalog.verified(active.getJSONObject("mapping"))) {
+            active.put("last_action", action)
+                    .put("last_control_source_time", active.optDouble("last_seen", Store.now()))
+                    .put("last_control_position", active.optDouble("position"));
+            return;
+        }
         if (!preserveOtherControls)
             store.db.execSQL(
                     "UPDATE outbox SET status='superseded' WHERE action!='stop' AND status IN"
@@ -111,6 +118,8 @@ final class Engine {
                 .put("end_reason", reason)
                 .put("ended_at", Store.now())
                 .put("coverage_percent", coverage());
+        if (qualifies && PendingCatalog.verified(active.getJSONObject("mapping")))
+            PendingCatalog.completed(store, active, catalogWritesAllowed);
         store.put("resume:" + active.getJSONObject("mapping").getString("provider_id"), active);
         previous = null;
         store.event(
@@ -158,6 +167,10 @@ final class Engine {
             JSONObject prior, JSONObject mapping, double duration, String title) {
         try {
             JSONObject old = prior.getJSONObject("mapping");
+            if (PendingCatalog.verified(old))
+                return PendingCatalog.compatible(old, mapping)
+                        && title.equals(old.optString("cast_title"))
+                        && Math.abs(duration - prior.getDouble("duration")) <= 1;
             MediaTarget a = MediaTarget.mapping(old), b = MediaTarget.mapping(mapping);
             return a.type.equals(b.type)
                     && a.id == b.id
@@ -198,6 +211,7 @@ final class Engine {
         JSONObject target = active;
         boolean archived =
                 target == null
+                        || !MediaTarget.available(target.getJSONObject("mapping"))
                         || !"episode"
                                 .equals(MediaTarget.mapping(target.getJSONObject("mapping")).type)
                         || target.getJSONObject("mapping").optLong("trakt_episode_id") != episodeId;
@@ -206,6 +220,7 @@ final class Engine {
             JSONArray rows = store.rows("SELECT value FROM kv WHERE key LIKE 'resume:%'");
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject prior = new JSONObject(rows.getJSONObject(i).getString("value"));
+                if (!MediaTarget.available(prior.getJSONObject("mapping"))) continue;
                 MediaTarget media = MediaTarget.mapping(prior.getJSONObject("mapping"));
                 double age = Store.now() - prior.optDouble("ended_at");
                 if (!"episode".equals(media.type)
@@ -335,14 +350,16 @@ final class Engine {
                     finish("catalog_unresolved_item_changed");
                     store.event(
                             "catalog_boundary_confirmed",
-                            MediaTarget.mapping(active.getJSONObject("mapping"))
-                                    .proof(
-                                            new JSONObject()
-                                                    .put("next_app", p.getString("app"))
-                                                    .put(
-                                                            "next_provider_id",
-                                                            p.getString("provider_id"))
-                                                    .put("progress", progress())));
+                            PendingCatalog.proof(
+                                    active.getJSONObject("mapping"),
+                                    new JSONObject()
+                                            .put("next_app", p.getString("app"))
+                                            .put(
+                                                    "next_provider_id",
+                                                    p.optString(
+                                                            "provider_id",
+                                                            p.optString("hotstar_asset_hash")))
+                                            .put("progress", progress())));
                 } else queue("pause");
                 return;
             }
@@ -361,12 +378,12 @@ final class Engine {
                     finish("verified_local_application_changed");
                     store.event(
                             "local_application_boundary_confirmed",
-                            MediaTarget.mapping(active.getJSONObject("mapping"))
-                                    .proof(
-                                            new JSONObject()
-                                                    .put("next_app", p.getString("app"))
-                                                    .put("progress", progress())
-                                                    .put("next_title_unresolved", true)));
+                            PendingCatalog.proof(
+                                    active.getJSONObject("mapping"),
+                                    new JSONObject()
+                                            .put("next_app", p.getString("app"))
+                                            .put("progress", progress())
+                                            .put("next_title_unresolved", true)));
                 } else queue("pause");
                 return;
             }
@@ -433,8 +450,22 @@ final class Engine {
             return;
         }
         if (active != null
+                && mapping != null
+                && PendingCatalog.compatible(active.getJSONObject("mapping"), mapping)
+                && MediaTarget.available(mapping)) {
+            active.put("mapping", mapping).put("last_action", JSONObject.NULL);
+            store.put("resume:" + pid, active);
+            store.event(
+                    "pending_catalog_identity_resolved",
+                    new JSONObject()
+                            .put("provider_id", pid)
+                            .put("episode_id", mapping.getLong("trakt_episode_id")));
+        }
+        if (active != null
                 && !active.optBoolean("ended")
                 && mapping != null
+                && !PendingCatalog.unresolved(mapping)
+                && !PendingCatalog.unresolved(active.getJSONObject("mapping"))
                 && pid.equals(active.getJSONObject("mapping").optString("provider_id"))) {
             JSONObject old = active.getJSONObject("mapping");
             MediaTarget before = MediaTarget.mapping(old), after = MediaTarget.mapping(mapping);
@@ -488,6 +519,17 @@ final class Engine {
                                 .put("method", "exact_title_season_order")
                                 .put("history_written_for_old_target", false));
             }
+        }
+        if (active != null
+                && mapping != null
+                && !pid.equals(active.getJSONObject("mapping").optString("provider_id"))
+                && HotstarAssetCatalog.sameViewing(active, p, mapping)) {
+            store.put("resume:" + active.getJSONObject("mapping").getString("provider_id"), null);
+            active.put("mapping", mapping);
+            if (active.optBoolean("ended")) store.put("resume:" + pid, active);
+            store.event(
+                    "hotstar_identity_route_changed",
+                    new JSONObject().put("episode_id", mapping.getLong("trakt_episode_id")));
         }
         confirm(pid + "|" + title + "|" + state.equals("IDLE"));
         if (active != null

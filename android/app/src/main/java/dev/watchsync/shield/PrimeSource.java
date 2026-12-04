@@ -39,6 +39,17 @@ final class PrimeSource {
         return local(local);
     }
 
+    JSONObject standby(JSONObject active, JSONObject saved, double now) throws Exception {
+        JSONObject known = LocalPlayback.checkpoint(active, saved, now);
+        if (known == null || !"Prime Video".equals(known.optString("app"))) return null;
+        JSONObject raw =
+                localPlayback.read(
+                        "com.amazon.amazonvideo.livingroom",
+                        "com.amazon.amazonvideo.livingroom.nvidia");
+        return LocalPlayback.terminal(
+                known, raw, raw == null ? null : local(raw), localPlayback.otherOwns, now);
+    }
+
     JSONObject local(JSONObject local) throws Exception {
         JSONObject point =
                 new JSONObject()

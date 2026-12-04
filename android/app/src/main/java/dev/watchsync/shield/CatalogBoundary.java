@@ -7,6 +7,7 @@ final class CatalogBoundary {
     static String app(JSONObject mapping) {
         String id = mapping.optString("provider_id");
         if (id.matches("[0-9]{8,12}")) return "JioHotstar";
+        if (id.matches("hotstar_trakt:[1-9][0-9]*")) return "JioHotstar";
         for (String[] pair :
                 new String[][] {
                     {"prime:", "Prime Video"},
@@ -54,6 +55,20 @@ final class CatalogBoundary {
                         || "Sony LIV".equals(app)
                         || "native_plex_matching_mediasession_and_pinned_cast".equals(source))
                 && !p.optBoolean("seek_available")) return "";
+        if ("JioHotstar".equals(app))
+            if (HotstarAssetCatalog.SOURCE.equals(source)) {
+                JSONObject meta = p.optJSONObject("hotstar_asset_metadata");
+                return meta != null
+                                && meta.optLong("episode_id") > 0
+                                && meta.optLong("show_id") > 0
+                                && !HotstarAssetCatalog.asset(p).isEmpty()
+                                && HotstarAssetCatalog.METHOD.equals(meta.optString("method"))
+                                && id.equals("hotstar_trakt:" + meta.optLong("episode_id"))
+                                && p.optString("hotstar_asset_hash")
+                                        .equals(meta.optString("asset_hash"))
+                        ? id
+                        : "";
+            }
         if ("JioHotstar".equals(app))
             return id.matches("[0-9]{8,12}")
                             && !p.optString("title").isEmpty()
@@ -145,8 +160,10 @@ final class CatalogBoundary {
     static String change(JSONObject active, JSONObject p) throws Exception {
         if (active == null
                 || active.optBoolean("ended")
-                || !"IDENTITY_HOLD".equals(p.optString("state"))
-                || !p.optBoolean("catalog_pending")) return "";
+                || !"IDENTITY_HOLD".equals(p.optString("state"))) return "";
+        String asset = HotstarSource.assetBoundary(active, p);
+        if (!asset.isEmpty()) return asset;
+        if (!p.optBoolean("catalog_pending")) return "";
         JSONObject mapping = active.getJSONObject("mapping");
         String priorApp = app(mapping), next = identity(p);
         if (priorApp.isEmpty()

@@ -22,6 +22,7 @@ final class NowPlayingLease {
     static boolean eligible(JSONObject active, String phase, boolean enabled, double now) {
         if (!enabled
                 || active == null
+                || !MediaTarget.available(active.optJSONObject("mapping"))
                 || active.optBoolean("ended")
                 || !"playing".equals(phase)
                 || !"PLAYING".equals(active.optString("state"))

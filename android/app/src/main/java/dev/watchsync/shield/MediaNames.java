@@ -8,6 +8,7 @@ final class MediaNames {
     static String normalized(String value) {
         return Normalizer.normalize(value, Normalizer.Form.NFC)
                 .toLowerCase(Locale.ROOT)
+                .replace("&", "and")
                 .replaceAll("[^\\p{L}\\p{N}_]", "");
     }
 }

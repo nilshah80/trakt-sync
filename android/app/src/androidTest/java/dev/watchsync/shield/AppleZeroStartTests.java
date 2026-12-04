@@ -70,6 +70,116 @@ final class AppleZeroStartTests {
 
     static void run(SelfTestRunner r) {
         r.test(
+                "Apple delayed startup accepts a reaffirmed original timeline and conservative 85"
+                        + " percent padding",
+                () -> {
+                    r.fresh();
+                    AppleTVSource source = new AppleTVSource(r.getTargetContext(), r.db, () -> {});
+                    source.rows = new JSONArray();
+                    source.zeroBoundaryAt = source.lastBoundaryAt = 1037;
+                    source.previous = local(1145).put("duration", 2317);
+                    JSONObject event =
+                            row().put("duration", 2317)
+                                    .put("asset_duration", 2549)
+                                    .put("engaged_at", 1029)
+                                    .put("account_read_at", 1150);
+                    JSONObject original =
+                            anchor(1150)
+                                    .put("position", 124)
+                                    .put("anchor_at", 1124)
+                                    .put("updated_elapsed_ms", 1124000);
+                    check(
+                            source.observeLocal(
+                                            local(1150).put("duration", 2317),
+                                            new JSONArray().put(event),
+                                            null,
+                                            original)
+                                    .optString("state")
+                                    .equals("IDENTITY_HOLD"),
+                            "One original-anchor sample acquired a startup identity");
+                    JSONObject p =
+                            source.observeLocal(
+                                    local(1155).put("duration", 2317),
+                                    new JSONArray().put(event),
+                                    null,
+                                    new JSONObject(original.toString()).put("read_at", 1155));
+                    check(
+                            "PLAYING".equals(p.optString("state"))
+                                    && p.optBoolean("progress_is_lower_bound")
+                                    && p.getJSONObject("apple_tv_metadata")
+                                                    .getDouble("content_offset_upper_bound")
+                                            == 239,
+                            "Published startup correction or previous-policy padding still blocked"
+                                    + " identity");
+                    JSONObject verified = p.getJSONObject("apple_tv_metadata");
+                    for (double raw : new double[] {0, 500, 2317})
+                        for (double prefix : new double[] {0, 116, 232})
+                            for (double jitter : new double[] {-5, 0, 5}) {
+                                double minimum =
+                                        source.point(
+                                                        local(1155)
+                                                                .put("duration", 2317)
+                                                                .put(
+                                                                        "position",
+                                                                        Math.max(0, raw + jitter)),
+                                                        verified)
+                                                .getDouble("position");
+                                double actual = Math.min(2317, Math.max(0, raw - prefix));
+                                check(
+                                        minimum <= actual,
+                                        "Reaffirmed startup overstated content progress");
+                            }
+                    double end =
+                            source.point(
+                                            local(1155).put("duration", 2317).put("position", 2317),
+                                            verified)
+                                    .getDouble("position");
+                    check(
+                            end >= 2317 * Engine.WATCHED_FRACTION && end < 2317,
+                            "Conservative startup cannot qualify at the current watched policy");
+                });
+        r.test(
+                "Apple reaffirmed startup still rejects old anchors real seeks stale proof and"
+                        + " excess padding",
+                () -> {
+                    for (String invalid :
+                            new String[] {
+                                "old_anchor",
+                                "forward",
+                                "rewind",
+                                "stale",
+                                "excess_padding",
+                                "event_lag"
+                            }) {
+                        JSONObject event =
+                                row().put("duration", 2317)
+                                        .put("asset_duration", 2549)
+                                        .put("engaged_at", 1029)
+                                        .put("account_read_at", 1150);
+                        JSONObject l = local(1150).put("duration", 2317);
+                        JSONObject a =
+                                anchor(1150)
+                                        .put("position", 124)
+                                        .put("anchor_at", 1124)
+                                        .put("updated_elapsed_ms", 1124000);
+                        if ("old_anchor".equals(invalid)) a = anchor(1150);
+                        if ("forward".equals(invalid)) {
+                            a.put("position", 224);
+                            l.put("position", 250);
+                        }
+                        if ("rewind".equals(invalid)) {
+                            a.put("position", 24);
+                            l.put("position", 50);
+                        }
+                        if ("stale".equals(invalid)) a.put("read_at", 1120);
+                        if ("excess_padding".equals(invalid)) event.put("asset_duration", 2700);
+                        if ("event_lag".equals(invalid)) event.put("engaged_at", 1040);
+                        check(
+                                select(event, l, a, 1037) == null,
+                                "Unsafe startup proof accepted: " + invalid);
+                    }
+                });
+        r.test(
                 "Apple calibrated event continuity follows the raw signed timestamp",
                 () -> {
                     JSONObject
@@ -152,7 +262,7 @@ final class AppleZeroStartTests {
                 });
         r.test(
                 "Apple signed clock uses current projected Android position rather than a leading"
-                    + " Cast sample",
+                        + " Cast sample",
                 () -> {
                     check(
                             PlaybackClocks.matchedLocal(1434.372, 89, 1431.4) == 1431.4,
@@ -244,7 +354,7 @@ final class AppleZeroStartTests {
                 });
         r.test(
                 "Apple continuous gap cannot directly retain an identity without fresh original"
-                    + " proof",
+                        + " proof",
                 () -> {
                     AppleTVSource s = acquire(r);
                     JSONObject p =

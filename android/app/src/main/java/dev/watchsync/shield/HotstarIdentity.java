@@ -140,7 +140,8 @@ final class HotstarIdentity {
                 || cast.optBoolean("ad_break")
                 || !cast.optBoolean("seek_available")
                 || cast.optString("session_id").isEmpty()
-                || !("PLAYING".equals(state) || "PAUSED".equals(state))
+                || !("PLAYING".equals(state) || "PAUSED".equals(state) || "BUFFERING".equals(state))
+                || "BUFFERING".equals(state) && !supplied.isEmpty()
                 || !Double.isFinite(now)
                 || !Double.isFinite(duration)
                 || duration <= 0

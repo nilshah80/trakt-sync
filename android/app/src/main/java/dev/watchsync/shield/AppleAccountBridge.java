@@ -125,6 +125,10 @@ final class AppleAccountBridge {
                         || "PAUSED".equals(local.optString("state")))
                 || !fresh(row, local.optDouble("time"))) return false;
         JSONObject accepted = programme.optJSONObject("apple_tv_metadata");
+        return sameCheckpoint(accepted, row);
+    }
+
+    static boolean sameCheckpoint(JSONObject accepted, JSONObject row) {
         if (accepted == null
                 || !accepted.optBoolean("account_event_bound")
                 || !AppleTVSource.identityAgrees(accepted, row)) return false;

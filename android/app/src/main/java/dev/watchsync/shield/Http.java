@@ -30,6 +30,10 @@ final class Http {
         budget.set(new Budget(16, 30000));
     }
 
+    static void beginCatalog(int requests, long milliseconds) {
+        budget.set(new Budget(requests, milliseconds));
+    }
+
     static void endCatalog() {
         budget.remove();
     }
@@ -68,11 +72,19 @@ final class Http {
         final int code;
         final String body;
         final int retryAfter;
+        final int pageCount;
+        final int itemCount;
 
         Reply(int c, String b, int retry) {
+            this(c, b, retry, -1, -1);
+        }
+
+        Reply(int c, String b, int retry, int pages, int items) {
             code = c;
             body = b;
             retryAfter = retry;
+            pageCount = pages;
+            itemCount = items;
         }
 
         JSONObject object() throws Exception {
@@ -143,8 +155,19 @@ final class Http {
                 payload == null ? 0 : payload.toString().getBytes(StandardCharsets.UTF_8).length);
         HttpsURLConnection c = (HttpsURLConnection) target.openConnection();
         c.setInstanceFollowRedirects(false);
-        c.setConnectTimeout(7000);
-        c.setReadTimeout(10000);
+        int remaining =
+                b == null
+                        ? 10000
+                        : (int)
+                                Math.max(
+                                        1,
+                                        Math.min(
+                                                10000,
+                                                b.deadline
+                                                        - android.os.SystemClock
+                                                                .elapsedRealtime()));
+        c.setConnectTimeout(Math.min(7000, remaining));
+        c.setReadTimeout(remaining);
         c.setRequestMethod(payload == null ? "GET" : "POST");
         try {
             if (headers != null) {
@@ -187,8 +210,22 @@ final class Http {
                             throw new IllegalStateException("Response too large");
                     }
                 }
+            int pages = -1;
+            int items = -1;
+            try {
+                pages = Integer.parseInt(c.getHeaderField("X-Pagination-Page-Count"));
+            } catch (NumberFormatException absent) {
+            }
+            try {
+                items = Integer.parseInt(c.getHeaderField("X-Pagination-Item-Count"));
+            } catch (NumberFormatException absent) {
+            }
             return new Reply(
-                    code, new String(bytes.toByteArray(), StandardCharsets.UTF_8), retrySeconds);
+                    code,
+                    new String(bytes.toByteArray(), StandardCharsets.UTF_8),
+                    retrySeconds,
+                    pages,
+                    items);
         } finally {
             c.disconnect();
         }

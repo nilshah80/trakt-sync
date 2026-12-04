@@ -20,6 +20,7 @@ General production readiness still requires broader device testing, the remainin
 - Trakt Now Playing, pause/resume handling, partial-stop handling, watched entries and guarded rewatch tracking.
 - Automatic episode and service transitions when the new identity can be verified.
 - Saved viewing state and a durable completion queue, with bounded retries and history reconciliation after API failures.
+- Verified Prime TV episodes missing from Trakt can retain their progress and completion locally, then submit history with the original watched time when a canonical Trakt match becomes available.
 - Background tracking, boot startup when enabled, and same-signer updates that preserve accounts and unfinished viewings.
 - Sony LIV ad holds; identity, clock and seek guards that prevent uncertain evidence from becoming watched progress.
 - Plex server-session observation, with webhooks and polling fallback.
@@ -126,6 +127,15 @@ After successful setup, tracking runs independently on the TV. Any Plex media se
 
 A watched entry requires **at least 85% trusted provider progress and an observed end or item/app boundary**. Pause alone does not mark watched. Resuming from another device is supported; observed coverage is diagnostic. Ads, unresolved seeks and ambiguous identity hold completion. The provider's playback duration drives progress; Trakt runtime is informational.
 
+In the **unreleased 0.5.16 source**, if a verified Prime TV episode has no Trakt
+entry yet, Watch Sync saves its viewing state without showing it in Trakt Now
+Playing. A qualified completion survives
+app/device restarts and is retried with increasing delays while native tracking is
+enabled. Once a canonical match is verified, its history is submitted using the
+original completion time, preserving whatever is currently playing. This pending-
+catalog path currently covers Prime TV episodes; other services and movies still
+require a resolved Trakt ID before their completion can be queued.
+
 For read-only diagnostics from a connected computer:
 
 ```sh
@@ -142,7 +152,7 @@ The monitor reads native status and requests an authenticated Trakt GET at most 
 - **ADB disconnected:** confirm the current network/debugging address and reconnect. This affects computer diagnostics; native tracking runs independently.
 - **New TV / app data reset:** repeat initial setup and provider sign-in. Encrypted sessions are bound to the app and device.
 - **Expired provider session:** use the relevant sign-in screen under **Streaming accounts** again. For revoked Trakt authorization, open **Set up / reconnect Trakt → Connect / reconnect Trakt** and authorize the same account again. Older 0.5.14 builds need the legacy computer recovery flow.
-- **Unknown Hotstar legacy item:** an asset without a canonical ID or independently learned binding stays untracked. A matching title/runtime alone is insufficient.
+- **Unknown Hotstar legacy episode:** without a canonical ID or independently learned binding, Watch Sync requires a complete Trakt search with one exact episode-title and season/episode match, then verifies that canonical episode. Ambiguous, incomplete or conflicting results stay untracked. Accepted results are cached per asset; no manual title mappings are needed. This fallback does not identify movies.
 - **Ad-supported playback:** Sony LIV ad holds are implemented, but every ad format is not certified. Prime ad-supported playback still needs live verification.
 
 Keep `.env`, `.state/`, `captures/`, generated builds and signing keys private. These paths are excluded by `.gitignore`.

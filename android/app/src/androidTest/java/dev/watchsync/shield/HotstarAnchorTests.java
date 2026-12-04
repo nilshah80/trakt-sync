@@ -313,7 +313,7 @@ final class HotstarAnchorTests {
                                     && m.getInt("trakt_episode") == 3
                                     && m.getString("episode_match_method")
                                             .equals("exact_numbering_verified_season_order")
-                                    && m.getInt("episode_order_policy") == 2
+                                    && m.getInt("episode_order_policy") == 3
                                     && m.getJSONArray("season_order_anchors").length() == 2,
                             "Derived order not recorded");
                     int calls = f.calls;

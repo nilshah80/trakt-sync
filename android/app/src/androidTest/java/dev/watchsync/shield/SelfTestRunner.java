@@ -318,6 +318,23 @@ public final class SelfTestRunner extends Instrumentation {
     }
 
     public void onStart() {
+        if ("hotstar".equals(scope)) {
+            HotstarTests.run(this);
+            HotstarOrderTests.run(this);
+            HotstarAnchorTests.run(this);
+            finishTests();
+            return;
+        }
+        if ("local-playback".equals(scope)) {
+            LocalPlaybackTests.run(this);
+            finishTests();
+            return;
+        }
+        if ("pending-catalog".equals(scope)) {
+            PendingCatalogTests.run(this);
+            finishTests();
+            return;
+        }
         if ("setup-auth-live".equals(scope) || "setup-auth-reopen".equals(scope)) {
             LiveSetupTests.run(this, "setup-auth-reopen".equals(scope));
             finishTests();
@@ -348,6 +365,9 @@ public final class SelfTestRunner extends Instrumentation {
         }
 
         if ("review".equals(scope)) {
+            PendingCatalogTests.run(this);
+            HotstarAssetCatalogTests.run(this);
+            HotstarAssetBoundaryTests.run(this);
             VaultAccountTests.run(this);
             LifecycleTests.run(this);
             PersistenceTests.run(this);
@@ -3493,6 +3513,9 @@ public final class SelfTestRunner extends Instrumentation {
         appleTests();
         HotstarTests.run(this);
         HotstarIdentityTests.run(this);
+        PendingCatalogTests.run(this);
+        HotstarAssetCatalogTests.run(this);
+        HotstarAssetBoundaryTests.run(this);
         HotstarOrderTests.run(this);
         HotstarAnchorTests.run(this);
         HistoryCatalogRepairTests.run(this);

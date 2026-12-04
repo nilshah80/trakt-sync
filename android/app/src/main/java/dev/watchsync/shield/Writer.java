@@ -45,6 +45,18 @@ final class Writer {
         return ids;
     }
 
+    static boolean sameWatchedAt(JSONObject item, JSONObject row) {
+        if (item.optInt("history_only") != 1) return true;
+        double expected = item.optDouble("watched_at");
+        try {
+            double actual =
+                    java.time.Instant.parse(row.getString("watched_at")).toEpochMilli() / 1000.0;
+            return Double.isFinite(expected) && expected > 0 && Math.abs(expected - actual) <= 2;
+        } catch (Exception invalid) {
+            return false;
+        }
+    }
+
     static boolean targetCleared(MediaTarget target, Http.Reply watching) throws Exception {
         if (watching.code == 204) return true;
         if (watching.code != 200) return false;
@@ -104,7 +116,8 @@ final class Writer {
         for (int i = 0; i < original.length(); i++) old.add(original.getString(i));
         JSONArray current = history(target), fresh = new JSONArray();
         for (int i = 0; i < current.length(); i++)
-            if (!old.contains("" + current.getJSONObject(i).getLong("id")))
+            if (!old.contains("" + current.getJSONObject(i).getLong("id"))
+                    && sameWatchedAt(item, current.getJSONObject(i)))
                 fresh.put(current.getJSONObject(i));
         if (fresh.length() == 1) {
             JSONObject proof =
@@ -112,17 +125,28 @@ final class Writer {
                             new JSONObject()
                                     .put("history_id", fresh.getJSONObject(0).getLong("id"))
                                     .put("reconciled", true));
+            if (item.optInt("history_only") == 1) proof.put("history_verified", true);
             store.db.beginTransaction();
             try {
                 store.update(id, "sent", -1, -1, proof.toString(), null);
+                PendingCatalog.deliveryResult(store, item, true);
                 NowPlayingVerifier.reconciledCompletion(store, item);
                 store.event("history_reconciled", proof);
                 store.db.setTransactionSuccessful();
             } finally {
                 store.db.endTransaction();
             }
-        } else if (Store.now() - item.getDouble("created") > 120)
-            store.update(id, "needs_review", -1, -1, "Ambiguous stop outcome; not retried", null);
+        } else if (Store.now() - item.getDouble("created") > 120) {
+            store.db.beginTransaction();
+            try {
+                store.update(
+                        id, "needs_review", -1, -1, "Ambiguous stop outcome; not retried", null);
+                PendingCatalog.deliveryResult(store, item, false);
+                store.db.setTransactionSuccessful();
+            } finally {
+                store.db.endTransaction();
+            }
+        }
     }
 
     void tick() throws Exception {
@@ -195,7 +219,39 @@ final class Writer {
             if (!fresh.getJSONObject(0).getString("status").equals("pending")) continue;
             if (action.equals("stop") && item.isNull("baseline")) {
                 try {
-                    String baseline = ids(history(target)).toString();
+                    JSONArray prior = history(target);
+                    if (item.optInt("history_only") == 1) {
+                        JSONArray matching = new JSONArray();
+                        for (int j = 0; j < prior.length(); j++)
+                            if (sameWatchedAt(item, prior.getJSONObject(j)))
+                                matching.put(prior.getJSONObject(j));
+                        if (matching.length() > 0) {
+                            JSONObject proof =
+                                    target.proof(
+                                            new JSONObject()
+                                                    .put("history_verified", matching.length() == 1)
+                                                    .put("reconciled", true)
+                                                    .put("existing_completion", true));
+                            if (matching.length() == 1)
+                                proof.put("history_id", matching.getJSONObject(0).getLong("id"));
+                            store.db.beginTransaction();
+                            try {
+                                store.update(
+                                        id,
+                                        matching.length() == 1 ? "sent" : "needs_review",
+                                        -1,
+                                        -1,
+                                        proof.toString(),
+                                        null);
+                                PendingCatalog.deliveryResult(store, item, matching.length() == 1);
+                                store.db.setTransactionSuccessful();
+                            } finally {
+                                store.db.endTransaction();
+                            }
+                            continue;
+                        }
+                    }
+                    String baseline = ids(prior).toString();
                     store.update(id, null, -1, -1, null, baseline);
                     item.put("baseline", baseline);
                 } catch (Exception e) {
@@ -204,8 +260,8 @@ final class Writer {
                 }
             }
             int attempts = item.optInt("attempts") + 1;
-            boolean historyOnly = false;
-            if (action.equals("stop")) {
+            boolean historyOnly = action.equals("stop") && item.optInt("history_only") == 1;
+            if (action.equals("stop") && !historyOnly) {
                 try {
                     Http.Reply remote = http.trakt("/users/me/watching", null, true);
                     if (!knownWatching(remote)) {
@@ -220,7 +276,16 @@ final class Writer {
                     continue;
                 }
             }
-            store.update(id, "sending", attempts, -1, null, null);
+            if (item.optInt("history_only") == 1) {
+                // Catalog/history availability may have deferred this row for hours.
+                // Reserve the existing crash-recovery state and readback window at
+                // submission; watched_at retains the original viewing's end time.
+                double submitted = Store.now();
+                store.db.execSQL(
+                        "UPDATE outbox SET status='sending',attempts=?,created=? WHERE id=?",
+                        new Object[] {attempts, submitted, id});
+                item.put("created", submitted);
+            } else store.update(id, "sending", attempts, -1, null, null);
             JSONObject payload = target.payload(item.getDouble("progress"));
             if (historyOnly) {
                 java.text.SimpleDateFormat format =
@@ -234,7 +299,10 @@ final class Writer {
                                         format.format(
                                                 new java.util.Date(
                                                         (long)
-                                                                (item.getDouble("created")
+                                                                (item.optDouble(
+                                                                                "watched_at",
+                                                                                item.getDouble(
+                                                                                        "created"))
                                                                         * 1000))));
                 payload = new JSONObject().put(target.plural(), new JSONArray().put(entry));
             }
@@ -264,7 +332,29 @@ final class Writer {
             } catch (Exception ignored) {
                 result = new JSONObject();
             }
-            if (historyOnly && reply.code == 201) {
+            if (historyOnly && (reply.code == 200 || reply.code == 201)) {
+                JSONObject missing = result.optJSONObject("not_found"),
+                        added = result.optJSONObject("added");
+                JSONArray rejected = missing == null ? null : missing.optJSONArray(target.plural());
+                JSONObject rejectedItem =
+                        rejected != null && rejected.length() == 1
+                                ? rejected.optJSONObject(0)
+                                : null;
+                if (added != null
+                        && added.optInt(target.plural(), -1) == 0
+                        && rejectedItem != null
+                        && rejectedItem.optJSONObject("ids") != null
+                        && rejectedItem.getJSONObject("ids").optLong("trakt") == target.id) {
+                    store.db.execSQL(
+                            "UPDATE outbox SET status='pending',next_try=?,baseline=NULL,response=?"
+                                + " WHERE id=?",
+                            new Object[] {
+                                Store.now() + 900,
+                                "Canonical target not yet writable in history",
+                                id
+                            });
+                    continue;
+                }
                 store.update(
                         id,
                         "uncertain",
@@ -324,6 +414,7 @@ final class Writer {
                     JSONObject active = store.get("active");
                     if (active != null
                             && !active.optBoolean("ended")
+                            && MediaTarget.available(active.optJSONObject("mapping"))
                             && "start".equals(active.optString("last_action"))
                             && !active.getString("viewing").equals(item.getString("viewing"))) {
                         store.db.execSQL(
