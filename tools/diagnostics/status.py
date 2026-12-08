@@ -30,10 +30,12 @@ def observation(status):
               isinstance(status[key], (str, bool, int, float, type(None)))}
     result["error_present"] = bool(status.get("error"))
     sections = {
-        "source": ("app", "state", "source", "provider_id", "title", "duration", "position", "ad_break", "hold_reason"),
+        "source": ("app", "state", "source", "provider_id", "title", "duration", "position", "ad_break", "hold_reason",
+                   "hotstar_asset_binding_verified", "hotstar_asset_hash"),
         "now_playing_verification": ("start_id", "reads", "matches", "misses", "repairs", "phase", "http_status", "complete"),
         "trakt_readback": ("at", "http_status", "phase", "read_only", "media_type", "media_id", "title", "show", "season", "episode"),
         "hotstar_identity": ("at", "phase", "stage", "error_type", "retry_at"),
+        "hotstar_account": ("at", "phase", "proof_samples", "last_refresh", "retry_at", "refresh_seconds", "requests", "response_bytes"),
         "internet_http": ("requests_since_process_start", "response_body_bytes", "request_payload_bytes"),
         "pending_catalog": ("pending", "queued", "needs_review", "shadow", "next_retry_at"),
         "cast_observer": ("app", "connected", "retry_at", "error"),

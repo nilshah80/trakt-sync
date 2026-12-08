@@ -68,7 +68,7 @@ class BuildLayoutTests(unittest.TestCase):
         self.assertTrue(any(s.get(NS + "name") == ".PlaybackAccess" for s in app.findall("service")))
 
     def test_instrumentation_uses_own_uid_and_no_runtime_components(self):
-        for reader in (None, "apple", "netflix"):
+        for reader in (None, "apple", "netflix", "hotstar"):
             with tempfile.TemporaryDirectory() as folder:
                 root = ET.parse(manifest(Path(folder), True, reader, True)).getroot()
             package = "dev.watchsync.shield.tests" + ("." + reader if reader else "")

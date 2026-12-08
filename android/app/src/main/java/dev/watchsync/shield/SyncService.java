@@ -93,6 +93,7 @@ public class SyncService extends Service {
     final Object signal = new Object();
     volatile boolean stopped, configurationChanged, powerTransition, checkTraktNowPlaying;
     volatile boolean importConfiguration, configurePlexWebhooks, checkPlexWebhooks;
+    volatile boolean checkHotstarAccount;
     volatile long manualEpisodeId, historyRepairStopId;
     volatile double screenOffAt;
     Store store;
@@ -134,6 +135,10 @@ public class SyncService extends Service {
             checkPlexWebhooks = true;
         if (intent != null && "dev.watchsync.CHECK_TRAKT_NOW_PLAYING".equals(intent.getAction()))
             checkTraktNowPlaying = true;
+        if (intent != null
+                && "dev.watchsync.CHECK_HOTSTAR_ACCOUNT".equals(intent.getAction())
+                && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)
+                        != 0) checkHotstarAccount = true;
         if (intent != null && "dev.watchsync.MARK_WATCHED".equals(intent.getAction()))
             manualEpisodeId = intent.getLongExtra("episode_id", 0);
         if (intent != null
@@ -396,6 +401,14 @@ public class SyncService extends Service {
                     checkPlexWebhooks = false;
                     webhooks.diagnose();
                 }
+                if (checkHotstarAccount) {
+                    checkHotstarAccount = false;
+                    try {
+                        getContentResolver().call(HotstarAccountBridge.URI, "refresh", null, null);
+                    } catch (RuntimeException unavailable) {
+                        store.event("hotstar_account_check_unavailable", new JSONObject());
+                    }
+                }
                 webhooks.ensure();
                 JSONObject config = vault.get();
                 boolean ready = !config.optString("access_token").isEmpty(),
@@ -596,7 +609,8 @@ public class SyncService extends Service {
                                     cast.app,
                                     localOwner,
                                     primeSource::pollLocal,
-                                    hotstarSource::pollLocal);
+                                    hotstarSource::pollLocal,
+                                    sonySource::pollLocal);
                     boolean explicitApple =
                             point != null && "Apple TV".equals(point.optString("app"));
                     serverPlex =
@@ -615,7 +629,8 @@ public class SyncService extends Service {
                                         reported,
                                         localOwner,
                                         primeSource::pollLocal,
-                                        hotstarSource::pollLocal);
+                                        hotstarSource::pollLocal,
+                                        sonySource::pollLocal);
                         if (point != reported) serverPlex = false;
                         if (point != null && "com.netflix.ninja".equals(point.optString("app"))) {
                             point = netflixSource.poll();
@@ -686,6 +701,8 @@ public class SyncService extends Service {
                                     retryAfter = Http.catalogRetryAfter();
                                     Http.endCatalog();
                                 }
+                                if (mapping == null && HotstarAssetCatalog.eligible(point))
+                                    hotstarSource.catalogUnresolved(point);
                                 if (mapping == null || PendingCatalog.unresolved(mapping)) {
                                     double delay =
                                             catalogRetries.failed(
@@ -699,6 +716,10 @@ public class SyncService extends Service {
                                                     .put("retry_seconds", delay));
                                 } else catalogRetries.success(resolutionKey);
                             }
+                        }
+                        if (mapping == null && HotstarAssetCatalog.eligible(point)) {
+                            JSONObject recovered = hotstarSource.accountFallback(point);
+                            if (recovered != null) point = recovered;
                         }
                         if (mapping == null && "Prime Video".equals(point.optString("app")))
                             mapping = primeCatalog.cachedPlayback(point);
@@ -728,6 +749,13 @@ public class SyncService extends Service {
                     }
                 }
                 watchingVerifier.tick(engine, phase, interactive && execute && checked);
+                if (watchingVerifier.state != null
+                        && watchingVerifier.state.has("repair_source_time")
+                        && engine.active != null
+                        && "native_plex_bound_server_session"
+                                .equals(engine.active.optString("source")))
+                    plexServer.confirmAfter(
+                            watchingVerifier.state.getDouble("checked_at"), Store.now());
                 lease.tick(engine, phase, interactive && execute && checked);
                 if (checked) {
                     writer.tick();
@@ -846,6 +874,7 @@ public class SyncService extends Service {
                                         .getInt("count"));
         s.put("history_repair", store.get(HistoryCatalogRepair.KEY));
         s.put("hotstar_identity", store.get("hotstar_identity_status"));
+        s.put("hotstar_account", store.get("hotstar_account_status"));
         s.put(
                 "writer_ready",
                 vault.execute() && preflight != null && preflight.optBoolean("ready"));
@@ -948,9 +977,9 @@ public class SyncService extends Service {
                                                         : phase.equals("setup_required")
                                                                 ? "Setup required"
                                                                 : "Watching for Netflix,"
-                                                                      + " JioHotstar, Sony LIV,"
-                                                                      + " Prime Video, Plex or"
-                                                                      + " Apple TV playback";
+                                                                        + " JioHotstar, Sony LIV,"
+                                                                        + " Prime Video, Plex or"
+                                                                        + " Apple TV playback";
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
                 .notify(1, notification(note));
     }

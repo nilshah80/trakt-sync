@@ -265,6 +265,17 @@ final class HotstarIdentityTests {
                     JSONObject point = source.poll(supplied(14, 1000, 30).put("title", TITLE14));
                     source.remember(point, mapping(14), () -> new JSONArray().put(local(14, 30)));
                     check(
+                            point.optBoolean("hotstar_asset_binding_verified")
+                                    && HotstarIdentity.key(HotstarIdentity.asset(ASSET14))
+                                            .equals(
+                                                    "hotstar_asset:"
+                                                            + point.optString("hotstar_asset_hash"))
+                                    && r.db.get(
+                                                    "hotstar_asset:"
+                                                            + point.getString("hotstar_asset_hash"))
+                                            != null,
+                            "Saved binding cannot be verified from the current source");
+                    check(
                             identity.recover(ASSET14, TITLE14, cast(14, 1010, 40)) != null,
                             "Verified rich identity did not learn asset");
                 });
@@ -285,13 +296,17 @@ final class HotstarIdentityTests {
                         HotstarIdentity identity = new HotstarIdentity(r.db, id -> metadata(14));
                         HotstarSource source = new HotstarSource(null, identity);
                         JSONObject point =
-                                source.poll(supplied(14, 1000, 30).put("title", TITLE14));
+                                source.poll(supplied(14, 1000, 30).put("title", TITLE14))
+                                        .put("hotstar_asset_binding_verified", true)
+                                        .put("hotstar_asset_hash", "stale");
                         source.remember(point, mapping(14), () -> locals);
                         check(
                                 r.db.rows("SELECT key FROM kv WHERE key LIKE 'hotstar_asset:%'")
-                                                .length()
-                                        == 0,
-                                "Conflicting local session learned a binding");
+                                                        .length()
+                                                == 0
+                                        && !point.optBoolean("hotstar_asset_binding_verified")
+                                        && !point.has("hotstar_asset_hash"),
+                                "Conflicting local session saved or reported a binding");
                     }
                 });
         r.test(

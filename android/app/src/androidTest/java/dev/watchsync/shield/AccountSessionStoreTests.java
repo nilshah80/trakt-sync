@@ -52,6 +52,68 @@ final class AccountSessionStoreTests {
 
     static void run(SelfTestRunner r) {
         r.test(
+                "Hotstar vault is encrypted and relinking fences stale reader updates",
+                () ->
+                        isolated(
+                                r,
+                                c -> {
+                                    AccountSessionStore h = new AccountSessionStore(c, "hotstar");
+                                    JSONObject value =
+                                            session("")
+                                                    .put(
+                                                            "headers",
+                                                            new JSONObject()
+                                                                    .put(
+                                                                            "x-hs-usertoken",
+                                                                            "fixture-account-token-long-enough-to-save")
+                                                                    .put(
+                                                                            "x-hs-device-id",
+                                                                            "fixture-device-123"))
+                                                    .put(
+                                                            "session_generation",
+                                                            UUID.randomUUID().toString());
+                                    check(
+                                            AccountSessionStore.validSession("hotstar", value),
+                                            "Valid Hotstar session rejected");
+                                    h.save(value);
+                                    check(
+                                            h.configured()
+                                                    && !new String(
+                                                                    Files.readAllBytes(
+                                                                            h.sessionFile()
+                                                                                    .toPath()),
+                                                                    StandardCharsets.ISO_8859_1)
+                                                            .contains("fixture-account-token"),
+                                            "Account token stored in plaintext");
+                                    JSONObject replacement =
+                                            new JSONObject(value.toString())
+                                                    .put(
+                                                            "session_generation",
+                                                            UUID.randomUUID().toString());
+                                    h.save(replacement);
+                                    boolean rejected = false;
+                                    try {
+                                        h.update("", value.getString("session_generation"), value);
+                                    } catch (InterruptedException expected) {
+                                        rejected = true;
+                                    }
+                                    check(
+                                            rejected
+                                                    && h.load()
+                                                            .getString("session_generation")
+                                                            .equals(
+                                                                    replacement.getString(
+                                                                            "session_generation")),
+                                            "Old reader restored a prior profile/session");
+                                    replacement
+                                            .getJSONObject("headers")
+                                            .put("x-hs-usertoken", "bad\r\nheader");
+                                    check(
+                                            !AccountSessionStore.validSession(
+                                                    "hotstar", replacement),
+                                            "Unsafe token accepted");
+                                }));
+        r.test(
                 "Account saves isolate provider vaults and preserve existing links",
                 () ->
                         isolated(

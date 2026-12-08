@@ -23,9 +23,12 @@ class DiagnosticTests(unittest.TestCase):
 
     def test_observation_keeps_typed_identity_without_private_payload(self):
         raw = {"phase": "playing", "media_type": "movie", "media_id": 42, "vault": {"token": "PRIVATE"},
-               "source": {"title": "Film", "uri": "PRIVATE", "netflix_metadata": {"cookie": "PRIVATE"}}}
+               "source": {"title": "Film", "uri": "PRIVATE", "netflix_metadata": {"cookie": "PRIVATE"},
+                          "hotstar_asset_binding_verified": True, "hotstar_asset_hash": "a" * 64}}
         clean = observation(raw)
         self.assertEqual((clean["media_type"], clean["media_id"]), ("movie", 42))
+        self.assertTrue(clean["source"]["hotstar_asset_binding_verified"])
+        self.assertEqual(clean["source"]["hotstar_asset_hash"], "a" * 64)
         self.assertNotIn("PRIVATE", json.dumps(clean))
 
     def test_receipts_preserve_verified_history_only(self):

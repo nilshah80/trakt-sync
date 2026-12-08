@@ -90,7 +90,8 @@ final class CatalogBoundary {
         if ("Sony LIV".equals(app))
             return p.optString("asset_stem").matches("(?i)Show_.+_Ep[0-9]+")
                             && id.equals("sony:" + p.optString("asset_stem"))
-                            && "native_media_session_and_cast".equals(source)
+                            && ("native_media_session_and_cast".equals(source)
+                                    || SonySource.LOCAL_SOURCE.equals(source))
                     ? id
                     : "";
         if ("Netflix".equals(app)) {

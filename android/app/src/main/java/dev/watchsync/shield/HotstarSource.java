@@ -25,6 +25,7 @@ final class HotstarSource {
     final Context context;
     final HotstarIdentity identity;
     final LocalPlayback localPlayback;
+    final HotstarAccountBridge account;
     JSONObject programme;
     boolean held;
 
@@ -36,6 +37,28 @@ final class HotstarSource {
         context = c;
         identity = i;
         localPlayback = new LocalPlayback(c);
+        account = c == null || i == null ? null : new HotstarAccountBridge(c, i.store, i);
+    }
+
+    void catalogUnresolved(JSONObject point) {
+        if (account != null) account.unresolved(point);
+    }
+
+    JSONObject accountFallback(JSONObject point) throws Exception {
+        if (account == null || !HotstarAccountBridge.eligible(point, account.failedAsset))
+            return null;
+        JSONObject raw = localPlayback.read("in.startv.hotstar");
+        if (raw == null
+                || !raw.optString("hold_reason").isEmpty()
+                || raw.optBoolean("ad_break")
+                || raw.optInt("state_code", -1) != PlaybackState.STATE_PLAYING) return null;
+        try {
+            return account.recover(raw, point) ? local(raw) : null;
+        } catch (InterruptedException stopped) {
+            throw stopped;
+        } catch (Exception unavailable) {
+            return null;
+        }
     }
 
     JSONObject pollLocal() throws Exception {
@@ -340,6 +363,8 @@ final class HotstarSource {
         if (identity == null
                 || "movie".equals(mapping.optString("media_type"))
                 || !"native_hotstar_pinned_cast".equals(point.optString("source"))) return;
+        point.remove("hotstar_asset_binding_verified");
+        point.remove("hotstar_asset_hash");
         JSONArray locals = sessions.read();
         JSONObject match = null;
         for (int i = 0; i < locals.length(); i++) {
@@ -359,12 +384,18 @@ final class HotstarSource {
                             point.optString("state"), local.optInt("state_code"))) return;
             match = local;
         }
-        if (match != null)
-            identity.bind(
-                    match.optString("uri"),
-                    point.optString("title"),
-                    point,
-                    mapping.optJSONObject("public_catalog_metadata"));
+        if (match != null
+                && identity.bind(
+                        match.optString("uri"),
+                        point.optString("title"),
+                        point,
+                        mapping.optJSONObject("public_catalog_metadata")))
+            point.put("hotstar_asset_binding_verified", true)
+                    .put(
+                            "hotstar_asset_hash",
+                            CastAuth.hash(
+                                    HotstarIdentity.asset(match.optString("uri"))
+                                            .getBytes(StandardCharsets.UTF_8)));
     }
 
     JSONObject poll(JSONObject cast, LocalSessions sessions) throws Exception {

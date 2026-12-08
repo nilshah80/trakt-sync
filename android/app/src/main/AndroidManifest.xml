@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.watchsync.shield" android:versionCode="114" android:versionName="0.5.16">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.watchsync.shield" android:versionCode="129" android:versionName="0.5.16">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -19,10 +19,13 @@
     <activity android:name=".SetupActivity" android:exported="false"/>
     <activity android:name="dev.watchsync.netflix.SignInActivity" android:exported="false" android:process=":netflix_signin" android:windowSoftInputMode="adjustResize"/>
     <activity android:name="dev.watchsync.apple.SignInActivity" android:exported="false" android:process=":apple_signin" android:windowSoftInputMode="adjustResize"/>
+    <activity android:name="dev.watchsync.hotstar.SignInActivity" android:exported="false" android:process=":hotstar_signin" android:windowSoftInputMode="adjustResize"/>
     <service android:name="dev.watchsync.netflix.ReadService" android:exported="false" android:process=":netflix_reader" android:stopWithTask="false"/>
     <service android:name="dev.watchsync.apple.ReadService" android:exported="false" android:process=":apple_reader" android:stopWithTask="false"/>
+    <service android:name="dev.watchsync.hotstar.ReadService" android:exported="false" android:process=":hotstar_reader" android:stopWithTask="false"/>
     <provider android:name="dev.watchsync.netflix.AccountProvider" android:authorities="dev.watchsync.shield.accounts.netflix" android:exported="false" android:process=":netflix_reader"/>
     <provider android:name="dev.watchsync.apple.AccountProvider" android:authorities="dev.watchsync.shield.accounts.apple" android:exported="false" android:process=":apple_reader"/>
+    <provider android:name="dev.watchsync.hotstar.AccountProvider" android:authorities="dev.watchsync.shield.accounts.hotstar" android:exported="false" android:process=":hotstar_reader"/>
     <service android:name=".SyncService" android:exported="true" android:permission="android.permission.DUMP" android:stopWithTask="false"/>
     <service android:name=".PlaybackAccess" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter></service>
     <service android:name=".ApplePlayerLabelService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:label="Apple TV playback metadata">

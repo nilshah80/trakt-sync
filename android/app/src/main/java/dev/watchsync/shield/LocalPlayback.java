@@ -26,7 +26,12 @@ final class LocalPlayback {
     }
 
     static JSONObject prefer(
-            JSONObject point, String receiver, String owner, Reader prime, Reader hotstar)
+            JSONObject point,
+            String receiver,
+            String owner,
+            Reader prime,
+            Reader hotstar,
+            Reader sony)
             throws Exception {
         if (eligible(point, receiver, "Prime Video")) {
             JSONObject local = prime.read();
@@ -34,6 +39,10 @@ final class LocalPlayback {
         }
         if (eligible(point, receiver, "JioHotstar")) {
             JSONObject local = hotstar.read();
+            if (maySelect(local, owner)) point = local;
+        }
+        if (eligible(point, receiver, "Sony LIV")) {
+            JSONObject local = sony.read();
             if (maySelect(local, owner)) point = local;
         }
         return point;
@@ -49,7 +58,8 @@ final class LocalPlayback {
 
     /** Handle an active Android player reported by the Plex ownership probe. */
     static JSONObject reportedPlayer(
-            JSONObject point, String owner, Reader prime, Reader hotstar) throws Exception {
+            JSONObject point, String owner, Reader prime, Reader hotstar, Reader sony)
+            throws Exception {
         if (point == null
                 || point.optString("app").isEmpty()
                 || Engine.supported(point.optString("app"))
@@ -58,7 +68,7 @@ final class LocalPlayback {
             return point;
         // The caller has a fresh package from the local Plex ownership probe.
         // Only the normal exact local adapter may turn it into playback evidence.
-        return prefer(point, "", owner, prime, hotstar);
+        return prefer(point, "", owner, prime, hotstar, sony);
     }
 
     static boolean displaced(int state, boolean competing) {
@@ -207,6 +217,9 @@ final class LocalPlayback {
                 .put("ad_break", metadata.getLong("android.media.metadata.ADVERTISEMENT") == 1)
                 .put("duration", metadata.getLong(MediaMetadata.METADATA_KEY_DURATION) / 1000.0)
                 .put("title", metadata.getString(MediaMetadata.METADATA_KEY_TITLE))
+                .put(
+                        "display_subtitle",
+                        metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE))
                 .put("uri", metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_URI))
                 .put("media_id", metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID))
                 .put(

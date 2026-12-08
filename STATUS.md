@@ -1,6 +1,6 @@
 # Watch Sync status
 
-Updated **4 December 2026**. Development build: **0.5.16, debuggable, versionCode 114**.
+Updated **8 December 2026**. Development build: **0.5.16, debuggable, versionCode 129**.
 The published technical beta remains **0.5.15**.
 The earlier same-signer update restarted tracking automatically. Existing Trakt readiness
 and receiver identity were preserved; certificate renewal used the enrolled key.
@@ -59,11 +59,11 @@ stable-release readiness.
 
 | Service | Implemented media | Live cases verified | Verification still pending |
 | --- | --- | --- | --- |
-| JioHotstar | Regular numbered TV; explicitly classified movies | Core controls, standby/resume, TV completion/transitions, numbering corrections; local bound-asset resume and known-item completion with an unidentified successor; movie resume/Now Playing and FINISHED completion | Rich-Cast asset-binding enrollment/restart; live cold unique-search acquisition and later completion/autoplay; search-index omissions/ambiguity; broader cold starts/rewatches, movie controls/lifecycle and lost-terminal/outage variants |
+| JioHotstar | Regular numbered TV; explicitly classified movies; optional final account fallback for legacy TV assets | Core controls, standby/resume, TV completion/transitions, numbering corrections; rich-Cast and cold account-based asset enrollment, local-only bound-asset resume and known-item completion with an unidentified successor; native account sign-in and advancing metadata correlated to local playback; movie resume/Now Playing and FINISHED completion | Account-enrolled viewing completion/autoplay and restart variants; relink/expiry/rate-limit lifecycle; live cold unique-search acquisition; search-index omissions/ambiguity; broader cold starts/rewatches, movie controls/lifecycle and lost-terminal/outage variants |
 | Netflix | Regular numbered TV; explicitly classified movies | TV identity, controls, partial stops, later resume, completion and repeated same-season transitions; movie identity/Now Playing, below-threshold partial stops, later resumes, movie↔TV handoffs and qualifying local-session-end completion | Broader seeks/pause/buffering/lifecycle on current reader modes; clean season-boundary autoplay, long outages, expiry/revocation and concurrent profiles/devices; movie ordinary control timing, natural end-screen, rewatch and restart/standby variants |
 | Prime Video | Regular TV; movies with explicit original-edition fallback; durable pending-catalog TV completions | Exact GTI identity, pause/resume, seeking, partial stop/later resume, standby/wake, TV completion/rewatch/transitions; movie identity/Now Playing, partial clearing and translated-edition matching | Live missing-catalog completion and later delivery; one-shot/seek-near-end completion; movie full controls/completion/rewatch/lifecycle; broader editions and ad-supported playback; profile filtering is not implemented |
 | Plex | Regular TV and movies through a linked owned server | Bound sessions, real playback webhooks, 60-second safety reads and polling fallback; TV controls, seeking, natural completion and automatic transitions; movie identity/Now Playing and partial handoff | Lost/delayed/reordered real callbacks, extended outage/standby and rounded terminal clocks; movie controls/later resume/completion/rewatch; managed-user filtering is not implemented |
-| Sony LIV | Regular TV with absolute-order proof and ad holds | Automatic episode matching, repeated ad holds/resumes excluding ad coverage, qualified TV rewatch on exit | Next-episode Trakt start, standalone end card, other/missing ad signals, larger cold catalogs, broader order/lifecycle; movies are not implemented |
+| Sony LIV | Regular TV through local or matching Cast metadata, with absolute-order proof and ad holds | Automatic episode matching, repeated Cast ad holds/resumes excluding ad coverage, qualified TV rewatch on exit; local-only numbered episode acquisition after a non-seekable hold with two matching Trakt checks | Full local ad-cycle/completion/autoplay checks, standalone end card, other/missing ad signals, larger cold catalogs, broader order/lifecycle; movies are not implemented |
 | Apple TV | Regular TV; signed canonical movies | Earlier identity/control cases, warm recovery, saved-position resume behind retained Cast and automatic IDLE completion; new-season acquisition and a fast same-season completion/autoplay with signed evidence and the existing diagnostic grant; successor pause/resume; movie identity/Now Playing and qualified app-handoff completion | Standalone hidden-controls PAUSED end-screen completion; repeated autoplay and pause/resume on the latest correction, broader cold/new-show acquisition including without optional grants, unassisted seek/restart recovery, ordinary-pause safety, isolated movie resume, standalone movie end/rewatch and account/lifecycle variants |
 
 Jellyfin remains an external integration; Watch Sync ignores its playback.
@@ -71,6 +71,94 @@ Use one TV writer per Trakt account. Simultaneous-device/profile discrimination
 is not guaranteed. All six services have live coverage **only in India**, on
 **NVIDIA Shield / Android 11**. Other regions and Cast-enabled TVs are unverified;
 devices without a local Cast receiver are unsupported.
+
+## Sony LIV without Cast playback
+
+Sony LIV published an advancing local media session while the Cast receiver had
+no active application. The adapter required Cast metadata and never entered
+catalog resolution. A second independent guard rejected the provider's current
+manifest CDN authority before it could extract the existing episode asset stem.
+
+The correction adds Sony to the shared exclusive-local-player route, including
+fresh package handoffs reported by the Plex ownership probe. It reads the raw
+published content position, series label and bundle, strips the media URL, then
+uses the existing public asset/catalog/order verification and shared writer.
+The explicitly observed HTTPS CDN is allowed; unrelated CDN hosts, misleading
+authorities, credentials, unusual ports and encoded/malformed filenames are not.
+No account, manual mapping, clock projection or additional polling loop is added.
+
+Ad flags and missing seek capability hold progress before terminal handling.
+An explicit local stopped state may reuse only a recent, unheld matching
+asset/session/series/runtime checkpoint, with no increase in progress. Missing
+session data alone stays held. Ordinary pauses and conflicting/competing sources
+cannot create watched history.
+
+The CDN regression reproduced the previous rejection. Grouped isolated cases
+passed for local acquisition/routing, URL removal, ad/non-seekable holds,
+resume/pause and qualified terminals, alongside the full shared native and
+computer-tool regressions. The same-signer debuggable update is deployed; all
+encrypted account files and the running streaming-player process were preserved.
+The native source held an initially non-seekable interval, then independently
+matched the numbered episode and received an accepted Trakt start after content
+playback became seekable. Both initial and settled authenticated Now Playing
+checks matched without a repair while the local content clock continued advancing.
+A complete new local ad cycle and local completion/autoplay remain separate live
+verification.
+
+## Prime season-year selection
+
+A verified first-season episode stayed awaiting catalog because Prime's season
+release year differed from Trakt's original series year. The adapter incorrectly
+used that storefront year to filter exact-name show candidates, preventing the
+existing canonical-numbering fallback from matching alternate episode titles.
+
+Prime TV now keeps the value as informational `season_release_year` and uses the
+shared exact-name candidate selector. Canonical GTI/season membership, episode
+coordinates and unique-match guards remain in force. Same-name remakes cannot use
+the alternate-title fallback to choose a series. Movie year matching is unchanged.
+Old pending TV metadata can resolve without refetching or retaining its misleading
+series-year field, and promotion uses the existing viewing and delivery state.
+
+The isolated regression reproduced the failure. Focused cases passed for fresh
+and saved pending identities, ambiguous remakes and movie/canonical safeguards.
+The full shared regressions and repository checks passed. The same-signer update
+is deployed; all encrypted account files and the active streaming-player process
+were preserved. The existing pending viewing promoted to the correct canonical
+episode with its progress/coverage intact and passed authenticated Trakt Now
+Playing readback, including two matching initial/settled checks without a repair.
+Completion and broader distribution/remake variants remain
+separate live verification.
+
+## Accepted-start Now Playing recovery
+
+A live Plex successor was identified correctly, received its play webhook and had
+an accepted Trakt start. A later Trakt GET returned no current item. The verifier
+had spent its final ordinary read detecting that absence, leaving no second GET
+to authorize its existing guarded repair. The prior episode's watched history
+was already verified; identity, webhook delivery and authorization were ready.
+
+The verifier now reserves exactly one additional confirmation when the last
+ordinary read is the first missing result. This also resumes that precise exhausted
+checkpoint after an update. It retains two absent GETs, a later fresh playing
+source, existing retry/rate-limit gates and the two-repair limit. Failed or foreign
+readbacks, paused/held/ended playback and exhausted reservations stay closed.
+Plex can request one authenticated session snapshot after confirmed absence,
+then returns to its normal cadence; it does not wait sixty seconds for evidence
+whose repair window is thirty seconds. No clock projection, progress, coverage or
+history is manufactured.
+
+An isolated regression reproduced the old refusal; focused and shared checks
+cover the reserve, worker updates, bounded failures, other remote players and
+one-shot PMS scheduling. The same-signer update is deployed; encrypted account
+files, the streaming-player process and unfinished viewing were preserved. Native
+startup resubmitted the same viewing's current position, followed by two matching
+Trakt checks including the settled read. The specific reserved repair did not
+trigger in that recovery because startup supplied a new accepted start. A fresh
+live disappearance after deployment remains pending verification of that path.
+The unchanged build subsequently completed that viewing with verified watched
+history, acquired its successor automatically and passed both initial and settled
+Trakt checks without another repair or player action. This verifies a selected
+Plex completion/autoplay cycle; broader outage and callback variants remain open.
 
 ## Playback without an active Cast application
 
@@ -183,7 +271,8 @@ and runtime checks remain unchanged. Arbitrary, nested and encoded prefixes,
 untrusted origins and asset/query substitutions stay rejected. Focused provider,
 full native and computer-tool regressions passed. Live canonical acquisition
 passed; the season-order correction below then confirmed the correct Trakt target.
-Natural completion after these corrections remains pending.
+Natural completion after these corrections passed history verification. Broader
+canonical-path acquisition and transition variants remain pending.
 
 ## Hotstar conjunction spelling and season order
 
@@ -200,7 +289,107 @@ Focused Hotstar/order/anchor, full native and computer-tool checks passed. The
 same-signer debuggable update preserved encrypted accounts and the active player
 process. The live viewing was retargeted without queuing completion for the
 superseded episode, and two fresh Trakt checks matched the corrected target.
-Natural completion and subsequent transitions on this correction remain pending.
+Natural completion passed history verification on the corrected target. The next
+legacy asset remained held when its canonical identity was unavailable; this is
+separate from the canonical-path and numbering corrections.
+
+## Hotstar Cast asset-binding verification
+
+Rich Cast identity acquired an otherwise unresolved legacy episode and passed
+authenticated Trakt Now Playing checks. A simultaneous local Hotstar session
+published the same legacy asset, label and runtime. Playback resumed with the TV
+remote and remained tracked, but rich Cast metadata was still available, so that
+resume alone does not establish local-only fallback acquisition.
+
+Current-source diagnostics now expose a binding confirmation and asset hash only
+after the existing enrollment call saves or verifies the matching binding. No
+stream URI, account payload, new polling or matching rule is added. Conflicting
+or ambiguous local evidence clears stale confirmation fields. The grouped
+counterfactual reproduced missing/stale diagnostics. Corrected focused/full native,
+computer-tool, repository and APK checks passed. The same-signer debuggable update
+preserved all encrypted account files and the streaming-player process. Its fresh
+worker confirmed the saved binding for the previously unresolved asset, and the
+TV-remote resume passed authenticated Trakt checks. A subsequent fresh worker
+also recovered a learned asset during local-only playback with no active Cast
+application and passed two matching Trakt checks. Full device restart and broader
+asset variants remain separate live cases. The historical
+`hotstar_identity` section records the last recovery attempt; current-source
+binding confirmation reports enrollment independently.
+
+The enrolled viewing subsequently completed with verified Trakt history, and its
+successor acquired a canonical identity, confirmed its own asset binding and
+passed two matching Now Playing checks. Rich receiver metadata remained available;
+this does not establish a general cold legacy-asset solution.
+
+A separate read-only signed-in website check found the current canonical episode
+in Continue Watching. Its remaining time decreased and rendered progress advanced
+across two refreshes while TV playback continued untouched. This verifies one
+account-feed identity/progress source. The display was coarse; the later native
+request and precise-clock verification are recorded below. No browser session was
+exported to the TV and no browser video was started.
+
+## Native Hotstar account fallback
+
+Implemented: optional on-TV first-party sign-in, a separate encrypted provider
+vault, a private metadata bridge and a background reader making one fixed Continue
+Watching request. The reader runs no WebView and has no player/DRM/Trakt endpoint.
+It is last in the resolver order: canonical receiver/URI identity, saved asset
+bindings and guarded global Trakt matching retain priority. Working earlier paths
+do not poll the account. Unknown local TV assets need three independently advancing
+fresh account bookmarks, local clock/duration agreement, a unique canonical ID and
+matching public provider metadata before durable asset enrollment. Ads, pauses,
+ambiguous candidates, stale/future events and session/asset changes stay guarded.
+Reads use a one-minute floor, bounded response/time limits and failure/rate-limit
+backoff. Relinking and forgetting fence late reader credential updates.
+
+Automated: isolated account request/parser/security families, focused Hotstar
+acquisition/storage guards, the native regression and computer-tool checks passed.
+The same-signer debuggable 0.5.16 update is deployed. All existing encrypted
+account files and the active streaming-player process were preserved; native
+tracking resumed on the same canonical target with authenticated Trakt readback.
+The earlier identity path remains active and schedules no routine account read.
+
+Live: on-TV sign-in captured the selected session. The initial metadata check
+exposed a response-envelope/deeplink mismatch; the corrected native client reused
+that encrypted session without another sign-in. One fixed request returned five
+canonical episode bookmarks in about 38 KB and under half a second. Three distinct
+publications advanced position and timestamp together, with the projected current
+bookmark agreeing with the local player within one second on every sample.
+The fixed relative deeplink and observed response/card shapes have isolated reader
+regressions. Explicit debug-only setup checks supplied this metadata proof; the
+working bound-asset path did not invoke the account fallback.
+
+The first unbound successor exposed a startup profile-selection response and
+omitted provider metadata context. The reader now preserves that encrypted
+context, obtains it through at most one fixed metadata bootstrap when absent and
+reads the direct Continue Watching slug GET afterward. At most two requests share
+the read budget; ordinary polls use one. Selected household/profile headers and
+refreshed cookie/header tokens stay together, and conflicting response profiles
+are rejected. No profile-change request is made. Safe native diagnostics then
+located a transport failure in Android's gzip decoder; the reader now requests
+uncompressed metadata. The speculative cookie-token recovery path was removed
+after diagnostics showed the saved values already agreed.
+Fixed-request/parser/session regressions passed, and same-signer updates preserved
+the streaming-player process and all encrypted accounts. Live cold acquisition
+passed: three distinct advancing metadata publications enrolled an unknown legacy
+asset, the public catalog independently confirmed its canonical identity and Trakt
+accepted the correct episode start with authenticated Now Playing readback. No
+Cast identity, another sign-in, manual mapping or player action was used. Normal
+tracking then used the saved local binding and stopped scheduling account reads.
+Two matching settled checks and a separate native Trakt readback confirmed the
+new target, with no repair required.
+The preceding bound-asset viewing also completed with verified history.
+
+The provider's registered-device list increased from six to seven entries, adding
+one Web Browser while the TV entry remained present. This confirms an additional
+registered login, not a simultaneous video stream or the provider's stream-limit
+behavior. No browser video was started. Existing encrypted accounts and the active
+streaming-player process survived the updates.
+
+Still pending: the newly account-enrolled viewing's completion/autoplay and restart
+variants, plus account expiry/relink/rate-limit lifecycle. The selected cold
+acquisition does not certify those paths. Native tracking and the read-only Mac
+monitor remain running; development sent no player controls.
 
 ## Standby completion and Apple seek recovery
 

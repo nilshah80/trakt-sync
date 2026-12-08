@@ -55,7 +55,8 @@ final class NowPlayingVerifierTests {
 
     static void ack(SelfTestRunner r, double at) throws Exception {
         r.db.db.execSQL(
-                "UPDATE outbox SET status='sent',response=? WHERE action='start' AND status='pending'",
+                "UPDATE outbox SET status='sent',response=? WHERE action='start' AND"
+                        + " status='pending'",
                 new Object[] {new JSONObject().put("accepted_at", at).toString()});
     }
 
@@ -369,6 +370,89 @@ final class NowPlayingVerifierTests {
                             "Restart lost deferred repair");
                 });
         r.test(
+                "Final missing read reserves one bounded confirmation across worker updates",
+                () -> {
+                    for (String reply :
+                            new String[] {
+                                "missing", "network", "rate_limit", "other_player", "paused"
+                            }) {
+                        double at = setup(r);
+                        Fake f = new Fake();
+                        f.playing("episode", 1);
+                        NowPlayingVerifier v = new NowPlayingVerifier(r.db, f);
+                        tick(v, r, at);
+                        JSONObject saved =
+                                state(r).put("reads", 4)
+                                        .put("misses", 1)
+                                        .put("missing_source_time", at - 1)
+                                        .put("checked_at", at - 1)
+                                        .put("next_at", at)
+                                        .put("complete", true)
+                                        .put("phase", "verification_budget_exhausted");
+                        r.db.put("watching_check:" + r.engine.active.getString("viewing"), saved);
+                        f.reply = new Http.Reply(204, "", 60);
+                        f.fail = reply.equals("network");
+                        if (reply.equals("rate_limit")) f.reply = new Http.Reply(429, "", 1800);
+                        if (reply.equals("other_player")) f.playing("episode", 2);
+                        v = new NowPlayingVerifier(r.db, f);
+                        if (reply.equals("paused")) {
+                            r.engine.active.put("state", "PAUSED").put("last_action", "pause");
+                            v.tick(r.engine, "paused", true, at);
+                            check(
+                                    f.calls == 1 && r.actions("start") == 1,
+                                    "Reserved read resumed paused playback");
+                            continue;
+                        }
+                        check(
+                                !tick(v, r, at) && f.calls == 2 && state(r).getInt("reads") == 5,
+                                "Final missing read could not obtain its confirmation");
+                        if (reply.equals("missing")) {
+                            check(
+                                    !v.tick(r.engine, "playing", true, at + 1),
+                                    "Old local sample authorized a repair");
+                            check(
+                                    tick(v, r, at + 5)
+                                            && r.actions("start") == 2
+                                            && r.actions("stop") == 0,
+                                    "Confirmed absence did not use the existing writer queue");
+                        } else {
+                            for (int i = 1; i < 6; i++) {
+                                v = new NowPlayingVerifier(r.db, f);
+                                tick(v, r, at + i * 2000);
+                            }
+                            check(
+                                    f.calls == 2 && r.actions("start") == 1,
+                                    "Reserved failure gained repeated reads or overwrote another"
+                                            + " player");
+                        }
+                    }
+                });
+        r.test(
+                "Plex recovery requests one authenticated sample then returns to safety cadence",
+                () -> {
+                    r.fresh();
+                    SelfTestRunner.PlexRig rig = r.new PlexRig();
+                    PlexServerSource source = r.rigSource(rig, new PlexWebhookJournal(r.db));
+                    source.poll();
+                    double now = Store.now(), checked = now - 1;
+                    int calls = rig.calls;
+                    source.nextAt = now + 60;
+                    source.confirmAfter(checked, now);
+                    check(source.nextAt <= now, "Recovery kept waiting for the sixty-second poll");
+                    source.poll();
+                    check(rig.calls == calls + 1, "Recovery did not obtain one server observation");
+                    double ordinary = source.nextAt;
+                    for (int i = 0; i < 5; i++) source.confirmAfter(checked, now + i);
+                    check(
+                            source.nextAt == ordinary && ordinary > now,
+                            "One pending confirmation repeatedly disabled safety cadence");
+                    for (double stale : new double[] {checked - 60, now + 60, Double.NaN})
+                        source.confirmAfter(stale, now);
+                    check(
+                            source.nextAt == ordinary,
+                            "Expired or future readback forced a server query");
+                });
+        r.test(
                 "Stale deferred recovery proof expires instead of queuing",
                 () -> {
                     double at = setup(r);
@@ -392,7 +476,9 @@ final class NowPlayingVerifierTests {
                         double at = setup(r);
                         String viewing = r.engine.active.getString("viewing");
                         r.db.db.execSQL(
-                                "INSERT INTO outbox(viewing,action,episode_id,progress,status,created) VALUES(?,?,?,?,?,?)",
+                                "INSERT INTO"
+                                    + " outbox(viewing,action,episode_id,progress,status,created)"
+                                    + " VALUES(?,?,?,?,?,?)",
                                 new Object[] {viewing, "start", 1, 10, status, at});
                         Fake f = new Fake();
                         check(

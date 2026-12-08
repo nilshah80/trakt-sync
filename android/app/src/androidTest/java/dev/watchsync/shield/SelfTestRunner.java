@@ -318,8 +318,31 @@ public final class SelfTestRunner extends Instrumentation {
     }
 
     public void onStart() {
+        if ("sony".equals(scope)) {
+            SonySourceTests.run(this);
+            SonyEpisodeOrderTests.run(this);
+            LocalPlaybackTests.run(this);
+            finishTests();
+            return;
+        }
+        if ("prime-catalog".equals(scope)) {
+            PrimeEpisodeMatchTests.run(this);
+            PendingCatalogTests.run(this);
+            PrimeMovieEditionTests.run(this);
+            finishTests();
+            return;
+        }
+        if ("now-playing".equals(scope)) {
+            NowPlayingLeaseTests.run(this);
+            NowPlayingVerifierTests.run(this);
+            CompletionRecheckTests.run(this);
+            finishTests();
+            return;
+        }
         if ("hotstar".equals(scope)) {
             HotstarTests.run(this);
+            HotstarIdentityTests.run(this);
+            HotstarAccountTests.run(this);
             HotstarOrderTests.run(this);
             HotstarAnchorTests.run(this);
             finishTests();
@@ -3513,6 +3536,7 @@ public final class SelfTestRunner extends Instrumentation {
         appleTests();
         HotstarTests.run(this);
         HotstarIdentityTests.run(this);
+        HotstarAccountTests.run(this);
         PendingCatalogTests.run(this);
         HotstarAssetCatalogTests.run(this);
         HotstarAssetBoundaryTests.run(this);

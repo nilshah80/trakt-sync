@@ -18,11 +18,20 @@ remain immutable; the original pin/device-key renewal path is unchanged.
 
 `SyncService` runs one foreground observation loop. Each provider has an explicit source adapter for playback evidence and a catalog resolver for canonical identity. `Engine` owns viewing transitions, trusted progress, diagnostic coverage and queued actions. `Writer` owns Trakt requests and history readback. `Store` persists viewing state, mappings and the durable outbox; `Vault` protects Trakt credentials with Android Keystore.
 
-The main runtime is under `android/app/src/main/java/dev/watchsync/shield/`. Class prefixes identify provider adapters (`Hotstar*`, `Prime*`, `Plex*`, `Sony*`, `Netflix*`, `Apple*`). Shared matching uses `EpisodeMatch`, `MovieMatch`, `MediaNames` and `MediaTarget`. Account readers live in `dev.watchsync.apple` and `dev.watchsync.netflix`; sign-in/reader processes share the installed app's UID but use separate provider vaults through `shield.accounts.AccountSessionStore`.
+The main runtime is under `android/app/src/main/java/dev/watchsync/shield/`. Class prefixes identify provider adapters (`Hotstar*`, `Prime*`, `Plex*`, `Sony*`, `Netflix*`, `Apple*`). Shared matching uses `EpisodeMatch`, `MovieMatch`, `MediaNames` and `MediaTarget`. Account readers live in `dev.watchsync.apple`, `dev.watchsync.netflix` and `dev.watchsync.hotstar`; sign-in/reader processes share the installed app's UID but use separate provider vaults through `shield.accounts.AccountSessionStore`.
 
 Keep provider-specific evidence checks in the adapter. Put common completion, queueing and history behavior in the shared engine/writer. Do not create another worker or writer for a provider. Package, component names, provider authorities, account directories and key aliases are deployment interfaces; changing them requires an explicit migration.
 
 ## Pending Prime TV catalog entries
+
+Prime's season `releaseYear` is a storefront/distribution field, not proof of the
+series premiere year, including season one. TV metadata retains it as
+`season_release_year`; series lookup uses the shared exact-name candidates without
+that year veto. The existing episode matcher still requires canonical numbering
+and a unique show for alternate titles. Ambiguous same-name series stay held.
+Older pending metadata's `year` field is discarded during normalization; identity
+and promotion compatibility do not depend on it. Prime movie year checks remain
+separate and unchanged.
 
 `PendingCatalog` admits only numbered Prime episodes with verified public GTI,
 season membership, titles and provider runtime. Its provisional mapping has no
@@ -56,7 +65,7 @@ A fallback must address an observed provider behavior, have a bounded request/ti
 - Netflix: signed exact account episode/movie identity must correlate with the local clock. Legacy acquisition and every movie acquisition need three advancing correlated bookmarks. Movies require explicit movie classification, an exact signed movie ID, title/year and runtime; a unique shared movie match creates a typed Trakt movie target. Provider runtime drives progress. The shared engine/writer handles movie controls, resume, completion and delivery; no separate writer or account sign-in is added. Cold saved-position acquisition can use older activity within the local playback timeline; activity before that timeline or in the future cannot use this allowance, and a detected local reset retains its own boundary guard. The existing clock validator checks each distinct HTTP snapshot; rereading the same snapshot neither counts as fresh proof nor erases collected proof while it ages. A new incoherent snapshot still resets acquisition. Fresh correlated acquisition/seek proof keeps the ordinary refresh interval at no more than 60 seconds, so prolonged-wait backoff cannot starve proof; absent/stale or paused evidence retains backoff, and reader failure gates still apply. When legacy activity is stale, exact signed metadata may corroborate an unfinished canonical prior episode or its exact successor. Successors require matching canonical series IDs and a predecessor ID derived from complete contiguous numbered season lists in the same fetched metadata. A season boundary must join a finale to the adjacent season premiere. Both paths require guarded prior identity, three advancing publications and acquisition within 900 seconds; cold/unrelated/conflicting successor hints remain held. Identifying a successor does not qualify its predecessor as watched; the shared ≥85% progress rule remains separate. Established metadata continuity keeps the ordinary freshness/clock checks. A bounded same-episode seek check can retain Now Playing while trusted progress freezes. Account publication can delay acquisition/autoplay.
 - Prime: exact local GTI with public catalog classification. If Cast has no active application, an exclusive local session can provide matching media/Alexa IDs and the published clock; the same public catalog supplies an omitted runtime. Ads, nonseekable or competing playback stay held. Movies may use an explicitly published original-edition relationship; the playing edition's runtime remains authoritative.
 - Plex: authenticated owned-server session bound to Shield. Webhooks wake/reconcile server reads; healthy operation retains safety polling. Missing/unhealthy callbacks use polling fallback. Callback progress cannot independently mark an item watched.
-- Sony LIV: require matching local/Cast episode metadata and a usable content clock. Ads/nonseekable or contradictory clocks hold progress and completion.
+- Sony LIV: matching local/Cast metadata remains supported. Without usable Cast playback, an exclusive local session supplies the episode manifest stem, series label, bundle and raw content clock to the same public catalog/order resolver. Only Sony HTTPS authorities, including the explicitly observed provider CDN, may supply a manifest stem; that stem still needs the public sprite/title/episode/runtime match. Ad flags and missing seek capability hold progress before any terminal check. A local stopped state may reuse only an unheld same-asset/session/series/runtime checkpoint no older than 30 seconds, without raising progress. A missing local session alone stays held because it cannot distinguish an ad from an end. Contradictory/competing metadata remains held.
 - Apple TV: signed event/local clock correlation is primary. Exclusive local Apple playback can be probed behind a retained Cast receiver; competing local players and the bound Plex server path stay guarded. Ownership tokens are released on handoff. Watch Next is optional corroboration: unavailable records are cleared and retried on change or a 60-second safety interval while signed metadata can continue. Passive labels retain strict session/boundary guards; the app never opens controls. Seek retention remains bounded to 120 seconds, and a paused seek clears Now Playing. A Cast terminal needs FINISHED, no ad flag and a settled local state; qualified paused end screens can also use fresh signed done/reset proof. Fresh live end/seek/handoff cases remain pending.
 
 Apple zero-start acquisition can accept a later original device state that
@@ -75,6 +84,47 @@ cannot supply identity. Public metadata and local label/runtime checks are uncha
 
 ## KISS and YAGNI rules
 
+The optional Hotstar account reader is a final fallback for a local legacy TV
+asset whose ordinary catalog attempt has failed. A working canonical path,
+enrolled asset or global exact episode match never schedules account reads.
+Credentials remain in a separate encrypted `accounts/hotstar` vault and isolated
+account processes. The background service sends the fixed Continue Watching slug
+GET. A missing provider metadata context permits one fixed startup metadata POST
+before that GET, at most two requests in the same bounded read. Subsequent reads
+reuse the encrypted context and refresh it only from provider response headers.
+There is no background WebView, player, stream/DRM request or Trakt access.
+The private bridge accepts three distinct advancing provider timestamps/bookmarks
+correlated with the same local asset/session, then verifies public canonical
+metadata through the existing catalog budget. It enrolls the ordinary durable
+asset binding and leaves completion to the shared engine/writer. Minute-level
+cadence, bounded body/deadline and retry gates keep this path limited to a
+demonstrated missing-identity case. Session-generation checks prevent a late
+reader from overwriting a relinked or forgotten account.
+
+Hotstar's fixed request includes the selected household/profile context. When the
+captured headers omit it, the reader mirrors the provider web wrapper by deriving
+`x-hs-hid`/`x-hs-pid` from that session's `userHID`/`userPID` cookies. Conflicting
+cookie values are rejected. Token rotation updates both the token header and
+`userUP` cookie through the existing generation-fenced encrypted update. Every
+outgoing request also aligns that cookie to the saved token header, repairing
+sessions written before synchronized rotation. A
+profile-selection response stays held as `profile_required`; the reader never
+chooses a profile or makes a profile-change request.
+Provider proxy-context headers are captured only on the dedicated first-party
+metadata requests and persisted through the same generation-fenced vault update.
+Conflicting response household/profile IDs are refused. Uncompressed responses
+avoid the observed Android gzip-decoder failure; native diagnostics expose only
+safe error types, code locations and response structure, never account payloads.
+
+For an explicitly requested setup check, debuggable builds accept
+`dev.watchsync.CHECK_HOTSTAR_ACCOUNT` on the existing DUMP-protected `SyncService`.
+It requests the same fixed metadata read through the private provider, with the
+persisted 55-second floor. It opens no UI, sends no player controls or Trakt writes,
+and does not enable stopped tracking. This diagnostic does not change ordinary
+last-fallback scheduling. Inspect only the provider's metadata status, never copy
+its encrypted session to a computer. Remove this diagnostic if native setup gains
+an equivalent noninterrupting recheck that makes it unnecessary.
+
 Shared name normalization treats `&` as `and` before removing punctuation.
 Hotstar checks complete season titles before keeping a numbering fallback, and
 matching-policy version 3 revalidates older fallback mappings. Ambiguous normalized
@@ -82,7 +132,7 @@ titles remain held. A verified order correction uses the existing two-sample
 retargeting guard, preserving progress without writing watched history for the
 previous target.
 
-Missing-Cast local acquisition is limited to Prime and JioHotstar. The existing
+Missing-Cast local acquisition covers Prime, JioHotstar and Sony LIV. The existing
 Plex ownership probe may report the actual Android package instead of a Cast
 application; routing that package to its source does not accept a title. Local
 session tokens are retained per installation/process, competing players are held,
@@ -103,7 +153,7 @@ Prime/Hotstar session when Cast reports no active application. The local
 reader still checks competing sessions, exact identity, clocks and ad/seek state.
 Active, paused, buffering and held provider samples keep their ownership guards.
 When the Plex source's local ownership probe reports a different active Android
-package, a fresh package-only result can enter the existing Prime/Hotstar local
+package, a fresh package-only result can enter the existing Prime/Hotstar/Sony local
 reader despite a retained receiver label. Only that ownership-probe result uses
 this path; ordinary Plex playback/terminal samples, stale reports and unknown
 packages cannot use it. The adapter still supplies exclusive local identity/clock
@@ -256,6 +306,16 @@ cold-title discovery route or a replacement for the signed account reader.
 A completed viewing may restart above 30 seconds only after a substantial backwards reset with coherent advancing source samples below 85%. Lingering terminal clocks stay held. Unfinished coverage is reusable only for the same typed canonical target and runtime/label timeline. Changed targets or editions get a new checkpoint.
 
 Trakt 401 invalidates writer readiness for native preflight/refresh. A refresh failure before POST leaves the action pending; uncertain sent completions use history readback. Accepted stops remain uncertain until verified. Rate limiting persists one writer-wide deadline, while catalog Retry-After propagates through the bounded item gate. Plex's start-only lease refresh permits a 75-second authenticated PMS safety snapshot without creating coverage or terminal evidence. Optional PMS external-ID acquisition is bounded and skipped for known mappings.
+
+Accepted-start verification normally allows four reads (six after a qualifying
+reconciled completion). If the final ordinary read is the first 204, one persisted
+reserve permits its required second confirmation. That exact older exhausted
+checkpoint can reopen after an update; no other completed verification does.
+A failed reserved read consumes it. Two absent GETs and a later fresh playing
+source still own the start-only repair, with at most two repairs per viewing.
+For PMS playback, a pending repair can wake one authenticated server read within
+the existing thirty-second confirmation window. The confirmed GET timestamp
+deduplicates that wakeup; normal webhook/safety cadence resumes afterward.
 
 The follow-up cache pass rejects newly supplied Plex external-ID conflicts without requiring optional IDs to be repeated for a known item. Netflix same-ID continuity and cached matching still require canonical typed media fields and nonfuture account snapshots; conflicting type, movie year/title or episode coordinates cannot donate clock proof. Unknown remote Trakt player state defers pause/stop, keeping the action durable until it can preserve another player's session. OAuth's retry deadline applies at every authenticated HTTP entry. Prime/Sony local and Cast advertisement evidence is checked before accepting a terminal.
 

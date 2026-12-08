@@ -42,7 +42,7 @@ The APK has no bundled CPU-specific native libraries or fixed TV address. Device
 
 | App | TV episodes implemented | Movies implemented | Additional setup |
 | --- | --- | --- | --- |
-| JioHotstar | Yes | Yes | Local playback metadata and public catalog |
+| JioHotstar | Yes | Yes | Local playback metadata and public catalog; optional account fallback for legacy TV assets in current source |
 | Netflix | Yes | Yes | Sign in through Watch Sync |
 | Prime Video | Yes | Yes | Local playback metadata and public catalog |
 | Plex | Yes | Yes | Link your owned server through Watch Sync |
@@ -98,7 +98,20 @@ Netflix/Apple sign-in and Plex linking are below. For Apple TV, optional passive
 | Netflix | **Streaming accounts → Sign in to Netflix**. Select the intended profile, then **Save session & close**. |
 | Apple TV | **Streaming accounts → Sign in to Apple TV**. Use the intended Apple account, complete verification, then **Save session & close**. |
 | Plex | **Link Plex server**. Enter the TV's link code at Plex's displayed URL using your server-owner account. Keep the server reachable. |
-| JioHotstar / Prime Video / Sony LIV | No separate Watch Sync sign-in. Sign in and play normally in the provider app. |
+| JioHotstar | Normal playback needs no additional sign-in. Current unreleased 0.5.16 source adds **Streaming accounts → Sign in to JioHotstar** for unresolved legacy TV assets. |
+| Prime Video / Sony LIV | No separate Watch Sync sign-in. Sign in and play normally in the provider app. |
+
+For the optional JioHotstar fallback in current source, sign in through Watch Sync
+using the TV app's account, choose the intended profile, open **Continue Watching**,
+then choose **Save session & close**. The background reader makes a fixed metadata
+read without running a WebView or playing a video. A missing provider metadata
+context permits one bootstrap before the feed GET; ordinary polls use one request.
+It runs only after canonical
+Cast/URI identity, saved bindings and the guarded unique Trakt lookup have failed.
+Three advancing account bookmarks must agree with the local clock before a public
+canonical match can enroll that asset. Account publication can delay acquisition;
+ambiguous or conflicting evidence remains held. A separate browser login may
+appear in the provider's device list even though no second video is played.
 
 For Plex, first let Watch Sync identify a playing item and bind the TV to its server session. If you have Plex Pass, open **Plex playback events → Enable or repair Plex webhooks** for event delivery with polling fallback. See [Plex's webhook requirements](https://support.plex.tv/articles/115002267687-webhooks/). Polling remains available without webhooks.
 
@@ -152,7 +165,7 @@ The monitor reads native status and requests an authenticated Trakt GET at most 
 - **ADB disconnected:** confirm the current network/debugging address and reconnect. This affects computer diagnostics; native tracking runs independently.
 - **New TV / app data reset:** repeat initial setup and provider sign-in. Encrypted sessions are bound to the app and device.
 - **Expired provider session:** use the relevant sign-in screen under **Streaming accounts** again. For revoked Trakt authorization, open **Set up / reconnect Trakt → Connect / reconnect Trakt** and authorize the same account again. Older 0.5.14 builds need the legacy computer recovery flow.
-- **Unknown Hotstar legacy episode:** without a canonical ID or independently learned binding, Watch Sync requires a complete Trakt search with one exact episode-title and season/episode match, then verifies that canonical episode. Ambiguous, incomplete or conflicting results stay untracked. Accepted results are cached per asset; no manual title mappings are needed. This fallback does not identify movies.
+- **Unknown Hotstar legacy episode:** without a canonical ID or independently learned binding, Watch Sync first tries a complete Trakt search with one exact episode-title and season/episode match. Current source can then use the optional signed-in account reader as its last fallback. Missing, ambiguous or conflicting proof stays untracked. Accepted results are cached per asset; no manual title mappings are needed. These legacy fallbacks cover TV episodes.
 - **Ad-supported playback:** Sony LIV ad holds are implemented, but every ad format is not certified. Prime ad-supported playback still needs live verification.
 
 Keep `.env`, `.state/`, `captures/`, generated builds and signing keys private. These paths are excluded by `.gitignore`.

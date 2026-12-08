@@ -119,7 +119,7 @@ final class PrimeCatalog {
                 .put("episode_name", title)
                 .put("duration", duration)
                 .put("release_date", PrimeEpisodeMatch.releaseDate(ep.optString("releaseDate")))
-                .put("year", seasonNumber == 1 ? season.optInt("releaseYear") : 0)
+                .put("season_release_year", season.optInt("releaseYear"))
                 .put("duration_source", "public_prime_catalog")
                 .put(
                         "provenance",
@@ -230,17 +230,11 @@ final class PrimeCatalog {
         JSONArray hits = new JSONArray(search.body);
         if (hits.length() >= 100)
             throw new IllegalArgumentException("Trakt Prime search truncated");
-        ArrayList<JSONObject> candidates = new ArrayList<>(), exact = new ArrayList<>();
+        // A storefront season release year is not the original series premiere year.
+        ArrayList<JSONObject> candidates = EpisodeMatch.shows(hits, showTitle, 0),
+                exact = new ArrayList<>();
         JSONObject selected = null;
         String matchMethod = "";
-        for (int i = 0; i < hits.length(); i++) {
-            JSONObject show = hits.getJSONObject(i).optJSONObject("show");
-            if (show != null
-                    && MediaNames.normalized(showTitle)
-                            .equals(MediaNames.normalized(show.optString("title")))
-                    && (p.optInt("year") <= 0 || show.optInt("year") == p.optInt("year")))
-                candidates.add(show);
-        }
         for (JSONObject show : candidates) {
             Http.Reply r =
                     gateway.trakt(

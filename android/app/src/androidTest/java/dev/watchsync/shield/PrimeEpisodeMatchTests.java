@@ -2,7 +2,10 @@ package dev.watchsync.shield;
 
 import org.json.JSONObject;
 
-/** Alternate titles require verified canonical numbering and a unique show; dates/runtime are informational. */
+/**
+ * Alternate titles require verified canonical numbering and a unique show; dates/runtime are
+ * informational.
+ */
 final class PrimeEpisodeMatchTests {
     static final String GTI = "amzn1.dv.gti.8973e91d-35b2-4202-9dca-b8d3a88f0c73";
     static final String SHORT_GTI = "amzn1.dv.gti.5b622933-0df0-45af-895d-82e612344bd3";
@@ -41,6 +44,152 @@ final class PrimeEpisodeMatchTests {
     }
 
     static void run(SelfTestRunner r) {
+        r.test(
+                "Prime season distribution year cannot select or exclude a canonical series",
+                () -> {
+                    for (String mode :
+                            new String[] {"cold", "legacy_pending", "ambiguous_remakes"}) {
+                        r.fresh();
+                        JSONObject init =
+                                PrimeCatalog.hydration(
+                                        r.fixture("prime_short_season_episode.html"), SHORT_GTI);
+                        JSONObject body = init.getJSONObject("preparations").getJSONObject("body"),
+                                atf = body.getJSONObject("atf").getJSONObject("state"),
+                                state = body.getJSONObject("btf").getJSONObject("state"),
+                                details = state.getJSONObject("detail").getJSONObject("detail");
+                        details.getJSONObject(state.getString("pageTitleId"))
+                                .put("title", "Example Series Season 1")
+                                .put("seasonNumber", 1)
+                                .put("releaseYear", 2024);
+                        details.getJSONObject(SHORT_GTI)
+                                .put("title", "Pilot")
+                                .put("episodeNumber", 1);
+                        state.getJSONObject("self")
+                                .getJSONObject(SHORT_GTI)
+                                .put("sequenceNumber", 1);
+                        atf.getJSONObject("self").getJSONObject(SHORT_GTI).put("sequenceNumber", 1);
+                        JSONObject provider =
+                                PrimeCatalog.parsePublic(MovieTests.html(init), SHORT_GTI);
+                        boolean pending = mode.equals("legacy_pending"),
+                                ambiguous = mode.equals("ambiguous_remakes");
+                        if (pending) {
+                            JSONObject legacy = PendingCatalog.provisional(provider);
+                            legacy.getJSONObject("prime_metadata").remove("season_release_year");
+                            legacy.getJSONObject("prime_metadata").put("year", 2024);
+                            r.db.put(PendingCatalog.providerKey(SHORT_GTI), legacy);
+                        }
+                        PrimeCatalog catalog =
+                                new PrimeCatalog(
+                                        r.db,
+                                        new PrimeCatalog.Gateway() {
+                                            public JSONObject title(String id) throws Exception {
+                                                check(
+                                                        !pending && id.equals(SHORT_GTI),
+                                                        "Cached provider identity was fetched"
+                                                                + " again");
+                                                return provider;
+                                            }
+
+                                            public Http.Reply trakt(String path) throws Exception {
+                                                if (path.startsWith("/search/show?")) {
+                                                    org.json.JSONArray hits =
+                                                            new org.json.JSONArray()
+                                                                    .put(
+                                                                            new JSONObject()
+                                                                                    .put(
+                                                                                            "show",
+                                                                                            new JSONObject()
+                                                                                                    .put(
+                                                                                                            "title",
+                                                                                                            "Example"
+                                                                                                                + " Series")
+                                                                                                    .put(
+                                                                                                            "year",
+                                                                                                            1997)
+                                                                                                    .put(
+                                                                                                            "ids",
+                                                                                                            new JSONObject()
+                                                                                                                    .put(
+                                                                                                                            "trakt",
+                                                                                                                            42))));
+                                                    if (ambiguous)
+                                                        hits.put(
+                                                                new JSONObject()
+                                                                        .put(
+                                                                                "show",
+                                                                                new JSONObject()
+                                                                                        .put(
+                                                                                                "title",
+                                                                                                "Example"
+                                                                                                    + " Series")
+                                                                                        .put(
+                                                                                                "year",
+                                                                                                2024)
+                                                                                        .put(
+                                                                                                "ids",
+                                                                                                new JSONObject()
+                                                                                                        .put(
+                                                                                                                "trakt",
+                                                                                                                43))));
+                                                    return new Http.Reply(200, hits.toString(), 60);
+                                                }
+                                                check(
+                                                        path.equals(
+                                                                        "/shows/42/seasons/1/episodes/1?extended=full")
+                                                                || ambiguous
+                                                                        && path.equals(
+                                                                                "/shows/43/seasons/1/episodes/1?extended=full"),
+                                                        "Wrong canonical episode requested");
+                                                return new Http.Reply(
+                                                        200,
+                                                        new JSONObject()
+                                                                .put("title", "First Case")
+                                                                .put("season", 1)
+                                                                .put("number", 1)
+                                                                .put("runtime", 45)
+                                                                .put(
+                                                                        "ids",
+                                                                        new JSONObject()
+                                                                                .put(
+                                                                                        "trakt",
+                                                                                        path
+                                                                                                        .startsWith(
+                                                                                                                "/shows/42/")
+                                                                                                ? 42001
+                                                                                                : 43001))
+                                                                .toString(),
+                                                        60);
+                                            }
+                                        });
+                        JSONObject point =
+                                new JSONObject()
+                                        .put("app", "Prime Video")
+                                        .put("state", "PLAYING")
+                                        .put("prime_gti", SHORT_GTI)
+                                        .put("provider_id", "prime:" + SHORT_GTI)
+                                        .put("source", "native_prime_exact_local_mediasession")
+                                        .put("position", 60)
+                                        .put("session_id", "fixture-prime-session")
+                                        .put("time", Store.now())
+                                        .put("seek_available", true)
+                                        .put("reported_duration", -1);
+                        JSONObject mapping = catalog.resolve(point);
+                        if (ambiguous)
+                            check(
+                                    PendingCatalog.verified(mapping),
+                                    "Distribution year selected a remake");
+                        else
+                            check(
+                                    mapping != null
+                                            && mapping.optLong("trakt_episode_id") == 42001
+                                            && mapping.optString("episode_match_method")
+                                                    .equals("exact_numbering_unique_show")
+                                            && mapping.getDouble("duration")
+                                                    == provider.getDouble("duration")
+                                            && !PendingCatalog.unresolved(mapping),
+                                    "Distribution year excluded the unique canonical series");
+                    }
+                });
         r.test(
                 "Prime abbreviated public season label preserves exact episode identity",
                 () -> {

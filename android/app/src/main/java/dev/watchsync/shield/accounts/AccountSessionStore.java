@@ -33,7 +33,7 @@ public final class AccountSessionStore {
     }
 
     static String checked(String provider) {
-        if (!"netflix".equals(provider) && !"apple".equals(provider))
+        if (!"netflix".equals(provider) && !"apple".equals(provider) && !"hotstar".equals(provider))
             throw new IllegalArgumentException("Unknown account");
         return provider;
     }
@@ -123,10 +123,18 @@ public final class AccountSessionStore {
     }
 
     public void update(String expectedCookies, JSONObject session) throws Exception {
+        update(expectedCookies, null, session);
+    }
+
+    public void update(String expectedCookies, String generation, JSONObject session)
+            throws Exception {
         locked(
                 () -> {
                     if (!sessionFile().exists()
-                            || !readLocked().optString("cookies").equals(expectedCookies))
+                            || !readLocked().optString("cookies").equals(expectedCookies)
+                            || generation != null
+                                    && !generation.equals(
+                                            readLocked().optString("session_generation")))
                         throw new InterruptedException("Account changed during read");
                     writeLocked(session);
                     return null;
@@ -175,10 +183,19 @@ public final class AccountSessionStore {
     public static boolean validSession(String provider, JSONObject session) {
         checked(provider);
         String cookies = session.optString("cookies");
-        if (cookies.isEmpty()
-                || cookies.length() > 65536
-                || cookies.contains("\r")
-                || cookies.contains("\n")) return false;
+        if (cookies.length() > 65536 || cookies.contains("\r") || cookies.contains("\n"))
+            return false;
+        if ("hotstar".equals(provider)) {
+            JSONObject headers = session.optJSONObject("headers");
+            String token = headers == null ? "" : headers.optString("x-hs-usertoken");
+            return token.length() >= 32
+                    && token.length() <= 16384
+                    && !token.contains("\r")
+                    && !token.contains("\n")
+                    && headers.optString("x-hs-device-id").matches("[A-Za-z0-9_-]{8,128}")
+                    && session.optString("session_generation").matches("[a-f0-9-]{36}");
+        }
+        if (cookies.isEmpty()) return false;
         return "netflix".equals(provider)
                 ? !cookie(cookies, "NetflixId").isEmpty()
                         || !cookie(cookies, "SecureNetflixId").isEmpty()

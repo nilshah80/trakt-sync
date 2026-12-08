@@ -92,6 +92,18 @@ final class HotstarIdentity {
     }
 
     boolean bind(String uri, String title, JSONObject cast, JSONObject metadata) throws Exception {
+        return bind(uri, title, cast, metadata, "canonical_cast_id_and_matching_local_playback");
+    }
+
+    boolean bindAccount(String uri, String title, JSONObject point, JSONObject metadata)
+            throws Exception {
+        return bind(
+                uri, title, point, metadata, "canonical_account_id_and_matching_local_playback");
+    }
+
+    private boolean bind(
+            String uri, String title, JSONObject cast, JSONObject metadata, String evidence)
+            throws Exception {
         String asset;
         try {
             asset = asset(uri);
@@ -118,7 +130,7 @@ final class HotstarIdentity {
                         .put("duration", cast.getDouble("duration"))
                         .put("metadata", metadata)
                         .put("verified_at", cast.getDouble("time"))
-                        .put("evidence", "canonical_cast_id_and_matching_local_playback"));
+                        .put("evidence", evidence));
         return true;
     }
 
@@ -185,8 +197,10 @@ final class HotstarIdentity {
             JSONObject binding = store.get(key(asset));
             if (binding == null
                     || binding.optInt("version") != 1
-                    || !"canonical_cast_id_and_matching_local_playback"
-                            .equals(binding.optString("evidence"))
+                    || !("canonical_cast_id_and_matching_local_playback"
+                                    .equals(binding.optString("evidence"))
+                            || "canonical_account_id_and_matching_local_playback"
+                                    .equals(binding.optString("evidence")))
                     || !binding.optString("show_id").matches("[0-9]{8,12}")
                     || !title.equals(binding.optString("title"))
                     || !Double.isFinite(binding.optDouble("duration"))

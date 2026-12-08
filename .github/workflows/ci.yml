@@ -55,6 +55,7 @@ jobs:
           python3 -B -m tools.android.build --tests-only
           python3 -B -m tools.android.build --reader-tests apple
           python3 -B -m tools.android.build --reader-tests netflix
+          python3 -B -m tools.android.build --reader-tests hotstar
       - name: Prepare isolated instrumentation checks
         run: |
           cat > "$RUNNER_TEMP/run-tests.py" <<'PY'
@@ -65,6 +66,7 @@ jobs:
           for folder, package, runner in (
               ('tests', 'dev.watchsync.shield.tests', 'dev.watchsync.shield.SelfTestRunner'),
               ('tests-netflix', 'dev.watchsync.shield.tests.netflix', 'dev.watchsync.netflix.AccountClientTests'),
+              ('tests-hotstar', 'dev.watchsync.shield.tests.hotstar', 'dev.watchsync.hotstar.AccountClientTests'),
           ):
               subprocess.run(adb + ['install', '-r', root + folder + '/watchsync-isolated-tests.apk'], check=True)
               result = subprocess.run(adb + ['shell', 'am', 'instrument', '-w', '-r', package + '/' + runner], text=True, capture_output=True, timeout=300)

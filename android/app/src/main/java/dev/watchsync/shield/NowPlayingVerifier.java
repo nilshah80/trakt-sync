@@ -27,7 +27,8 @@ final class NowPlayingVerifier {
                 || active.optString("viewing").equals(stop.optString("viewing"))) return;
         JSONArray starts =
                 store.rows(
-                        "SELECT id,status FROM outbox WHERE viewing=? AND action='start' ORDER BY id DESC LIMIT 1",
+                        "SELECT id,status FROM outbox WHERE viewing=? AND action='start' ORDER BY"
+                            + " id DESC LIMIT 1",
                         active.getString("viewing"));
         if (starts.length() != 1 || !"sent".equals(starts.getJSONObject(0).optString("status")))
             return;
@@ -40,7 +41,8 @@ final class NowPlayingVerifier {
     }
 
     int readLimit() {
-        return state != null && state.optBoolean("completion_recheck_used") ? 6 : 4;
+        return (state != null && state.optBoolean("completion_recheck_used") ? 6 : 4)
+                + (state != null && state.optBoolean("missing_confirmation_reserved") ? 1 : 0);
     }
 
     void save() throws Exception {
@@ -78,7 +80,8 @@ final class NowPlayingVerifier {
         }
         JSONArray sent =
                 store.rows(
-                        "SELECT id,created,response,status FROM outbox WHERE viewing=? AND action='start' ORDER BY id DESC LIMIT 1",
+                        "SELECT id,created,response,status FROM outbox WHERE viewing=? AND"
+                            + " action='start' ORDER BY id DESC LIMIT 1",
                         viewing);
         if (sent.length() != 1 || !"sent".equals(sent.getJSONObject(0).optString("status")))
             return false;
@@ -133,6 +136,20 @@ final class NowPlayingVerifier {
                 state = store.get("watching_check:" + viewing);
                 throw failure;
             }
+        }
+        int baseLimit = state.optBoolean("completion_recheck_used") ? 6 : 4;
+        if (!state.optBoolean("missing_confirmation_reserved")
+                && state.optInt("reads") == baseLimit
+                && state.optInt("misses") == 1
+                && state.has("missing_source_time")
+                && ("missing_waiting_for_second_read".equals(state.optString("phase"))
+                        || "verification_budget_exhausted".equals(state.optString("phase")))) {
+            // The last ordinary GET can discover absence. Reserve exactly one
+            // confirmation, including for an exhausted checkpoint from an older worker.
+            state.put("missing_confirmation_reserved", true)
+                    .put("complete", false)
+                    .put("phase", "missing_waiting_for_second_read");
+            save();
         }
         if (state.optBoolean("complete")) return false;
         if (state.has("repair_source_time")) {

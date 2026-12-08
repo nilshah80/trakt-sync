@@ -222,7 +222,7 @@ final class LocalPlaybackTests {
         r.test(
                 "Local paused and seeking playback precedes unrelated Plex safety reads",
                 () -> {
-                    for (String app : new String[] {"Prime Video", "JioHotstar"}) {
+                    for (String app : new String[] {"Prime Video", "JioHotstar", "Sony LIV"}) {
                         for (String state :
                                 new String[] {
                                     "PLAYING", "PAUSED", "BUFFERING", "AD_HOLD", "IDENTITY_HOLD"
@@ -234,7 +234,8 @@ final class LocalPlaybackTests {
                                             "",
                                             app,
                                             () -> "Prime Video".equals(app) ? local : null,
-                                            () -> "JioHotstar".equals(app) ? local : null);
+                                            () -> "JioHotstar".equals(app) ? local : null,
+                                            () -> "Sony LIV".equals(app) ? local : null);
                             SelfTestRunner.check(
                                     preferred == local
                                             && !PlexServerSource.eligible(preferred, "")
@@ -256,7 +257,8 @@ final class LocalPlaybackTests {
                                                     "",
                                                     "Plex",
                                                     () -> "Prime Video".equals(app) ? old : null,
-                                                    () -> "JioHotstar".equals(app) ? old : null)
+                                                    () -> "JioHotstar".equals(app) ? old : null,
+                                                    () -> "Sony LIV".equals(app) ? old : null)
                                             == null,
                                     "Old paused/terminal local player replaced current Plex"
                                             + " ownership");
@@ -297,6 +299,10 @@ final class LocalPlaybackTests {
                                             () -> {
                                                 throw new AssertionError(
                                                         "Hotstar read over active Plex");
+                                            },
+                                            () -> {
+                                                throw new AssertionError(
+                                                        "Sony read over active Plex");
                                             })
                                     == plex,
                             "Active Plex receiver was replaced");
@@ -304,9 +310,10 @@ final class LocalPlaybackTests {
         r.test(
                 "Ended source yields to exclusive local playback without a Cast owner",
                 () -> {
-                    for (String app : new String[] {"Prime Video", "JioHotstar"}) {
+                    for (String app : new String[] {"Prime Video", "JioHotstar", "Sony LIV"}) {
                         for (String prior :
                                 new String[] {"Netflix", "Apple TV", "Plex", "Sony LIV"}) {
+                            if (prior.equals(app)) continue;
                             JSONObject ended =
                                     new JSONObject().put("app", prior).put("state", "IDLE");
                             JSONObject local =
@@ -317,10 +324,10 @@ final class LocalPlaybackTests {
                                             "",
                                             prior,
                                             () -> "Prime Video".equals(app) ? local : null,
-                                            () -> "JioHotstar".equals(app) ? local : null);
+                                            () -> "JioHotstar".equals(app) ? local : null,
+                                            () -> "Sony LIV".equals(app) ? local : null);
                             SelfTestRunner.check(
-                                    preferred == local
-                                            && !PlexServerSource.eligible(preferred, ""),
+                                    preferred == local && !PlexServerSource.eligible(preferred, ""),
                                     "Ended " + prior + " blocked exclusive local " + app);
                             for (String state :
                                     new String[] {"PLAYING", "PAUSED", "BUFFERING", "AD_HOLD"}) {
@@ -345,19 +352,18 @@ final class LocalPlaybackTests {
         r.test(
                 "Plex reported local player routes through its guarded adapter",
                 () -> {
-                    for (String app : new String[] {"Prime Video", "JioHotstar"}) {
+                    for (String app : new String[] {"Prime Video", "JioHotstar", "Sony LIV"}) {
                         JSONObject reported =
                                 new JSONObject()
                                         .put("app", PlaybackApplicationBoundary.packageFor(app))
                                         .put("time", Store.now());
-                        JSONObject local =
-                                new JSONObject().put("app", app).put("state", "PLAYING");
-                        LocalPlayback.Reader prime =
-                                () -> "Prime Video".equals(app) ? local : null;
+                        JSONObject local = new JSONObject().put("app", app).put("state", "PLAYING");
+                        LocalPlayback.Reader prime = () -> "Prime Video".equals(app) ? local : null;
                         LocalPlayback.Reader hotstar =
                                 () -> "JioHotstar".equals(app) ? local : null;
+                        LocalPlayback.Reader sony = () -> "Sony LIV".equals(app) ? local : null;
                         SelfTestRunner.check(
-                                LocalPlayback.reportedPlayer(reported, "Plex", prime, hotstar)
+                                LocalPlayback.reportedPlayer(reported, "Plex", prime, hotstar, sony)
                                         == local,
                                 "Plex reported player remained an unsupported package: " + app);
                         SelfTestRunner.check(
@@ -371,14 +377,17 @@ final class LocalPlaybackTests {
                                             .put("time", Store.now());
                             LocalPlayback.Reader noRead =
                                     () -> {
-                                        throw new AssertionError("Read over an ordinary Plex sample");
+                                        throw new AssertionError(
+                                                "Read over an ordinary Plex sample");
                                     };
                             SelfTestRunner.check(
-                                    LocalPlayback.reportedPlayer(normal, "Plex", noRead, noRead)
+                                    LocalPlayback.reportedPlayer(
+                                                    normal, "Plex", noRead, noRead, noRead)
                                             == normal,
                                     "Recovery replaced normal Plex playback/terminal data");
                         }
-                        for (String invalid : new String[] {"stale", "future", "state", "unknown"}) {
+                        for (String invalid :
+                                new String[] {"stale", "future", "state", "unknown"}) {
                             JSONObject rejected = new JSONObject(reported.toString());
                             if ("stale".equals(invalid)) rejected.put("time", Store.now() - 60);
                             if ("future".equals(invalid)) rejected.put("time", Store.now() + 60);
@@ -389,7 +398,8 @@ final class LocalPlaybackTests {
                                         throw new AssertionError("Read an unverified handoff");
                                     };
                             SelfTestRunner.check(
-                                    LocalPlayback.reportedPlayer(rejected, "Plex", noRead, noRead)
+                                    LocalPlayback.reportedPlayer(
+                                                    rejected, "Plex", noRead, noRead, noRead)
                                             == rejected,
                                     "Recovery accepted an unverified reported player");
                         }
@@ -403,20 +413,25 @@ final class LocalPlaybackTests {
                                                 reported,
                                                 "Plex",
                                                 () -> "Prime Video".equals(app) ? conflict : null,
-                                                () -> "JioHotstar".equals(app) ? conflict : null)
+                                                () -> "JioHotstar".equals(app) ? conflict : null,
+                                                () -> "Sony LIV".equals(app) ? conflict : null)
                                         == conflict,
                                 "Reported-player recovery bypassed the local conflict hold");
                         SelfTestRunner.check(
                                 LocalPlayback.reportedPlayer(
-                                                reported, "Plex", () -> null, () -> null)
+                                                reported,
+                                                "Plex",
+                                                () -> null,
+                                                () -> null,
+                                                () -> null)
                                         == reported,
                                 "Missing local proof fabricated a provider sample");
                     }
                 });
         r.test(
-                "Absent Cast routes local Prime and Hotstar without replacing another owner",
+                "Absent Cast routes local providers without replacing another owner",
                 () -> {
-                    for (String app : new String[] {"Prime Video", "JioHotstar"}) {
+                    for (String app : new String[] {"Prime Video", "JioHotstar", "Sony LIV"}) {
                         SelfTestRunner.check(
                                 LocalPlayback.eligible(null, "", app)
                                         && LocalPlayback.eligible(

@@ -40,7 +40,7 @@ final class PendingCatalog {
                     "episode_name",
                     "duration",
                     "release_date",
-                    "year",
+                    "season_release_year",
                     "duration_source",
                     "provenance",
                     "media_type"

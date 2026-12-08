@@ -81,7 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--tests-only", action="store_true")
-    mode.add_argument("--reader-tests", choices=("netflix", "apple"))
+    mode.add_argument("--reader-tests", choices=("netflix", "apple", "hotstar"))
     mode.add_argument("--setup-ui", action="store_true", help="Fresh standalone setup UI in an isolated package; never distribute")
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--debug", action="store_true", help="Allow ADB provisioning/run-as during development")

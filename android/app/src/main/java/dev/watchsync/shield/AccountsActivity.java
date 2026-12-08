@@ -64,7 +64,8 @@ public final class AccountsActivity extends Activity {
                                             } catch (Exception e) {
                                                 Toast.makeText(
                                                                 this,
-                                                                "Could not clear the session. Please retry.",
+                                                                "Could not clear the session."
+                                                                    + " Please retry.",
                                                                 Toast.LENGTH_LONG)
                                                         .show();
                                             }
@@ -95,9 +96,15 @@ public final class AccountsActivity extends Activity {
                 "Apple TV",
                 dev.watchsync.apple.SignInActivity.class,
                 dev.watchsync.apple.ReadService.class);
+        account(
+                "hotstar",
+                "JioHotstar",
+                dev.watchsync.hotstar.SignInActivity.class,
+                dev.watchsync.hotstar.ReadService.class);
         TextView note = new TextView(this);
         note.setText(
-                "Sign in once. Watch Sync checks playback automatically when you return to the streaming app. Trakt and Plex stay linked in Watch Sync.");
+                "Sign in once. Watch Sync checks playback automatically when you return to the"
+                    + " streaming app. Trakt and Plex stay linked in Watch Sync.");
         note.setTextColor(Color.LTGRAY);
         note.setPadding(0, 24, 0, 12);
         layout.addView(note);

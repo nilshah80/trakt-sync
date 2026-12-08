@@ -17,7 +17,7 @@ class PlexServerSource {
     final Store store;
     final Context context;
     final PlexWebhookJournal hooks;
-    double nextAt, linkedAt, acquisitionAt;
+    double nextAt, linkedAt, acquisitionAt, confirmedAfter;
     int serverIndex, baseIndex, missing, failures, lastHttp;
     long requests;
     boolean waiting, restoredEndpoint, localPlexPlaying;
@@ -46,6 +46,15 @@ class PlexServerSource {
         confirmations = 0;
         terminal = null;
         deferred = null;
+    }
+
+    void confirmAfter(double checkedAt, double now) {
+        if (!Double.isFinite(checkedAt)
+                || checkedAt <= confirmedAfter
+                || now - checkedAt < -2
+                || now - checkedAt > 30) return;
+        confirmedAfter = checkedAt;
+        nextAt = Math.min(nextAt, now);
     }
 
     boolean enabled() throws Exception {

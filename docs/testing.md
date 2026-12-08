@@ -36,6 +36,43 @@ These background checks exercise the native authorization/enrollment path. The
 separate UI walkthrough below covers remote navigation and Android permission
 screens; it must run while the TV is idle.
 
+### Accepted-start and missing-session recovery
+
+`-e scope now-playing` runs the existing lease, accepted-start verifier and late
+completion-recheck families in the isolated main test package. They remain
+registered once in the full suite. The last-read regression recreates a persisted
+checkpoint with one missing result at the ordinary budget limit; it must obtain
+one reserved GET, then require a later fresh source before the existing writer can
+queue a start. Network/rate-limit failures consume the reserve, and another remote
+player or local pause cannot be overwritten. The Plex cadence case verifies one
+authenticated source read and rejection of repeated, stale or future wakeups.
+These are synthetic gateways; live accepted-start/readback and playback continuity
+remain separate verification.
+
+### Prime catalog selection
+
+`-e scope prime-catalog` runs Prime episode matching, durable pending-catalog and
+movie-edition families in the isolated test UID. They remain registered once in
+the full suite. The season-year regression uses synthetic series metadata to
+reproduce a later distribution year excluding the original show, then checks
+fresh and saved pending lookups and refusal to pick among same-name remakes.
+The provider runtime and existing canonical episode proof remain authoritative;
+no live titles or manual mappings are embedded in these cases.
+
+### Sony LIV local acquisition
+
+`-e scope sony` runs the existing Sony source/order and shared local-routing
+families in the isolated test UID. The CDN regression first reproduces the old
+rejection, then checks the explicit provider host against foreign authorities,
+credentials, ports, encoded paths and malformed manifest names. Grouped local
+replays cover package handoff, raw clocks without projection, URI removal,
+ad/non-seekable holds, resumption, pause safety and qualified stopped-state
+completion. Conflicting assets, sessions, labels, runtimes and stale/ad evidence
+cannot supply a terminal. The shared routing tables include Sony alongside
+Prime/Hotstar while retaining competing-player and Cast-owner guards.
+These synthetic passes do not certify every real ad format, end screen or
+autoplay/lifecycle case; live results remain separate in `STATUS.md`.
+
 ### Isolated first-time setup UI
 
 `python3 -m tools.android.build --setup-ui` builds a standalone
@@ -89,10 +126,58 @@ existing direct/alternate layouts, untrusted authorities, unknown/nested/encoded
 prefixes and attempts to substitute asset/query IDs. These cases remain included
 once in the full suite.
 
-The focused Hotstar scope also covers season-order and anchor families. Conjunction
+The focused Hotstar scope also covers asset-binding, season-order and anchor
+families. Conjunction
 variants exercise title precedence over a different numbered slot, old fallback
 cache revalidation, ambiguous normalized titles and a live engine correction that
 never queues completion for the superseded target.
+
+Asset-binding diagnostics report a hash and confirmation only after canonical
+Cast identity and matching local playback successfully save or verify the asset
+binding. Conflicting/ambiguous local sessions clear stale confirmation fields.
+The existing enrollment, persistence and wrong-asset regressions remain in this
+scope and once in the full suite. A diagnostic confirmation is separate from
+live acquisition through the local-only fallback; rich Cast metadata may remain
+available after playback is started with the TV remote.
+
+### Hotstar account fallback
+
+Hotstar account fallback families cover last-resolver eligibility, three distinct
+advancing account/local clocks, replay/seek/session/asset/account boundaries,
+durable enrollment and encrypted session replacement. The isolated reader package
+checks its fixed metadata GET and narrowly allowed bootstrap POST, canonical CW parsing, clock bounds, origin and
+header safety, selected-profile cookie/header continuity, token rotation and
+blocked media requests. Conflicting profile cookies and profile-selection pages
+remain held; response context cannot change the selected profile or inject header
+values. It never uses live credentials:
+
+```sh
+python3 -m tools.android.build --reader-tests hotstar
+adb -s "$TV_DEVICE" install --no-incremental -r android/app/build/tests-hotstar/watchsync-isolated-tests.apk
+adb -s "$TV_DEVICE" shell am instrument -w -r dev.watchsync.shield.tests.hotstar/dev.watchsync.hotstar.AccountClientTests
+adb -s "$TV_DEVICE" uninstall dev.watchsync.shield.tests.hotstar
+```
+
+Native account sign-in, device-list changes and fresh local-only playback are
+separate live cases. Website feed proof does not certify the native request or
+asset acquisition.
+
+For an authorized metadata recheck while playback continues, a debuggable build
+supports the existing DUMP-protected service action below. It respects the private
+provider's persisted request floor and does not start tracking if disabled:
+
+```sh
+adb -s "$TV_DEVICE" shell am start-foreground-service \
+  -n dev.watchsync.shield/.SyncService -a dev.watchsync.CHECK_HOTSTAR_ACCOUNT
+```
+
+Compare only `files/accounts/hotstar/status.json` with the current native source:
+canonical episode ID, advancing provider timestamps/positions, provider runtime
+and projected local-clock agreement. Never export `session.bin`. A working saved
+asset must not schedule routine account reads. Successful diagnostic requests
+verify authentication/parser/clock behavior separately from cold enrollment;
+the latter must exercise ordinary resolver failure and three distinct advancing
+publications without seeding an asset binding.
 
 ### Pending-catalog completion checks
 
