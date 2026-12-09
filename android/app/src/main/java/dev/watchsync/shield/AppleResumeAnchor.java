@@ -216,7 +216,38 @@ final class AppleResumeAnchor {
         }
     }
 
-    /** A fresh device seek anchor can rebind an unchanged signed checkpoint. */
+    static boolean seekCheckpoint(JSONObject accepted, JSONObject event) throws Exception {
+        JSONObject prior = accepted.optJSONObject("apple_tv_metadata");
+        if ("native_apple_tv_signed_account_and_mediasession".equals(accepted.optString("source")))
+            return AppleAccountBridge.sameCheckpoint(prior, event);
+        if (!"native_apple_tv_watch_next_and_mediasession".equals(accepted.optString("source"))
+                || AppleTVSource.movie(prior)
+                || !AppleTVSource.identityAgrees(prior, event)) return false;
+        boolean calibrated = AppleAccountBridge.calibrated(event);
+        if ("https_response_date".equals(event.optString("event_time_basis")) && !calibrated)
+            return false;
+        double recordAt = prior.optDouble("engaged_at"),
+                eventAt = event.optDouble(calibrated ? "source_event_at" : "engaged_at"),
+                bookmark = prior.optDouble("bookmark");
+        if (!Double.isFinite(recordAt)
+                || recordAt <= 0
+                || !Double.isFinite(eventAt)
+                || eventAt <= 0
+                || Math.abs(recordAt - eventAt) > 5
+                || !Double.isFinite(bookmark)
+                || Math.abs(bookmark - event.optDouble("bookmark")) > 3) return false;
+        // Match the observed Watch Next checkpoint, not a projected post-seek clock.
+        // The caller separately requires a fresh signed response and live seek anchor.
+        JSONObject record =
+                new JSONObject()
+                        .put("time", recordAt)
+                        .put("position", bookmark)
+                        .put("duration", prior.getDouble("duration"))
+                        .put("state", "PLAYING");
+        return AppleAccountBridge.clockMatches(event, record);
+    }
+
+    /** A fresh device seek anchor can rebind an independently matched signed checkpoint. */
     static JSONObject seek(
             JSONObject accepted,
             JSONObject previous,
@@ -229,8 +260,10 @@ final class AppleResumeAnchor {
                 || previous == null
                 || !live(anchor, local)
                 || !"PLAYING".equals(local.optString("state"))
-                || !"native_apple_tv_signed_account_and_mediasession"
-                        .equals(accepted.optString("source"))
+                || !("native_apple_tv_signed_account_and_mediasession"
+                                .equals(accepted.optString("source"))
+                        || "native_apple_tv_watch_next_and_mediasession"
+                                .equals(accepted.optString("source")))
                 || !accepted.optString("session_id").equals(local.optString("session_id"))
                 || !previous.optString("session_id").equals(local.optString("session_id"))
                 || AppleTVSource.boundary(previous, local)
@@ -258,8 +291,8 @@ final class AppleResumeAnchor {
                 continue;
             if (AppleTVSource.durationAgrees(event, local)
                     && !AppleTVSource.identityAgrees(prior, event)) return null;
-            if (!AppleAccountBridge.sameCheckpoint(prior, event)
-                    || !AppleTVSource.durationAgrees(event, local)) continue;
+            if (!seekCheckpoint(accepted, event) || !AppleTVSource.durationAgrees(event, local))
+                continue;
             selected = event;
         }
         return selected == null
@@ -306,13 +339,18 @@ final class AppleResumeAnchor {
     static JSONObject zeroStart(
             JSONArray events, JSONObject local, JSONObject anchor, double boundary)
             throws Exception {
+        boolean paused = "PAUSED".equals(local.optString("state"));
         if (events == null
                 || !Double.isFinite(boundary)
                 || !Double.isFinite(local.optDouble("duration"))
                 || !live(anchor, local)
-                || !"PLAYING".equals(local.optString("state"))
-                || Math.abs(local.optDouble("speed", 1) - 1) > .001
-                || Math.abs(anchor.optDouble("speed") - 1) > .001) return null;
+                || !("PLAYING".equals(local.optString("state")) || paused)
+                || Math.abs(local.optDouble("speed", 1) - (paused ? 0 : 1)) > .001
+                || Math.abs(anchor.optDouble("speed") - (paused ? 0 : 1)) > .001
+                || paused
+                        && !(local.optDouble("position") >= 0
+                                && local.optDouble("position") <= 30
+                                && anchor.optDouble("position") <= 30)) return null;
         JSONObject selected = null;
         double origin = anchor.optDouble("anchor_at") - anchor.optDouble("position"),
                 now = local.optDouble("time");

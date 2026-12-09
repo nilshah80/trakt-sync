@@ -98,8 +98,96 @@ final class AppleEpisodeEndTests {
 
     static void run(SelfTestRunner r) {
         r.test(
+                "Apple qualified handoff completes before a verified new show stays paused",
+                () -> {
+                    for (boolean watchNext : new boolean[] {false, true}) {
+                        for (String variant :
+                                new String[] {
+                                    "valid",
+                                    "partial",
+                                    "ordinary_pause",
+                                    "session",
+                                    "clock",
+                                    "stale",
+                                    "origin",
+                                    "ambiguous"
+                                }) {
+                            r.fresh();
+                            AppleTVSource s = source(r);
+                            if (watchNext)
+                                s.programme =
+                                        s.point(
+                                                playing(2000),
+                                                AppleTVTests.meta().put("duration", 2852));
+                            if (variant.equals("partial")) s.programme.put("position", 1000);
+                            JSONObject old = new JSONObject(s.programme.toString());
+                            JSONObject oldMapping = mapping(old, 2);
+                            r.engine.observe(
+                                    new JSONObject(old.toString()).put("time", 1995), oldMapping);
+                            r.engine.observe(old, oldMapping);
+                            r.engine.active.put("apple_seek_identity_pending", true);
+                            double coverage = r.engine.coverage();
+                            JSONObject event =
+                                    AppleZeroStartTests.row()
+                                            .put("episode_id", AppleTVTests.OTHER)
+                                            .put("series_id", "umc.cmc.dddddddddddd")
+                                            .put("series_name", "Another Series")
+                                            .put("season", 3)
+                                            .put("episode", 1)
+                                            .put("episode_name", "New Chapter")
+                                            .put("duration", 1800)
+                                            .put("asset_duration", 1900)
+                                            .put("engaged_at", 1999)
+                                            .put("account_read_at", 2005);
+                            if (variant.equals("stale")) event.put("account_read_at", 1800);
+                            if (variant.equals("origin")) event.put("engaged_at", 1900);
+                            JSONArray events = new JSONArray().put(event);
+                            if (variant.equals("ambiguous"))
+                                events.put(
+                                        new JSONObject(event.toString())
+                                                .put("episode_id", "umc.cmc.eeeeeeeeeeee"));
+                            for (int i = 0; i < 4; i++) {
+                                double at = 2005 + i * 5;
+                                JSONObject local =
+                                        local(at).put("duration", 1800).put("position", 6);
+                                if (variant.equals("ordinary_pause"))
+                                    local.put("duration", 2852).put("position", 2852);
+                                if (variant.equals("session")) local.put("session_id", "other");
+                                JSONObject anchor =
+                                        anchor(at)
+                                                .put("position", 6)
+                                                .put("updated_elapsed_ms", 2005000)
+                                                .put("anchor_at", 2005);
+                                if (variant.equals("clock")) anchor.put("position", 20);
+                                JSONObject p = s.observeLocal(local, events, null, anchor);
+                                r.engine.observe(
+                                        p,
+                                        "PAUSED".equals(p.optString("state"))
+                                                ? mapping(p, 3)
+                                                : null);
+                            }
+                            JSONObject ended = r.db.get("resume:" + old.getString("provider_id"));
+                            if (variant.equals("valid")) {
+                                check(
+                                        r.actions("stop") == 1
+                                                && ended != null
+                                                && ended.optBoolean("completed")
+                                                && ended.optDouble("position")
+                                                        == old.optDouble("position")
+                                                && ended.optDouble("coverage_percent") == coverage
+                                                && r.actions("start") == 1,
+                                        "Different-show paused target failed qualified completion"
+                                            + " or inflated evidence");
+                            } else
+                                check(
+                                        r.actions("stop") == 0,
+                                        "Unsafe paused handoff completed: " + variant);
+                        }
+                    }
+                });
+        r.test(
                 "Apple verified successor finalizes only the frozen qualified prior after seek"
-                    + " expiry",
+                        + " expiry",
                 () -> {
                     r.fresh();
                     AppleTVSource s = source(r);
@@ -142,7 +230,7 @@ final class AppleEpisodeEndTests {
                             "Signed successor did not preserve the conservative clamped progress");
                 });
         r.test(
-                "Apple successor end proof rejects unqualified or unrelated boundaries",
+                "Apple next-item end proof rejects unqualified or conflicting boundaries",
                 () -> {
                     r.fresh();
                     JSONObject old = programme(r),
@@ -224,7 +312,7 @@ final class AppleEpisodeEndTests {
                                 break;
                         }
                         check(
-                                !AppleTVSource.confirmedHandoff(a, b, mapping(b, 3)),
+                                !AppleTVSource.confirmedHandoff(a, b, mapping(p, 3)),
                                 "Unsafe successor proof: " + invalid);
                     }
                     check(
@@ -241,7 +329,7 @@ final class AppleEpisodeEndTests {
                                                             .put("duration", 2852))
                                             == null,
                             "Below-threshold content after offset or same-runtime boundary"
-                                + " completed");
+                                    + " completed");
                 });
         r.test(
                 "Apple timeline recovery keeps its verified current ID for account refresh without"

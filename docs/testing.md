@@ -108,6 +108,25 @@ adb -s "$TV_DEVICE" uninstall dev.watchsync.shield.tests
 
 `-e scope review` runs the shared-runtime review subset; `-e scope apple` runs the Apple TV/movie ownership, account-correlation, seek/resume and end cases. `-e scope second` runs the follow-up cache/freshness/OAuth/remote-state/ad-terminal families. These scopes are included in the full run and must not be added again when reporting totals.
 
+The Apple ownership replay tables exercise repeated forward/reverse seeks from
+signed and Watch Next-acquired viewings without controls or pause/resume. The
+Watch Next regression fails against the signed-source-only anchor guard. Its
+record is corroborated against a fresh signed checkpoint, including original
+timestamps with HTTPS Date calibration, before the existing live-anchor/two-frame
+proof can restore trusted progress. Rejection tables retain stale/future reader,
+different cursor/bookmark/timestamp, missing content cursor and session/runtime/
+identity conflict checks. Pure clock matching never replaces current signed
+response freshness. A user-assisted recovery is separate from a live seek-only
+pass on the deployed update.
+
+The episode-end replay also covers a watched-qualified signed/Watch Next viewing
+followed by a different show paused near zero, including an existing pending seek.
+It first fails on the playing/same-season handoff assumptions. A signed zero event
+must bind the new paused clock to its original local anchor before the canonical
+new item can finish the frozen prior viewing. The paused successor emits no start;
+old progress/coverage are unchanged and completion queues once. Partial/ordinary
+pause, session, clock, stale-event, origin and ambiguity variants remain rejected.
+
 `-e scope local-playback` runs local acquisition, source handoffs and terminal
 guards. The grouped ended-source regression reproduces an old Netflix IDLE sample
 blocking exclusive Prime playback without a Cast owner. It also covers other

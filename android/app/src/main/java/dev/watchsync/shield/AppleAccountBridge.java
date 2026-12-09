@@ -143,6 +143,11 @@ final class AppleAccountBridge {
     }
 
     static boolean clockAgrees(JSONObject m, JSONObject local) {
+        return fresh(m, local.optDouble("time")) && clockMatches(m, local);
+    }
+
+    /** Clock/cursor validity is separate from freshness of the signed reader response. */
+    static boolean clockMatches(JSONObject m, JSONObject local) {
         double now = local.optDouble("time"),
                 duration = m.optDouble("duration"),
                 assetDuration = m.optDouble("asset_duration"),
@@ -153,8 +158,7 @@ final class AppleAccountBridge {
                 position = local.optDouble("position"),
                 age = now - at;
         String state = local.optString("state");
-        if (!fresh(m, now)
-                || !AppleTVSource.canonical(m)
+        if (!AppleTVSource.canonical(m)
                 || !Double.isFinite(duration)
                 || !Double.isFinite(assetDuration)
                 || !Double.isFinite(offset)

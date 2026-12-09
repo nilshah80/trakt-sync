@@ -228,7 +228,30 @@ final class AppleTVSource implements java.io.Closeable {
                                         - accepted.optDouble("position")
                                 : 0,
                 position = before.optDouble("position") - offset;
-        if (successorPrior(accepted, next, before.optDouble("time")).isEmpty()
+        JSONObject meta = accepted.optJSONObject("apple_tv_metadata");
+        String state = next.optString("state"), source = accepted.optString("source");
+        double nextDuration = next.optDouble("duration"), nextPosition = next.optDouble("position");
+        if (!"Apple TV".equals(accepted.optString("app"))
+                || !"Apple TV".equals(next.optString("app"))
+                || accepted.optBoolean("ad_break")
+                || next.optBoolean("ad_break")
+                || !canonical(meta)
+                || movie(meta)
+                || !("native_apple_tv_signed_account_and_mediasession".equals(source)
+                        || "native_apple_tv_watch_next_and_mediasession".equals(source))
+                || !("PLAYING".equals(state) || "PAUSED".equals(state))
+                || !Double.isFinite(duration)
+                || duration <= 0
+                || duration > 86400
+                || !Double.isFinite(accepted.optDouble("position"))
+                || accepted.optDouble("position") > duration
+                || !Double.isFinite(nextDuration)
+                || nextDuration <= 0
+                || nextDuration > 86400
+                || Math.abs(duration - nextDuration) <= 1
+                || !Double.isFinite(nextPosition)
+                || nextPosition < 0
+                || nextPosition > Math.min(180, nextDuration)
                 || accepted.optDouble("position") < duration * Engine.WATCHED_FRACTION
                 || !accepted.optString("session_id").equals(before.optString("session_id"))
                 || accepted.optString("session_id").isEmpty()
@@ -249,8 +272,7 @@ final class AppleTVSource implements java.io.Closeable {
                 || !Double.isFinite(before.optDouble("duration"))
                 || Math.abs(before.optDouble("duration") - duration) > 1
                 || !("PLAYING".equals(before.optString("state"))
-                        || "PAUSED".equals(before.optString("state")))
-                || next.optDouble("position") > 180) return null;
+                        || "PAUSED".equals(before.optString("state")))) return null;
         return new JSONObject()
                 .put("app", "Apple TV")
                 .put("source", accepted.getString("source"))
@@ -265,7 +287,7 @@ final class AppleTVSource implements java.io.Closeable {
                 .put("next_player_duration", next.getDouble("duration"));
     }
 
-    /** A signed canonical successor resolves only the captured prior end boundary. */
+    /** An independently verified new episode resolves only the captured prior boundary. */
     static boolean confirmedHandoff(JSONObject active, JSONObject point, JSONObject mapping) {
         try {
             JSONObject proof = point.getJSONObject("apple_previous_boundary"),
@@ -276,7 +298,8 @@ final class AppleTVSource implements java.io.Closeable {
                     duration = active.getDouble("duration");
             return active.optBoolean("apple_seek_identity_pending")
                     && "Apple TV".equals(point.optString("app"))
-                    && "PLAYING".equals(point.optString("state"))
+                    && ("PLAYING".equals(point.optString("state"))
+                            || "PAUSED".equals(point.optString("state")))
                     && "native_apple_tv_signed_account_and_mediasession"
                             .equals(point.optString("source"))
                     && !point.optBoolean("ad_break")
@@ -292,9 +315,7 @@ final class AppleTVSource implements java.io.Closeable {
                             .equals(proof.optString("provider_id"))
                     && !proof.optString("session_id").isEmpty()
                     && proof.optString("session_id").equals(point.optString("session_id"))
-                    && prior.getString("series_id").equals(next.getString("series_id"))
-                    && prior.getInt("season") == next.getInt("season")
-                    && prior.getInt("episode") + 1 == next.getInt("episode")
+                    && !identityAgrees(prior, next)
                     && AppleAccountBridge.fresh(next, point.getDouble("time"))
                     && Double.isFinite(age)
                     && age >= 0
@@ -1241,7 +1262,9 @@ final class AppleTVSource implements java.io.Closeable {
             boolean zero = false;
             for (int i = 0; i < accountRows.length(); i++)
                 if (accountRows.getJSONObject(i).optBoolean("content_cursor_pending")) zero = true;
-            if (zero && (selected == null || !selected.optBoolean("account_event_bound"))) {
+            if (zero
+                    && (selected == null || !selected.optBoolean("account_event_bound"))
+                    && ("PLAYING".equals(local.optString("state")) || handoffProgramme != null)) {
                 JSONObject initial =
                         AppleResumeAnchor.zeroStart(
                                 accountRows,

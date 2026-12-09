@@ -1,6 +1,6 @@
 # Watch Sync status
 
-Updated **8 December 2026**. Development build: **0.5.16, debuggable, versionCode 129**.
+Updated **9 December 2026**. Development build: **0.5.16, debuggable, versionCode 131**.
 The published technical beta remains **0.5.15**.
 The earlier same-signer update restarted tracking automatically. Existing Trakt readiness
 and receiver identity were preserved; certificate renewal used the enrolled key.
@@ -71,6 +71,64 @@ Use one TV writer per Trakt account. Simultaneous-device/profile discrimination
 is not guaranteed. All six services have live coverage **only in India**, on
 **NVIDIA Shield / Android 11**. Other regions and Cast-enabled TVs are unverified;
 devices without a local Cast receiver are unsupported.
+
+## Apple Watch Next seek recovery
+
+A live seek expired the two-minute Now Playing retention while the signed
+account bookmark lagged behind the device clock. The existing seek-anchor route
+accepted only signed-account source points, excluding a viewing acquired through
+Watch Next even when a fresh signed response could corroborate that checkpoint.
+
+That route now also admits an accepted numbered Watch Next episode only when its
+canonical identity, bookmark and original event timestamp match a fresh signed
+checkpoint with valid asset/content clocks. A current same-session seek anchor,
+unchanged runtime and advancing local frames still provide the post-seek proof;
+the normal two-sample source confirmation and shared writer remain in control.
+Signed response freshness is checked at the current observation, separately from
+clock agreement at the actual recorded checkpoint. No timestamp is rewritten.
+Missing/conflicting evidence keeps the existing bounded hold. Pauses still clear
+Now Playing; pending seeks cannot authorize completion. No extra network reads,
+controls, timer extension or device-specific configuration were added.
+
+The extended source/engine replay failed on the earlier source guard. Corrected
+forward/reverse and repeated-seek tables pass for both signed and Watch Next
+origins, including calibrated event timestamps, with no pause/stop actions.
+Conflicting/stale/session/runtime/cursor cases and the shared native/tool
+regressions pass. The same-signer debuggable update is deployed with all encrypted
+account files and the streaming-player process preserved. Native tracking
+restarted enabled in standby without waking the TV. A fresh live seek-only pass
+on this update remains pending; user pause/resume recovery before deployment does
+not verify it. A separate qualified-viewing completion correction and explicitly
+requested recovery are described below.
+
+## Apple completion at a paused new-item boundary
+
+A qualified episode was followed by a different show's new playback clock paused
+near the beginning. Existing source handoff checks expected a playing same-season
+successor, so they could not resolve the old viewing's held end boundary.
+
+The source now captures the same bounded, conservative qualified checkpoint when
+the same local session changes runtime and restarts near the beginning in either
+playing or paused state. Completion still needs a fresh independently verified
+signed identity and canonical Trakt match for a different episode. It does not
+guess the next title from the previous show, and it cannot add old progress or
+coverage. A signed zero-start event can corroborate a paused clock of at most
+30 seconds against its original local anchor only while that qualified handoff
+is retained. The normal two-source/engine confirmations and existing thirty-minute
+proof bound remain in control. Ordinary pauses, partial viewings, conflicting or
+stale evidence and same-runtime resets cannot authorize this completion. A paused
+next episode does not start Trakt Now Playing.
+
+The replay reproduced the earlier failure and passes for signed/Watch Next prior
+viewings, including a pending seek. Rejection tables and the shared native/tool
+regressions pass. An explicitly owner-requested qualified episode was recovered
+through the existing native writer and its watched history was verified; this is
+separate from a fresh automatic handoff pass on the update. The same-signer
+debuggable update is deployed; all encrypted account files and the streaming-player
+process were preserved. Native tracking restarted enabled and ready in standby
+without waking the TV, and the requested recovery's history receipt remained
+verified without a second stop. A fresh unattended live handoff on this correction
+remains pending, as do the standalone end-card and broader lifecycle cases.
 
 ## Sony LIV without Cast playback
 

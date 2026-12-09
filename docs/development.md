@@ -198,10 +198,15 @@ content position reach 85%. The stored asset/content offset remains conservative
 this never adds progress or coverage. Each checkpoint retains only the immediately
 prior item's required fields. The same local session must change runtime within
 30 seconds and restart near the beginning.
-For at most 30 minutes, a fresh
-signed canonical same-season successor can resolve that captured boundary through
-the ordinary two-sample engine handoff. Missing/conflicting proof, a below-threshold
-rewind, an unrelated episode or a session change keeps completion guarded. A lookup
+For at most 30 minutes, a fresh signed canonical different episode can resolve
+that captured boundary through the ordinary two-sample engine handoff, including
+a different show or season. The same session may restart near the beginning in
+playing or paused state; the next title still requires independent signed and
+canonical catalog proof. A paused zero-start clock of at most 30 seconds may use
+its original local anchor only while this qualified handoff is retained. It does
+not enable arbitrary paused-title acquisition or mark an ordinary pause watched.
+Missing/conflicting proof, a below-threshold rewind or a session change keeps
+completion guarded. A lookup
 reference alone cannot complete a viewing. The existing account-read cadence,
 25-second/12-request budget and single writer remain in control. This does not
 eliminate the 120-second seek-retention expiry or
@@ -296,9 +301,14 @@ Stored Hotstar asset bindings may supply identity during buffering, but cannot
 enroll a new supplied ID there or make buffering count as watching.
 
 An Apple ordinary seek can rebind the same signed checkpoint to a fresh original
-device anchor after advancing local frames. It requires the retained session,
-unchanged runtime and signed cursor/event identity, a post-boundary live anchor
-and the usual two confirmations. This reuses the optional DUMP reader at its
+device anchor after advancing local frames. An accepted numbered Watch Next
+episode can enter that same route only when its canonical identity, bookmark and
+original event timestamp match the fresh signed checkpoint, whose asset/content
+clock fields must remain valid. Signed-response freshness uses the current
+observation; clock agreement uses the actual prior record, without changing its
+timestamps. The route requires the retained session, unchanged runtime and signed
+cursor/event identity, a post-boundary live anchor and the usual two confirmations.
+This reuses the optional DUMP reader at its
 20-second minimum and does not add HTTP requests. Missing/conflicting proof keeps
 the existing bounded hold; a real pause still clears Now Playing. This is not a
 cold-title discovery route or a replacement for the signed account reader.
