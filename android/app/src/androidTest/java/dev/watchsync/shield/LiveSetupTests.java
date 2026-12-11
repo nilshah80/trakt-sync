@@ -163,7 +163,9 @@ final class LiveSetupTests {
                                         .put("process", android.os.Process.myPid()));
                     } finally {
                         context.stopService(new Intent(context, LifecycleTestService.class));
-                        LifecycleTestService.setupExited.await(10, TimeUnit.SECONDS);
+                        SelfTestRunner.check(
+                                LifecycleTestService.setupExited.await(10, TimeUnit.SECONDS),
+                                "Setup worker did not stop");
                         LifecycleTestService.setupMode = false;
                     }
                 });

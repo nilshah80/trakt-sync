@@ -41,7 +41,7 @@ final class ViewingResumeTests {
                     "JioHotstar", "Netflix", "Prime Video", "Plex", "Sony LIV", "Apple TV"
                 }) {
             for (boolean movie : new boolean[] {false, true}) {
-                if (movie && (app.equals("Netflix") || app.equals("Sony LIV"))) continue;
+                if (movie && app.equals("Sony LIV")) continue;
                 r.test(
                         app
                                 + (movie ? " movie" : " episode")

@@ -253,11 +253,19 @@ final class CastClient implements java.io.Closeable {
     }
 
     byte[] authRead(int size, long deadline) throws Exception {
+        try {
+            return readBytes(size, deadline);
+        } catch (SocketTimeoutException timeout) {
+            throw new CastAuth.Failure("device_auth_timeout");
+        }
+    }
+
+    byte[] readBytes(int size, long deadline) throws Exception {
         byte[] bytes = new byte[size];
         int offset = 0;
         while (offset < size) {
             long left = deadline - android.os.SystemClock.elapsedRealtime();
-            if (left <= 0) throw new CastAuth.Failure("device_auth_timeout");
+            if (left <= 0) throw new SocketTimeoutException("Cast frame deadline reached");
             socket.setSoTimeout((int) Math.min(1000, left));
             try {
                 int n = input.read(bytes, offset, size - offset);
@@ -285,123 +293,135 @@ final class CastClient implements java.io.Closeable {
         long deadline = android.os.SystemClock.elapsedRealtime() + 2000;
         try {
             while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                int first;
                 try {
-                    int size = input.readInt();
-                    if (size < 0 || size > 1048576)
-                        throw new IllegalArgumentException("Invalid Cast frame size");
-                    byte[] bytes = new byte[size];
-                    input.readFully(bytes);
-                    String[] fields = decode(bytes);
-                    if (fields[6] == null) continue;
-                    JSONObject data = new JSONObject(fields[6]);
-                    String type = data.optString("type");
-                    if (HEARTBEAT.equals(fields[4]) && type.equals("PING")) {
-                        send(fields[2], HEARTBEAT, new JSONObject().put("type", "PONG"));
-                        continue;
+                    socket.setSoTimeout(
+                            (int)
+                                    Math.max(
+                                            1,
+                                            Math.min(
+                                                    600,
+                                                    deadline
+                                                            - android.os.SystemClock
+                                                                    .elapsedRealtime())));
+                    first = input.read();
+                } catch (SocketTimeoutException noFrame) {
+                    continue;
+                }
+                if (first < 0) throw new java.io.EOFException("Receiver connection ended");
+                byte[] tail = readBytes(3, deadline);
+                int size =
+                        first << 24 | (tail[0] & 255) << 16 | (tail[1] & 255) << 8 | tail[2] & 255;
+                if (size < 1 || size > 1048576)
+                    throw new IllegalArgumentException("Invalid Cast frame size");
+                byte[] bytes = readBytes(size, deadline);
+                String[] fields = decode(bytes);
+                if (fields[6] == null) continue;
+                JSONObject data = new JSONObject(fields[6]);
+                String type = data.optString("type");
+                if (HEARTBEAT.equals(fields[4]) && type.equals("PING")) {
+                    send(fields[2], HEARTBEAT, new JSONObject().put("type", "PONG"));
+                    continue;
+                }
+                if (RECEIVER.equals(fields[4]) && type.equals("RECEIVER_STATUS")) {
+                    receiverFresh = true;
+                    JSONArray apps = data.getJSONObject("status").optJSONArray("applications");
+                    JSONObject current =
+                            apps != null && apps.length() > 0
+                                    ? apps.getJSONObject(0)
+                                    : new JSONObject();
+                    String next = current.optString("transportId"),
+                            name = current.optString("displayName");
+                    boolean changed = !next.equals(transport) || !name.equals(app);
+                    if (changed) {
+                        transport = next;
+                        app = name;
+                        lastMedia = null;
+                        lastPoint = null;
+                        lastSession = "";
+                        mediaAvailable = false;
                     }
-                    if (RECEIVER.equals(fields[4]) && type.equals("RECEIVER_STATUS")) {
-                        receiverFresh = true;
-                        JSONArray apps = data.getJSONObject("status").optJSONArray("applications");
-                        JSONObject current =
-                                apps != null && apps.length() > 0
-                                        ? apps.getJSONObject(0)
-                                        : new JSONObject();
-                        String next = current.optString("transportId"),
-                                name = current.optString("displayName");
-                        boolean changed = !next.equals(transport) || !name.equals(app);
-                        if (changed) {
-                            transport = next;
-                            app = name;
-                            lastMedia = null;
-                            lastPoint = null;
-                            lastSession = "";
-                            mediaAvailable = false;
-                        }
-                        JSONArray spaces = current.optJSONArray("namespaces");
-                        boolean supports = false;
-                        if (spaces != null)
-                            for (int i = 0; i < spaces.length(); i++)
-                                if (MEDIA.equals(spaces.getJSONObject(i).optString("name")))
-                                    supports = true;
-                        if (supported(app)
-                                && supports
-                                && !transport.isEmpty()
-                                && (!mediaAvailable || changed)) {
-                            mediaAvailable = true;
-                            send(
-                                    transport,
-                                    CONNECTION,
-                                    new JSONObject()
-                                            .put("type", "CONNECT")
-                                            .put("origin", new JSONObject()));
-                            send(
-                                    transport,
-                                    MEDIA,
-                                    new JSONObject()
-                                            .put("type", "GET_STATUS")
-                                            .put("requestId", ++requestId));
-                        }
-                    }
-                    // Native Android receivers can relay media via the platform channel.
-                    // Route the pinned peer's media namespace as the validated Mac client does;
-                    // active-app, canonical episode identity and coverage still gate all writes.
-                    if (MEDIA.equals(fields[4]) && type.equals("MEDIA_STATUS") && supported(app)) {
-                        JSONArray list = data.optJSONArray("status");
-                        if (list == null || list.length() == 0) continue;
-                        JSONObject status = list.getJSONObject(0);
-                        String session = status.optString("mediaSessionId");
-                        JSONObject media = status.optJSONObject("media");
-                        if (media != null) {
-                            lastMedia = media;
-                        } else if (!session.equals(lastSession)) {
-                            lastMedia = null;
-                            lastPoint = null;
-                        }
-                        if (lastMedia == null) continue;
-                        JSONObject custom = lastMedia.optJSONObject("customData"),
-                                metadata = lastMedia.optJSONObject("metadata");
-                        if (custom == null) custom = new JSONObject();
-                        if (metadata == null) metadata = new JSONObject();
-                        String id =
-                                custom.optString(
-                                        "content_id",
-                                        custom.optString(
-                                                "contentId", lastMedia.optString("contentId")));
-                        if ("Plex".equals(app) && !PlexSource.publicGuid(id)) id = "";
-                        double position =
-                                status.has("currentTime")
-                                        ? status.optDouble("currentTime")
-                                        : lastPoint != null && session.equals(lastSession)
-                                                ? lastPoint.optDouble("position")
-                                                : 0;
-                        fresh =
+                    JSONArray spaces = current.optJSONArray("namespaces");
+                    boolean supports = false;
+                    if (spaces != null)
+                        for (int i = 0; i < spaces.length(); i++)
+                            if (MEDIA.equals(spaces.getJSONObject(i).optString("name")))
+                                supports = true;
+                    if (supported(app)
+                            && supports
+                            && !transport.isEmpty()
+                            && (!mediaAvailable || changed)) {
+                        mediaAvailable = true;
+                        send(
+                                transport,
+                                CONNECTION,
                                 new JSONObject()
-                                        .put("time", Store.now())
-                                        .put("app", app)
-                                        .put("provider_id", id)
-                                        .put("title", metadata.optString("title"))
-                                        .put("subtitle", metadata.optString("subtitle"))
-                                        .put("duration", lastMedia.optDouble("duration", 0))
-                                        .put("position", position)
-                                        .put("state", status.optString("playerState"))
-                                        .put("speed", status.optDouble("playbackRate", 1))
-                                        .put("session_id", session)
-                                        .put("idle_reason", status.optString("idleReason"))
-                                        .put(
-                                                "seek_available",
-                                                status.has("supportedMediaCommands")
-                                                        && (status.optLong("supportedMediaCommands")
-                                                                        & 2)
-                                                                != 0)
-                                        .put(
-                                                "ad_break",
-                                                status.optJSONObject("breakStatus") != null);
-                        if ("Plex".equals(app) && PlexSource.publicGuid(custom.optString("guid")))
-                            fresh.put("plex_guid", custom.optString("guid"));
-                        lastPoint = fresh;
-                        lastSession = session;
+                                        .put("type", "CONNECT")
+                                        .put("origin", new JSONObject()));
+                        send(
+                                transport,
+                                MEDIA,
+                                new JSONObject()
+                                        .put("type", "GET_STATUS")
+                                        .put("requestId", ++requestId));
                     }
-                } catch (SocketTimeoutException ignored) {
+                }
+                // Native Android receivers can relay media via the platform channel.
+                // Route the pinned peer's media namespace as the validated Mac client does;
+                // active-app, canonical episode identity and coverage still gate all writes.
+                if (MEDIA.equals(fields[4]) && type.equals("MEDIA_STATUS") && supported(app)) {
+                    JSONArray list = data.optJSONArray("status");
+                    if (list == null || list.length() == 0) continue;
+                    JSONObject status = list.getJSONObject(0);
+                    String session = status.optString("mediaSessionId");
+                    JSONObject media = status.optJSONObject("media");
+                    if (media != null) {
+                        lastMedia = media;
+                    } else if (!session.equals(lastSession)) {
+                        lastMedia = null;
+                        lastPoint = null;
+                    }
+                    if (lastMedia == null) continue;
+                    JSONObject custom = lastMedia.optJSONObject("customData"),
+                            metadata = lastMedia.optJSONObject("metadata");
+                    if (custom == null) custom = new JSONObject();
+                    if (metadata == null) metadata = new JSONObject();
+                    String id =
+                            custom.optString(
+                                    "content_id",
+                                    custom.optString(
+                                            "contentId", lastMedia.optString("contentId")));
+                    if ("Plex".equals(app) && !PlexSource.publicGuid(id)) id = "";
+                    double position =
+                            status.has("currentTime")
+                                    ? status.optDouble("currentTime")
+                                    : lastPoint != null && session.equals(lastSession)
+                                            ? lastPoint.optDouble("position")
+                                            : 0;
+                    fresh =
+                            new JSONObject()
+                                    .put("time", Store.now())
+                                    .put("app", app)
+                                    .put("provider_id", id)
+                                    .put("title", metadata.optString("title"))
+                                    .put("subtitle", metadata.optString("subtitle"))
+                                    .put("duration", lastMedia.optDouble("duration", 0))
+                                    .put("position", position)
+                                    .put("state", status.optString("playerState"))
+                                    .put("speed", status.optDouble("playbackRate", 1))
+                                    .put("session_id", session)
+                                    .put("idle_reason", status.optString("idleReason"))
+                                    .put(
+                                            "seek_available",
+                                            status.has("supportedMediaCommands")
+                                                    && (status.optLong("supportedMediaCommands")
+                                                                    & 2)
+                                                            != 0)
+                                    .put("ad_break", status.optJSONObject("breakStatus") != null);
+                    if ("Plex".equals(app) && PlexSource.publicGuid(custom.optString("guid")))
+                        fresh.put("plex_guid", custom.optString("guid"));
+                    lastPoint = fresh;
+                    lastSession = session;
                 }
             }
         } catch (Exception e) {

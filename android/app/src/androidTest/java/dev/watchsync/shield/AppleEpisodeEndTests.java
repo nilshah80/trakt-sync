@@ -85,7 +85,7 @@ final class AppleEpisodeEndTests {
     }
 
     static JSONObject nextMetadata(double at) throws Exception {
-        return meta(at).put("episode_id", "umc.cmc.bbbbbbbbbbbb")
+        return meta(at).put("episode_id", AppleTVTests.OTHER)
                 .put("episode", meta(at).getInt("episode") + 1)
                 .put("episode_name", "Successor")
                 .put("duration", 1800)
@@ -97,6 +97,121 @@ final class AppleEpisodeEndTests {
     }
 
     static void run(SelfTestRunner r) {
+        r.test(
+                "Apple credits pause and clamped resume preserve only the guarded end checkpoint",
+                () -> {
+                    for (String variant :
+                            new String[] {"valid", "no_done", "stale", "session", "partial"}) {
+                        r.fresh();
+                        AppleTVSource s = source(r);
+                        if (variant.equals("partial")) s.programme.put("position", 1000);
+                        JSONObject old = new JSONObject(s.programme.toString()),
+                                map = mapping(old, 2);
+                        r.engine.observe(new JSONObject(old.toString()).put("time", 1995), map);
+                        r.engine.observe(old, map);
+                        double coverage = r.engine.coverage();
+                        r.engine.observe(
+                                s.observeLocal(local(2010), new JSONArray(), null, anchor(2010)),
+                                null);
+                        check(
+                                s.programme == null
+                                        && s.boundaryProgramme != null
+                                        && r.actions("stop") == 0,
+                                "A credits pause lost the checkpoint or completed without proof");
+                        r.engine.observe(
+                                s.observeLocal(playing(2020), new JSONArray(), null, anchor(2020)),
+                                null);
+                        check(
+                                s.programme == null
+                                        && s.boundaryProgramme != null
+                                        && s.seekProgramme == null
+                                        && r.actions("stop") == 0,
+                                "The clamped resume erased the end checkpoint or accepted progress");
+                        JSONObject event = done(2050).put("engaged_at", 2050);
+                        if (variant.equals("stale")) event.put("account_read_at", 1900);
+                        JSONArray events =
+                                variant.equals("no_done")
+                                        ? new JSONArray()
+                                        : new JSONArray().put(event);
+                        for (int i = 0; i < 3; i++) {
+                            double at = 2050 + i * 5;
+                            JSONObject paused = local(at).put("position", 3092),
+                                    clock = anchor(at)
+                                            .put("position", 3092)
+                                            .put("updated_elapsed_ms", 2050000)
+                                            .put("anchor_at", 2050);
+                            if (variant.equals("session")) paused.put("session_id", "another");
+                            r.engine.observe(s.observeLocal(paused, events, null, clock), map);
+                        }
+                        check(
+                                r.actions("stop") == (variant.equals("valid") ? 1 : 0),
+                                "Credits end qualification failed: " + variant);
+                        check(
+                                r.engine.active.getDouble("position") == old.getDouble("position")
+                                        && r.engine.coverage() == coverage,
+                                "Retained completion checkpoint inflated progress or coverage");
+                        s.close();
+                    }
+                });
+        r.test(
+                "Apple Watch Next episode completes on signed done without a successor",
+                () -> {
+                    for (String variant :
+                            new String[] {
+                                "valid", "no_done", "stale", "identity", "session", "seek", "anchor"
+                            }) {
+                        r.fresh();
+                        JSONObject known = programme(r);
+                        known.put("source", "native_apple_tv_watch_next_and_mediasession");
+                        JSONObject metadata = known.getJSONObject("apple_tv_metadata");
+                        for (String field :
+                                new String[] {
+                                    "account_event_bound", "reader_package", "asset_duration",
+                                    "content_bookmark", "clock_offset", "account_read_at"
+                                }) metadata.remove(field);
+                        known.remove("asset_position");
+                        JSONObject ended = done(2100), paused = local(2100), clock = anchor(2100);
+                        if (variant.equals("no_done")) ended.put("account_completed", false);
+                        if (variant.equals("stale")) ended.put("account_read_at", 1900);
+                        if (variant.equals("identity")) ended.put("episode_id", AppleTVTests.OTHER);
+                        if (variant.equals("session")) paused.put("session_id", "another");
+                        if (variant.equals("anchor")) clock.put("anchor_at", 1900);
+                        JSONObject result =
+                                ApplePlaybackEnd.select(
+                                        known,
+                                        new JSONArray().put(ended),
+                                        paused,
+                                        clock,
+                                        variant.equals("seek"));
+                        check(
+                                (result != null) == variant.equals("valid"),
+                                "Watch Next done boundary: " + variant);
+                        if (variant.equals("valid")) {
+                            AppleTVSource source = source(r);
+                            source.programme = known;
+                            JSONObject map = mapping(known, 2);
+                            r.engine.observe(
+                                    new JSONObject(known.toString()).put("time", 1995), map);
+                            r.engine.observe(known, map);
+                            double position = r.engine.active.getDouble("position");
+                            for (int i = 0; i < 3; i++) {
+                                double at = 2100 + i * 5;
+                                r.engine.observe(
+                                        source.observeLocal(
+                                                local(at),
+                                                new JSONArray().put(ended),
+                                                null,
+                                                anchor(at)),
+                                        map);
+                            }
+                            check(
+                                    r.actions("stop") == 1
+                                            && r.engine.active.optBoolean("completed")
+                                            && r.engine.active.getDouble("position") == position,
+                                    "Watch Next end waited for a successor or inflated progress");
+                        }
+                    }
+                });
         r.test(
                 "Apple qualified handoff completes before a verified new show stays paused",
                 () -> {
@@ -177,7 +292,7 @@ final class AppleEpisodeEndTests {
                                                 && ended.optDouble("coverage_percent") == coverage
                                                 && r.actions("start") == 1,
                                         "Different-show paused target failed qualified completion"
-                                            + " or inflated evidence");
+                                                + " or inflated evidence");
                             } else
                                 check(
                                         r.actions("stop") == 0,
@@ -558,6 +673,15 @@ final class AppleEpisodeEndTests {
                     r.engine.observe(new JSONObject(p.toString()).put("time", 1995), map);
                     r.engine.observe(p, map);
                     JSONObject active = r.engine.active;
+                    check(
+                            ApplePlaybackEnd.mayProbeStandby(
+                                    new JSONObject(active.toString())
+                                            .put(
+                                                    "source",
+                                                    "native_apple_tv_watch_next_and_mediasession"),
+                                    2010,
+                                    2010),
+                            "Qualified Watch Next end was not checked during standby handoff");
                     check(
                             ApplePlaybackEnd.mayProbeStandby(active, 2010, 2010)
                                     && ApplePlaybackEnd.mayProbeStandby(active, 2010, 2069)

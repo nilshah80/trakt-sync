@@ -97,7 +97,7 @@ public final class AccountClientTests extends Instrumentation {
                 });
         test(
                 "Canonical same-season predecessor uses complete numbering without relying on array"
-                    + " order",
+                        + " order",
                 () -> {
                     JSONObject video = seasonVideo();
                     JSONObject x =
@@ -231,6 +231,8 @@ public final class AccountClientTests extends Instrumentation {
                     check(!SignInActivity.netflix("javascript:alert(1)"));
                     check(!SignInActivity.resource("file:///data/local/tmp/x"));
                     check(SignInActivity.resource("https://assets.nflxext.com/ui/a.js"));
+                    check(!SignInActivity.resource("https://user@assets.nflxext.com/ui/a.js"));
+                    check(!SignInActivity.resource("https://assets.nflxext.com:8443/ui/a.js"));
                     check(!SignInActivity.resource("https://nflxext.com.evil.example/a.js"));
                 });
         test(

@@ -557,7 +557,9 @@ class PlexServerSource {
             return point;
         } catch (Exception e) {
             missing = 0;
-            last = null;
+            // A failed read supplies no playback evidence. Retain the accepted
+            // checkpoint so two later successful empty snapshots can end it;
+            // never extrapolate its progress or treat the outage itself as an end.
             failures++;
             baseIndex++;
             JSONArray saved = c.optJSONArray("servers");

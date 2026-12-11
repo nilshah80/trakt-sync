@@ -33,7 +33,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class SignInActivity extends Activity {
     WebView web;
     TextView message;
-    boolean leaving;
 
     static boolean netflix(String url) {
         try {
@@ -52,7 +51,10 @@ public final class SignInActivity extends Activity {
             Uri u = Uri.parse(url);
             String scheme = u.getScheme(), host = u.getHost();
             if ("data".equals(scheme) || "blob".equals(scheme)) return true;
-            if (!"https".equals(scheme) || host == null) return false;
+            if (!"https".equals(scheme)
+                    || host == null
+                    || u.getUserInfo() != null
+                    || u.getPort() != -1 && u.getPort() != 443) return false;
             return netflix(url)
                     || host.endsWith(".nflxext.com")
                     || host.endsWith(".nflximg.net")
@@ -88,7 +90,8 @@ public final class SignInActivity extends Activity {
         layout.setPadding(20, 8, 20, 8);
         message = new TextView(this);
         message.setText(
-                "Sign in on Netflix's website, choose your profile, then select Save session. Your password is not stored by this connector.");
+                "Sign in on Netflix's website, choose your profile, then select Save session. Your"
+                        + " password is not stored by this connector.");
         message.setTextColor(Color.WHITE);
         message.setTextSize(16);
         layout.addView(message);
@@ -215,7 +218,10 @@ public final class SignInActivity extends Activity {
             return;
         }
         web.evaluateJavascript(
-                "(function(){try{var n=window.netflix,m=n&&n.reactContext&&n.reactContext.models,u=m&&m.userInfo&&m.userInfo.data,b=m&&m.serverDefs&&m.serverDefs.data;return u?{profileName:u.name||'',userGuid:u.userGuid||'',authUrl:u.authURL||'',buildIdentifier:b&&b.BUILD_IDENTIFIER||''}:{};}catch(e){return {};}})()",
+                "(function(){try{var"
+                    + " n=window.netflix,m=n&&n.reactContext&&n.reactContext.models,u=m&&m.userInfo&&m.userInfo.data,b=m&&m.serverDefs&&m.serverDefs.data;return"
+                    + " u?{profileName:u.name||'',userGuid:u.userGuid||'',authUrl:u.authURL||'',buildIdentifier:b&&b.BUILD_IDENTIFIER||''}:{};}catch(e){return"
+                    + " {};}})()",
                 value -> {
                     try {
                         JSONObject session = new JSONObject();
@@ -239,9 +245,9 @@ public final class SignInActivity extends Activity {
                                         .put("phase", "session_saved")
                                         .put(
                                                 "message",
-                                                "Netflix session saved. Watch Sync checks playback automatically.")
+                                                "Netflix session saved. Watch Sync checks playback"
+                                                        + " automatically.")
                                         .put("profile", session.optString("profileName")));
-                        leaving = true;
                         web.stopLoading();
                         web.clearCache(true);
                         WebStorage.getInstance().deleteAllData();

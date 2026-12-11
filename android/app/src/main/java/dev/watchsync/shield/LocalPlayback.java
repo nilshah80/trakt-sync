@@ -35,22 +35,29 @@ final class LocalPlayback {
             throws Exception {
         if (eligible(point, receiver, "Prime Video")) {
             JSONObject local = prime.read();
-            if (maySelect(local, owner)) point = local;
+            if (maySelect(local, owner, point)) point = local;
         }
         if (eligible(point, receiver, "JioHotstar")) {
             JSONObject local = hotstar.read();
-            if (maySelect(local, owner)) point = local;
+            if (maySelect(local, owner, point)) point = local;
         }
         if (eligible(point, receiver, "Sony LIV")) {
             JSONObject local = sony.read();
-            if (maySelect(local, owner)) point = local;
+            if (maySelect(local, owner, point)) point = local;
         }
         return point;
     }
 
-    static boolean maySelect(JSONObject local, String owner) {
+    static boolean maySelect(JSONObject local, String owner, JSONObject current) {
         if (local == null) return false;
         String state = local.optString("state");
+        // Preserve the owner's terminal when another adapter only reports a hold.
+        if (current != null
+                && !owner.isEmpty()
+                && owner.equals(current.optString("app"))
+                && "IDLE".equals(current.optString("state"))
+                && !owner.equals(local.optString("app"))
+                && ("AD_HOLD".equals(state) || "IDENTITY_HOLD".equals(state))) return false;
         return owner.isEmpty()
                 || owner.equals(local.optString("app"))
                 || !("PAUSED".equals(state) || "IDLE".equals(state));

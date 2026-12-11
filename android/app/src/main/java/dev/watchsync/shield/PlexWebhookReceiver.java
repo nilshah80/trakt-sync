@@ -21,6 +21,7 @@ final class PlexWebhookReceiver implements java.io.Closeable {
     final Runnable wake;
     final ServerSocket server;
     final ThreadPoolExecutor clients;
+    final java.util.Set<Socket> sockets = java.util.concurrent.ConcurrentHashMap.newKeySet();
     volatile boolean closed;
     volatile long rejected, badRequests, received, endpointRejected, identityRejected, peerRejected;
     volatile JSONObject lastRejection;
@@ -59,10 +60,17 @@ final class PlexWebhookReceiver implements java.io.Closeable {
                             while (!closed) {
                                 try {
                                     Socket socket = server.accept();
+                                    sockets.add(socket);
+                                    if (closed) {
+                                        sockets.remove(socket);
+                                        socket.close();
+                                        break;
+                                    }
                                     socket.setSoTimeout(2000);
                                     try {
                                         clients.execute(() -> handle(socket));
                                     } catch (java.util.concurrent.RejectedExecutionException e) {
+                                        sockets.remove(socket);
                                         socket.close();
                                     }
                                 } catch (Exception e) {
@@ -223,6 +231,7 @@ final class PlexWebhookReceiver implements java.io.Closeable {
             } catch (Exception ignored) {
             }
         } finally {
+            sockets.remove(socket);
             try {
                 socket.close();
             } catch (Exception ignored) {
@@ -251,6 +260,13 @@ final class PlexWebhookReceiver implements java.io.Closeable {
             server.close();
         } catch (Exception ignored) {
         }
+        for (Socket socket : sockets) {
+            try {
+                socket.close();
+            } catch (Exception ignored) {
+            }
+        }
+        sockets.clear();
         clients.shutdownNow();
     }
 }

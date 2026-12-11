@@ -10,6 +10,18 @@ Automated scenarios protect supported inputs and failure boundaries; raw counts 
 - Reproduce a demonstrated bug before changing its behavior, then exercise the corrected and rejected cases. Run affected suites and shared behavior checks; rerun other suites when their dependencies change.
 - Fixture data belongs under `androidTest`, never in the live APK. Synthetic IDs, titles and addresses describe test inputs; production must not embed per-user values or title mappings.
 
+The full-file review restored Netflix movies to the shared completed-rewatch
+table. Service/setup fixtures now require bounded worker exit before deleting
+storage or resetting setup mode; a timeout must fail rather than silently permit
+later fixture mutation. Positive Apple successor fixtures use distinct series and
+episode IDs. The request-budget rejection check uses a reserved `.invalid` host so
+a broken guard cannot contact a provider. The stricter cleanup also exposed the
+worker's missed-shutdown wait: a deterministic replay stops a service object
+before its wait and requires prompt return, without starting any Android service
+or contacting a provider. `-e scope lifecycle` runs that replay and the existing
+isolated lifecycle scenarios; each remains registered once in the full suite.
+The optional live setup checks remain opt-in and never run in the default suite.
+
 ## Run isolated native tests
 
 Onboarding scenarios group device-code response validation, polling/429/expiry/
@@ -127,6 +139,41 @@ new item can finish the frozen prior viewing. The paused successor emits no star
 old progress/coverage are unchanged and completion queues once. Partial/ordinary
 pause, session, clock, stale-event, origin and ambiguity variants remain rejected.
 
+### Standalone completion and delivery review
+
+Grouped engine replays cover a natural PAUSED provider endpoint across non-Apple
+services without starting a successor. Ordinary 99% pauses, seeks, changed
+identity/session/runtime, ad and lower-bound clocks remain unfinished; lingering
+end cards queue no duplicate. Apple uses a separate real source/engine replay:
+an accepted Watch Next episode needs fresh signed DONE proof and two local
+confirmations before its frozen qualified progress can finish. Missing/stale DONE,
+conflicting identity/anchors, seeks and ordinary pauses remain held. The bounded
+standby probe admits the same qualified evidence, without waking the TV.
+
+A further Apple replay pauses in credits beyond the content-duration cap, resumes
+on the clamped Android clock, then reaches a signed paused end. It fails before
+the reference-retention correction: the second boundary erases the known-item
+checkpoint. After correction, qualified completion queues once without changing
+frozen progress/coverage. Missing or stale DONE, another session and partial
+viewings still cannot complete. This synthetic pass is separate from deployment
+and the next live standalone end-screen check.
+
+Plex replay covers qualified playback, a failed server read, then confirmed empty
+sessions. The read failure cannot complete anything or erase the accepted
+checkpoint. Writer replays cover delayed ordinary/history-only stops, persisted
+dynamic routing, crash reconciliation, verified receipts, minute-precision watched
+timestamps, owned history repair and bounded backlog batches. They protect another
+integration's Now Playing and the original watched time. Endpoint, Apple source,
+Plex outage and delivery cases failed against their previous behavior before the
+corrections were accepted.
+
+Synthetic Cast frames exercise a header fragmented across socket timeouts and an
+expired frame deadline. Local socket fixtures verify that callback shutdown closes
+both active and queued connections. Reader origin tables reject credentials and
+non-default resource ports. These checks use no live account credentials, receiver
+commands or playback controls. Real standalone end screens, network loss and
+provider publication delay remain separate live checks in `STATUS.md`.
+
 `-e scope local-playback` runs local acquisition, source handoffs and terminal
 guards. The grouped ended-source regression reproduces an old Netflix IDLE sample
 blocking exclusive Prime playback without a Cast owner. It also covers other
@@ -138,6 +185,12 @@ not relax ordinary receiver eligibility. These families remain included once in
 the full suite. Capture the native `cast_observer.app` field when diagnosing a
 retained receiver; an independent later Cast snapshot does not establish the
 earlier value used by the worker.
+
+The routing/engine replay also retains a current Prime/Hotstar terminal while
+another adapter reports an ad/identity hold. It fails on the prior selector and
+checks qualified versus partial ends without a successor, unchanged trusted
+progress/coverage and one watched action. Own-provider holds remain effective;
+fresh acquisition and existing verified-player takeover stay available.
 
 `-e scope hotstar` runs the canonical path, source clock and public identity
 families. The grouped URI contract includes the bounded CDN storage root, the

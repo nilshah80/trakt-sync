@@ -626,7 +626,6 @@ final class AppleZeroStartTests {
                 "Apple precise published cursor replaces minimum progress",
                 () -> {
                     AppleTVSource s = acquire(r);
-                    JSONObject prior = row().put("account_read_at", 1500);
                     s.programme =
                             s.point(
                                     local(1495),

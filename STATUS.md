@@ -1,6 +1,6 @@
 # Watch Sync status
 
-Updated **9 December 2026**. Development build: **0.5.16, debuggable, versionCode 131**.
+Updated **11 December 2026**. Installed development build: **0.5.16, debuggable, versionCode 134**.
 The published technical beta remains **0.5.15**.
 The earlier same-signer update restarted tracking automatically. Existing Trakt readiness
 and receiver identity were preserved; certificate renewal used the enrolled key.
@@ -17,6 +17,105 @@ are separate; open cases below prevent a general stable-release claim.
 
 Personal viewing logs, account identifiers and receipts are kept in ignored
 local evidence, not in this public-facing status document.
+
+## Apple credits/end-screen follow-up
+
+A live credits pause/resume followed by a natural asset endpoint remained held;
+completion was queued only after a different service started. History delivery
+then verified successfully. This is a confirmed standalone-end failure, not a
+Trakt delivery retry or a passing end-screen test.
+
+Source now retains the frozen episode reference when another clock boundary
+arrives before identity is reacquired. Previously an empty acquisition erased
+that reference, so the reader lost its exact known-item request and searched a
+shelf that no longer listed the finished episode. The existing signed-DONE,
+session/runtime, original-anchor, freshness and 30-minute end guards remain;
+the reference cannot accept progress or complete an ordinary pause.
+
+The isolated source/engine replay fails before this correction and passes after
+it, including missing/stale DONE, changed-session and partial-viewing rejection.
+The Apple regression group passes. **The correction is deployed in build 134;
+a fresh standalone live end-screen test remains pending.** The same-signer update
+preserved all five encrypted account files and the streaming player's process
+and playback state. Native tracking restarted automatically on the same episode,
+the local Cast observer reconnected and a fresh Trakt check matched. Existing
+diagnostic permissions were preserved; no controls, UI launch or reset was used.
+
+## Completion-delay and repository review
+
+Implemented in build 132:
+
+- Shared natural PAUSED endpoint recognition for non-Apple providers, without
+  waiting for another episode. Identity/session/runtime and natural advancement
+  must agree at the actual provider endpoint; an ordinary near-end pause is not
+  sufficient. Ads and uncertain clocks stay held.
+- Standalone Apple signed-DONE completion for accepted numbered Watch Next
+  episodes, including the bounded standby probe. Fresh canonical signed proof,
+  the original local anchor and two confirmations are required. Movies retain
+  signed-account requirements; no progress or title is invented.
+- Plex checkpoint retention across a failed server read. Failure itself cannot
+  complete playback; later successful empty-session confirmations can resolve it.
+- Fresh submission/recovery windows for all queued stops, durable history-only
+  routing, verified reconciliation receipts and minute-precision watched-time
+  matching. Original watched time and another integration's Now Playing remain
+  protected. Writer batches yield to observation instead of draining a backlog.
+- Fragmented Cast frame handling and bounded reads, server/account body deadlines,
+  accepted-socket cleanup and stricter Netflix sign-in resource origins. Duplicate
+  Plex diagnostic HTTP code and an unused Netflix sign-in flag were removed.
+
+Review scope: every maintained runtime, test and computer-tool source file has
+been read in full, including the remaining test-file lines from the follow-up.
+Supporting configuration/resources were also reviewed. The test follow-up fixes
+obsolete Netflix-movie rewatch exclusion, bounded worker-exit cleanup, a colliding
+Apple successor fixture ID and an unintended real-host budget-test destination;
+an unused fixture local was removed. No partial source-file reads remain.
+Counterfactual regressions
+reproduced the demonstrated completion/delivery failures on prior behavior.
+All native, Apple/Netflix/Hotstar reader and computer-tool regression groups pass.
+Repository/link checks, APK isolation and original-signer verification pass.
+Build 132 is deployed in place: tracking restarted enabled/ready, all five
+encrypted account files are unchanged and the streaming-player process continued
+with an advancing content clock. A subsequent Sony LIV ad hold/resume passed and
+a fresh Trakt GET confirmed the continuing episode. Test packages and temporary
+review binaries were removed. These checks do not count as fresh live completion
+verification of the new paths.
+
+Still pending live: fresh standalone PAUSED endpoints with no successor, Apple
+Watch Next plus signed DONE in hidden-controls/standby cases, and interrupted Plex
+reads followed by a natural end. The six-service lifecycle matrix below remains
+open. A provider that publishes neither a usable endpoint nor terminal proof can
+still delay completion; API outages or ambiguous history can also delay delivery.
+Source review and synthetic passes are not a stable-release certification.
+
+The full test-file follow-up also exposed a shutdown race: a stop notification
+could arrive before the worker entered its timed wait. Source now rechecks the
+stopped flag under the signal monitor before waiting. A deterministic isolated
+regression reproduces the old delay. This guard is included in the same-signer
+build 133 update.
+The corrected full isolated suite passes, including strict setup/lifecycle
+cleanup. Computer-tool, repository and source-structure checks also pass.
+
+## Terminal routing in build 133
+
+A retained adapter could emit a missing-session ad/identity hold and replace the
+current provider's terminal sample. Completion then remained open until another
+verified item or application supplied a boundary. Local routing now preserves the
+owner's terminal when another adapter supplies only a hold. The owner's own holds
+still take precedence, and verified new playback can take over normally. No
+duration, progress, identity or ad qualification rule changed.
+
+The grouped real routing/engine replay fails on the previous behavior and passes
+for qualified and partial Prime/Hotstar viewings without a successor. It verifies
+one completion, frozen trusted evidence, normal new acquisition and same-provider
+hold protection. The full isolated native suite passes. Build 133 was installed
+with the original signer; all five encrypted account files and the running Prime
+player process were preserved, and native tracking resumed the same episode.
+A fresh real standalone provider end remains pending live verification.
+The later Prime run verified watched history and automatic next-episode tracking
+on build 133. Autoplay started the successor, and the recorded completion trigger
+was `item_changed`; this does not verify completion on an unchanged end screen.
+That separate check remains open. Continuous read-only monitoring continues with
+normal autoplay unchanged and native tracking enabled.
 
 ## ADB-free onboarding in 0.5.15
 
@@ -773,14 +872,14 @@ certify every terminal state, account mode, device or interruption.
 | ID | Area | Review result | Remaining work |
 | --- | --- | --- | --- |
 | CR-01 | JioHotstar identity | Reviewed; canonical/asset-binding and guarded global unique-episode matching regression-tested | Real rich-Cast enrollment/restart, cold unique-search acquisition and search-index omissions |
-| CR-02 | Apple ownership/start/seek/resume | Reviewed; ownership release, optional records, Android-user anchors and terminal guards regression-tested | Hidden-controls end/start/handoff/seek/lifecycle cases listed above |
+| CR-02 | Apple ownership/start/seek/resume | Reviewed; ownership release, optional records, Android-user anchors and signed standalone Watch Next terminal guards regression-tested | Hidden-controls end/start/handoff/seek/lifecycle cases listed above |
 | CR-03 | Shared rewatch/resume | Reviewed; typed target/timeline and backward-reset guards tested | Real resumed rewatches across supported TV/movie paths |
-| CR-04 | Trakt/auth/outbox | Reviewed; 401/429, durable queue and uncertain-history reconciliation tested; fresh on-TV authorization/UI passed | Real expiry/revocation, interrupted/ambiguous writes and revoked-account reconnection |
+| CR-04 | Trakt/auth/outbox | Reviewed; 401/429, bounded delivery batches, delayed submission windows, history-only routing and uncertain-history receipts tested; fresh on-TV authorization/UI passed | Real expiry/revocation, interrupted/ambiguous writes and revoked-account reconnection |
 | CR-05 | Netflix ownership/recovery | Reviewed; advancing proof, freshness, typed movies and saved-position recovery tested | Broader lifecycle, season boundaries and simultaneous-profile/device discrimination |
-| CR-06 | Plex | Reviewed; server binding, callback disposal/order, GUID conflicts and safety polling tested | Real callback/outage/movie/lifecycle matrix |
+| CR-06 | Plex | Reviewed; server binding, callback/socket disposal, GUID conflicts, outage checkpoint retention and safety polling tested | Real callback/outage/movie/lifecycle matrix |
 | CR-07 | Sony LIV | Reviewed; bounded catalog cache, order anchors and ad guards tested | Cold large catalogs, other ad formats and standalone terminal/autoplay |
 | CR-08 | Prime and shared HTTP/storage | Reviewed; GTI/edition/runtime, ad precedence, retry/storage boundaries tested | Real ad-supported/movie/outage/storage-interruption cases |
-| CR-09 | Test maintenance | Scenario overlap, fixture boundaries and runner registration reviewed | Extract large runner sections only when a focused change benefits |
+| CR-09 | Test maintenance | Every test file read in full; scenario overlap, registration, isolation, rewatch coverage, worker cleanup and fixture corrections reviewed and regression-tested | No outstanding file reads; refactor large runner sections only when a focused change needs it |
 | PORT-01 | Other TVs / Android versions | Pending live verification | Permissions, background startup, WebView sign-in, receiver and lifecycle compatibility |
 | PORT-02 | Other regions/locales | Pending live verification | Storefronts, catalogs, account feeds, title matching and playback behavior |
 

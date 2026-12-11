@@ -51,7 +51,10 @@ final class Writer {
         try {
             double actual =
                     java.time.Instant.parse(row.getString("watched_at")).toEpochMilli() / 1000.0;
-            return Double.isFinite(expected) && expected > 0 && Math.abs(expected - actual) <= 2;
+            // History may normalize an explicitly supplied watch time to its minute.
+            return Double.isFinite(expected)
+                    && expected > 0
+                    && Math.floor(expected / 60) == Math.floor(actual / 60);
         } catch (Exception invalid) {
             return false;
         }
@@ -124,8 +127,8 @@ final class Writer {
                     target.proof(
                             new JSONObject()
                                     .put("history_id", fresh.getJSONObject(0).getLong("id"))
-                                    .put("reconciled", true));
-            if (item.optInt("history_only") == 1) proof.put("history_verified", true);
+                                    .put("reconciled", true)
+                                    .put("history_verified", true));
             store.db.beginTransaction();
             try {
                 store.update(id, "sent", -1, -1, proof.toString(), null);
@@ -160,7 +163,8 @@ final class Writer {
                 store.rows(
                         "SELECT * FROM outbox WHERE action='pause' AND progress>=0 AND"
                             + " progress<=100 AND status='needs_review' AND response='HTTP 422 or"
-                            + " response identity/action mismatch' AND next_try<=?",
+                            + " response identity/action mismatch' AND next_try<=? ORDER BY"
+                            + " next_try,id LIMIT 1",
                         "" + Store.now());
         for (int i = 0; i < early.length(); i++) {
             JSONObject item = early.getJSONObject(i);
@@ -172,7 +176,8 @@ final class Writer {
         }
         JSONArray uncertain =
                 store.rows(
-                        "SELECT * FROM outbox WHERE status='uncertain' AND next_try<=?",
+                        "SELECT * FROM outbox WHERE status='uncertain' AND next_try<=?"
+                                + " ORDER BY next_try,id LIMIT 1",
                         "" + Store.now());
         for (int i = 0; i < uncertain.length(); i++) {
             JSONObject item = uncertain.getJSONObject(i);
@@ -184,7 +189,8 @@ final class Writer {
         }
         JSONArray items =
                 store.rows(
-                        "SELECT * FROM outbox WHERE status='pending' AND next_try<=? ORDER BY id",
+                        "SELECT * FROM outbox WHERE status='pending' AND next_try<=? ORDER BY id"
+                                + " LIMIT 2",
                         "" + Store.now());
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.getJSONObject(i);
@@ -276,15 +282,19 @@ final class Writer {
                     continue;
                 }
             }
-            if (item.optInt("history_only") == 1) {
-                // Catalog/history availability may have deferred this row for hours.
-                // Reserve the existing crash-recovery state and readback window at
-                // submission; watched_at retains the original viewing's end time.
+            if (action.equals("stop")) {
+                // Any offline completion may have waited for hours. Start its
+                // acknowledgement window at submission, preserving its end time
+                // and the delivery route for crash recovery/history matching.
                 double submitted = Store.now();
+                double watchedAt = item.optDouble("watched_at", item.getDouble("created"));
                 store.db.execSQL(
-                        "UPDATE outbox SET status='sending',attempts=?,created=? WHERE id=?",
-                        new Object[] {attempts, submitted, id});
-                item.put("created", submitted);
+                        "UPDATE outbox SET status='sending',attempts=?,created=?,watched_at=?,"
+                                + "history_only=? WHERE id=?",
+                        new Object[] {attempts, submitted, watchedAt, historyOnly ? 1 : 0, id});
+                item.put("created", submitted)
+                        .put("watched_at", watchedAt)
+                        .put("history_only", historyOnly ? 1 : 0);
             } else store.update(id, "sending", attempts, -1, null, null);
             JSONObject payload = target.payload(item.getDouble("progress"));
             if (historyOnly) {
@@ -347,7 +357,7 @@ final class Writer {
                         && rejectedItem.getJSONObject("ids").optLong("trakt") == target.id) {
                     store.db.execSQL(
                             "UPDATE outbox SET status='pending',next_try=?,baseline=NULL,response=?"
-                                + " WHERE id=?",
+                                    + " WHERE id=?",
                             new Object[] {
                                 Store.now() + 900,
                                 "Canonical target not yet writable in history",

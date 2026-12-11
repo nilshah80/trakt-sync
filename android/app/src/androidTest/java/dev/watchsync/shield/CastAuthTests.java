@@ -76,6 +76,69 @@ final class CastAuthTests {
 
     static void run(SelfTestRunner r, String livePin) {
         r.test(
+                "Cast status framing survives a timeout inside a split header",
+                () -> {
+                    ByteArrayOutputStream message = new ByteArrayOutputStream();
+                    CastClient.string(message, 4, CastClient.MEDIA);
+                    CastClient.string(
+                            message,
+                            6,
+                            "{\"type\":\"MEDIA_STATUS\",\"status\":[{\"mediaSessionId\":1,"
+                                + "\"media\":{\"duration\":100,\"contentId\":\"1234567890\","
+                                + "\"metadata\":{\"title\":\"Synthetic\"}},\"currentTime\":50,"
+                                + "\"playerState\":\"PLAYING\",\"supportedMediaCommands\":2}]}");
+                    ByteArrayOutputStream packet = new ByteArrayOutputStream();
+                    java.io.DataOutputStream out = new java.io.DataOutputStream(packet);
+                    out.writeInt(message.size());
+                    out.write(message.toByteArray());
+                    byte[] raw = packet.toByteArray();
+                    java.io.InputStream fragments =
+                            new java.io.InputStream() {
+                                int at;
+                                boolean interrupted;
+
+                                public int read() throws java.io.IOException {
+                                    if (at == 1 && !interrupted) {
+                                        interrupted = true;
+                                        throw new java.net.SocketTimeoutException(
+                                                "Synthetic header gap");
+                                    }
+                                    if (at >= raw.length) {
+                                        android.os.SystemClock.sleep(10);
+                                        throw new java.net.SocketTimeoutException("No new frame");
+                                    }
+                                    return raw[at++] & 255;
+                                }
+
+                                public int read(byte[] b, int offset, int length)
+                                        throws java.io.IOException {
+                                    if (length == 0) return 0;
+                                    b[offset] = (byte) read();
+                                    return 1;
+                                }
+                            };
+                    try (CastClient client = new CastClient("")) {
+                        client.socket =
+                                (javax.net.ssl.SSLSocket)
+                                        javax.net.ssl.SSLSocketFactory.getDefault().createSocket();
+                        client.input = new java.io.DataInputStream(fragments);
+                        client.output = new java.io.DataOutputStream(new ByteArrayOutputStream());
+                        client.app = "JioHotstar";
+                        JSONObject point = client.poll();
+                        SelfTestRunner.check(
+                                point != null
+                                        && "1234567890".equals(point.optString("provider_id")),
+                                "Fragmented status discarded or corrupted the terminal stream");
+                        boolean bounded = false;
+                        try {
+                            client.readBytes(4, android.os.SystemClock.elapsedRealtime() - 1);
+                        } catch (java.net.SocketTimeoutException expected) {
+                            bounded = true;
+                        }
+                        SelfTestRunner.check(bounded, "Status frame ignored its absolute deadline");
+                    }
+                });
+        r.test(
                 "Cast DeviceAuth enrolls only over the existing trusted TLS pin",
                 () -> {
                     JSONObject f = fixture(r);
@@ -440,7 +503,8 @@ final class CastAuthTests {
                 });
         if (livePin != null && !livePin.isEmpty())
             r.test(
-                    "Real Shield enrolls and repairs a simulated stale TLS pin inside isolated vault",
+                    "Real Shield enrolls and repairs a simulated stale TLS pin inside isolated"
+                            + " vault",
                     () -> {
                         SelfTestRunner.check(
                                 r.getTargetContext()

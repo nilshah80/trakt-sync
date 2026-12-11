@@ -164,9 +164,15 @@ final class HistoryCatalogRepair {
             throw new SecurityException("Corrected catalog proof conflicts with source viewing");
         long wrong = new JSONObject(stop.getString("response")).getLong("history_id");
         JSONObject entry = byId(history(oldId), wrong);
+        double watchedAt =
+                stop.optInt("history_only") == 1
+                        ? stop.optDouble("watched_at")
+                        : stop.getDouble("created");
         if (entry == null
+                || !Double.isFinite(watchedAt)
+                || watchedAt <= 0
                 || !Double.isFinite(epoch(entry.optString("watched_at")))
-                || Math.abs(epoch(entry.getString("watched_at")) - stop.getDouble("created")) > 120)
+                || Math.abs(epoch(entry.getString("watched_at")) - watchedAt) > 120)
             throw new SecurityException("Exact owned history receipt unavailable");
         job.put("old_episode_id", oldId)
                 .put("wrong_history_id", wrong)

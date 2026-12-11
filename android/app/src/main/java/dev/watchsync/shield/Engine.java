@@ -326,6 +326,52 @@ final class Engine {
         return CastClient.supported(app) || "Netflix".equals(app);
     }
 
+    /** A naturally reached paused endpoint is an end even if the player keeps its session. */
+    static boolean pausedEndpoint(JSONObject before, JSONObject point) {
+        if (before == null
+                || "Apple TV".equals(point.optString("app"))
+                || !"PLAYING".equals(before.optString("state"))
+                || !"PAUSED".equals(point.optString("state"))
+                || !point.optString("app").equals(before.optString("app"))
+                || point.optBoolean("ad_break")
+                || before.optBoolean("ad_break")
+                || point.optBoolean("progress_is_lower_bound")
+                || before.optBoolean("progress_is_lower_bound")
+                || point.optString("session_id").isEmpty()
+                || !point.optString("session_id").equals(before.optString("session_id"))
+                || point.optString("provider_id").isEmpty()
+                || !point.optString("provider_id").equals(before.optString("provider_id"))
+                || !point.optString("title").equals(before.optString("title"))
+                || point.optString("source").isEmpty()
+                || !point.optString("source").equals(before.optString("source"))) return false;
+        // Apple content and asset clocks differ; its signed done proof owns completion.
+        double duration = point.optDouble("duration"),
+                position = point.optDouble("position"),
+                prior = before.optDouble("position"),
+                elapsed = point.optDouble("time") - before.optDouble("time"),
+                speed = before.optDouble("speed", 1);
+        return Double.isFinite(duration)
+                && duration > 0
+                && duration <= 86400
+                && Math.abs(duration - before.optDouble("duration")) <= 1
+                && Double.isFinite(position)
+                && Math.abs(position - duration) <= .5
+                && Double.isFinite(prior)
+                && prior >= duration * WATCHED_FRACTION
+                && prior < duration - .5
+                && Double.isFinite(elapsed)
+                && elapsed > 0
+                && elapsed
+                        <= ("native_plex_bound_server_session".equals(point.optString("source"))
+                                ? 150
+                                : 15)
+                && Double.isFinite(speed)
+                && speed > 0
+                && speed <= 4
+                && position > prior
+                && position - prior <= elapsed * speed + 2;
+    }
+
     void process(JSONObject p, JSONObject mapping) throws Exception {
         if (!supported(p.optString("app"))) {
             confirm("other:" + p.optString("app"));
@@ -659,6 +705,7 @@ final class Engine {
                 active.put("intervals", merge(intervals));
             }
         }
+        boolean endpoint = pausedEndpoint(previous, p);
         boolean retainedSeek = active.optBoolean("now_playing_seek_retained");
         active.put("position", position)
                 .put("source", p.optString("source"))
@@ -700,7 +747,8 @@ final class Engine {
                         "seek_progress_refreshed", new JSONObject().put("progress", progress()));
             }
         } else if (state.equals("PAUSED")) {
-            queue("pause");
+            if (endpoint) finish("natural_paused_endpoint");
+            else queue("pause");
             active.put("seek_pending", false);
         } else if (state.equals("IDLE")
                 && (count >= 2

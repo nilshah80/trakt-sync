@@ -187,7 +187,7 @@ public final class SelfTestRunner extends Instrumentation {
 
     final class PlexRig extends PlexAccount {
         JSONObject cfg, row;
-        boolean absent;
+        boolean absent, unavailable;
         int calls;
 
         PlexRig() throws Exception {
@@ -245,6 +245,7 @@ public final class SelfTestRunner extends Instrumentation {
 
         Http.Reply sessions(JSONObject server, int index) throws Exception {
             calls++;
+            if (unavailable) throw new java.io.IOException("Synthetic PMS outage");
             return new Http.Reply(
                     200,
                     new JSONObject()
@@ -366,6 +367,11 @@ public final class SelfTestRunner extends Instrumentation {
         if ("setup".equals(scope) || "setup-live".equals(scope)) {
             OnboardingTests.run(this);
             if ("setup-live".equals(scope)) OnboardingTests.liveCast(this);
+            finishTests();
+            return;
+        }
+        if ("lifecycle".equals(scope)) {
+            LifecycleTests.run(this);
             finishTests();
             return;
         }
@@ -1203,7 +1209,7 @@ public final class SelfTestRunner extends Instrumentation {
                     Http.beginCatalog();
                     try {
                         Http.budget.get().remaining = 0;
-                        Http.call("https://www.primevideo.com/", null, null, 100);
+                        Http.call("https://catalog.example.invalid/", null, null, 100);
                     } catch (IllegalStateException e) {
                         rejected = true;
                     } finally {
@@ -1581,12 +1587,12 @@ public final class SelfTestRunner extends Instrumentation {
                             .getJSONObject("plex")
                             .put("guid", "000000000000000000000000");
                     check(
-                            !(!PlexCatalog.matchMethod(m, wrong, false).isEmpty())
-                                    && !(!PlexCatalog.matchMethod(
+                            PlexCatalog.matchMethod(m, wrong, false).isEmpty()
+                                    && PlexCatalog.matchMethod(
                                                     m,
                                                     new JSONObject(ep.toString()).put("number", 5),
                                                     false)
-                                            .isEmpty())
+                                            .isEmpty()
                                     && (!PlexCatalog.matchMethod(
                                                     m,
                                                     new JSONObject(ep.toString())

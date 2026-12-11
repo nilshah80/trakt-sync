@@ -456,7 +456,9 @@ final class OnboardingTests {
                                 "Setup resumed playback or made network writes");
                     } finally {
                         context.stopService(service);
-                        LifecycleTestService.setupExited.await(10, TimeUnit.SECONDS);
+                        SelfTestRunner.check(
+                                LifecycleTestService.setupExited.await(10, TimeUnit.SECONDS),
+                                "Setup worker still owns storage during cleanup");
                         LifecycleTestService.setupMode = false;
                         context.getSharedPreferences("tracking-control", 0)
                                 .edit()

@@ -4,10 +4,37 @@ import android.content.Context;
 import android.content.Intent;
 
 import java.io.File;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 final class LifecycleTests {
     static void run(SelfTestRunner r) {
+        r.test(
+                "Stopped worker does not sleep after a missed shutdown signal",
+                () -> {
+                    SyncService service = new SyncService();
+                    service.stopped = true;
+                    CountDownLatch exited = new CountDownLatch(1);
+                    Thread worker =
+                            new Thread(
+                                    () -> {
+                                        try {
+                                            service.waitFor(15000);
+                                        } finally {
+                                            exited.countDown();
+                                        }
+                                    });
+                    try {
+                        worker.start();
+                        SelfTestRunner.check(
+                                exited.await(2, TimeUnit.SECONDS),
+                                "Stopped worker slept after the shutdown notification");
+                    } finally {
+                        worker.interrupt();
+                        worker.join(2000);
+                        SelfTestRunner.check(!worker.isAlive(), "Wait fixture did not exit");
+                    }
+                });
         r.test(
                 "Rapid service stop/start serializes writers, recovery and rotated credentials",
                 () -> {
@@ -78,7 +105,9 @@ final class LifecycleTests {
                         LifecycleTestService.releaseFirst.countDown();
                         LifecycleTestService.releaseSecond.countDown();
                         context.stopService(service);
-                        LifecycleTestService.exited.await(10, TimeUnit.SECONDS);
+                        SelfTestRunner.check(
+                                LifecycleTestService.exited.await(10, TimeUnit.SECONDS),
+                                "Fixture workers still own storage during cleanup");
                         context.deleteDatabase("watchsync.db");
                         new File(context.getFilesDir(), "vault.bin").delete();
                     }
@@ -120,6 +149,10 @@ final class LifecycleTests {
                         LifecycleTestService.releaseFirst.countDown();
                         LifecycleTestService.releaseSecond.countDown();
                         context.stopService(service);
+                        SelfTestRunner.check(
+                                LifecycleTestService.firstExited.await(10, TimeUnit.SECONDS)
+                                        || LifecycleTestService.entries.get() == 0,
+                                "Outgoing fixture still owns storage during cleanup");
                         context.deleteDatabase("watchsync.db");
                         new File(context.getFilesDir(), "vault.bin").delete();
                     }

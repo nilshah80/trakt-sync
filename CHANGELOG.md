@@ -5,6 +5,27 @@ manifest; documentation and repository maintenance do not change the app version
 
 ## 0.5.16 — Unreleased
 
+- Preserve Apple's frozen end-check reference through repeated unaccepted clock
+  boundaries, including a credits pause followed by a clamped resume. Keep the
+  existing signed-DONE and local-anchor guards; an ordinary pause is insufficient.
+- Preserve the current provider's terminal when an unrelated adapter only reports
+  an ad/identity hold, so that hold cannot defer completion until another viewing.
+  Keep same-provider holds and verified new-player takeover intact.
+- Recheck shutdown before the worker's timed wait so a missed notification cannot
+  delay exit or replacement ownership.
+- Recognize guarded natural PAUSED endpoints without waiting for a next episode.
+  Extend Apple's standalone signed-DONE completion to accepted Watch Next episodes;
+  ordinary pauses, ads, seeks and uncertain identity remain protected.
+- Retain Plex's accepted checkpoint across a server read failure so later confirmed
+  empty sessions can finish it. Bound writer batches so queued delivery yields to
+  playback observation.
+- Refresh every stop's acknowledgement window at submission, preserve its original
+  watched time and history-only route, and record verified crash reconciliation.
+  Accept minute-precision history receipts and preserve owned catalog-repair proof.
+- Handle fragmented Cast frames with a bounded deadline, enforce account/server
+  body-read deadlines, close queued Plex callback sockets on disposal and tighten
+  Netflix sign-in resource origins. Remove duplicate diagnostic HTTP code and an
+  unused sign-in flag.
 - Normalize `&` and `and` consistently when comparing media names. Recheck older
   Hotstar numbering fallbacks so a unique season title can correct a shifted
   Trakt episode; switch the live target without completing the old target.

@@ -61,7 +61,25 @@ final class MovieTests {
         }
 
         void addHistory() throws Exception {
-            history.put(new JSONObject().put("id", 987654).put(target.type, target.reference()));
+            double watchedAt = Store.now();
+            if ("/sync/history".equals(lastPost))
+                watchedAt =
+                        java.time.Instant.parse(
+                                                lastPayload
+                                                        .getJSONArray(target.plural())
+                                                        .getJSONObject(0)
+                                                        .getString("watched_at"))
+                                        .toEpochMilli()
+                                / 1000.0;
+            history.put(
+                    new JSONObject()
+                            .put("id", 987654)
+                            .put(target.type, target.reference())
+                            .put(
+                                    "watched_at",
+                                    java.time.Instant.ofEpochSecond(
+                                                    (long) Math.floor(watchedAt / 60) * 60)
+                                            .toString()));
         }
 
         public Http.Reply trakt(String path, JSONObject payload, boolean authenticated)
@@ -272,9 +290,14 @@ final class MovieTests {
                     String name = "migration-" + UUID.randomUUID() + ".db";
                     SQLiteDatabase old = r.getTargetContext().openOrCreateDatabase(name, 0, null);
                     old.execSQL(
-                            "CREATE TABLE outbox(id INTEGER PRIMARY KEY,viewing TEXT,action TEXT,episode_id INTEGER,progress REAL,status TEXT DEFAULT 'pending',attempts INTEGER DEFAULT 0,next_try REAL DEFAULT 0,created REAL,baseline TEXT,response TEXT)");
+                            "CREATE TABLE outbox(id INTEGER PRIMARY KEY,viewing TEXT,action"
+                                    + " TEXT,episode_id INTEGER,progress REAL,status TEXT DEFAULT"
+                                    + " 'pending',attempts INTEGER DEFAULT 0,next_try REAL DEFAULT"
+                                    + " 0,created REAL,baseline TEXT,response TEXT)");
                     old.execSQL(
-                            "INSERT INTO outbox(viewing,action,episode_id,progress,status,created,baseline) VALUES('old','stop',1,95,'uncertain',1,'[123]')");
+                            "INSERT INTO"
+                                + " outbox(viewing,action,episode_id,progress,status,created,baseline)"
+                                + " VALUES('old','stop',1,95,'uncertain',1,'[123]')");
                     old.close();
                     Store migrated = new Store(r.getTargetContext(), name);
                     try {

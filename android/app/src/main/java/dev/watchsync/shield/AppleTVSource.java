@@ -808,7 +808,11 @@ final class AppleTVSource implements java.io.Closeable {
                                 > 1
                         || local.optDouble("time") - handoffProgramme.optDouble("time") > 1800))
             handoffProgramme = null;
-        boundaryProgramme = base;
+        // A second clock boundary can occur while the first is still held (for
+        // example, a credits pause followed by Android's clamped playing clock).
+        // Keep the frozen reference for the existing bounded end/successor checks;
+        // an empty acquisition is not new identity or progress evidence.
+        if (base != null) boundaryProgramme = base;
         if (ordinarySeek(base, previous, check)) {
             if (seekProgramme == null) seekAt = local.optDouble("time");
             seekProgramme = base;

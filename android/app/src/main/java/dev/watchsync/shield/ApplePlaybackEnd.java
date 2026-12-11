@@ -8,14 +8,16 @@ final class ApplePlaybackEnd {
     static boolean qualifiedProgramme(JSONObject programme) {
         if (programme == null
                 || !"Apple TV".equals(programme.optString("app"))
-                || !"native_apple_tv_signed_account_and_mediasession"
-                        .equals(programme.optString("source"))
+                || !("native_apple_tv_signed_account_and_mediasession"
+                                .equals(programme.optString("source"))
+                        || "native_apple_tv_watch_next_and_mediasession"
+                                .equals(programme.optString("source")))
                 || programme.optString("session_id").isEmpty()
-                || programme.optBoolean("ad_break"))
-            return false;
+                || programme.optBoolean("ad_break")) return false;
         JSONObject meta = programme.optJSONObject("apple_tv_metadata");
         String type = programme.optString("media_type");
         if (!AppleTVSource.canonical(meta)
+                || AppleTVSource.movie(meta) && !meta.optBoolean("account_event_bound")
                 || (AppleTVSource.movie(meta)
                         ? !"movie".equals(type)
                         : !type.isEmpty() && !"episode".equals(type))) return false;
@@ -34,7 +36,8 @@ final class ApplePlaybackEnd {
                 && !local.optBoolean("ad_break")
                 && "PAUSED".equals(local.optString("state"))
                 && programme.optString("session_id").equals(local.optString("session_id"))
-                && AppleTVSource.durationAgrees(programme.optJSONObject("apple_tv_metadata"), local);
+                && AppleTVSource.durationAgrees(
+                        programme.optJSONObject("apple_tv_metadata"), local);
     }
 
     static boolean recentTerminalCheckpoint(JSONObject programme, JSONObject previous, double now)
@@ -66,8 +69,10 @@ final class ApplePlaybackEnd {
                 duration = active.optDouble("duration");
         return mapping != null
                 && "apple_tv".equals(mapping.optString("provider"))
-                && "native_apple_tv_signed_account_and_mediasession"
-                        .equals(active.optString("source"))
+                && ("native_apple_tv_signed_account_and_mediasession"
+                                .equals(active.optString("source"))
+                        || "native_apple_tv_watch_next_and_mediasession"
+                                .equals(active.optString("source")))
                 && screenOffAt > 0
                 && Double.isFinite(age)
                 && age >= 0
@@ -88,8 +93,7 @@ final class ApplePlaybackEnd {
                 || point == null
                 || !"Apple TV".equals(point.optString("app"))
                 || !"IDLE".equals(point.optString("state"))
-                || point.optBoolean("ad_break"))
-            return false;
+                || point.optBoolean("ad_break")) return false;
         JSONObject mapping = active.optJSONObject("mapping");
         return mapping != null
                 && "apple_tv".equals(mapping.optString("provider"))
@@ -108,16 +112,24 @@ final class ApplePlaybackEnd {
                 || !qualifiedPause(programme, local)
                 || !AppleResumeAnchor.live(anchor, local)) return null;
         JSONObject accepted = programme.getJSONObject("apple_tv_metadata");
+        boolean watchNext =
+                "native_apple_tv_watch_next_and_mediasession".equals(programme.optString("source"))
+                        && !AppleTVSource.movie(accepted);
         double now = local.optDouble("time"),
                 raw = local.optDouble("position"),
-                oldRaw = programme.optDouble("asset_position"),
+                oldRaw = programme.optDouble(watchNext ? "position" : "asset_position"),
                 origin = anchor.optDouble("anchor_at"),
-                acceptedAsset = accepted.optDouble("asset_duration"),
+                acceptedAsset =
+                        watchNext
+                                ? accepted.optDouble("duration") + 900
+                                : accepted.optDouble("asset_duration"),
                 pointAge = now - programme.optDouble("time");
         boolean movie = AppleTVSource.movie(accepted);
         String provider = programme.optString("provider_id");
-        if (!accepted.optBoolean("account_event_bound")
-                || !"dev.watchsync.shield".equals(accepted.optString("reader_package"))
+        if (!watchNext
+                        && (!accepted.optBoolean("account_event_bound")
+                                || !"dev.watchsync.shield"
+                                        .equals(accepted.optString("reader_package")))
                 || !Double.isFinite(acceptedAsset)
                 || !Double.isFinite(pointAge)
                 || pointAge < -2
@@ -160,7 +172,9 @@ final class ApplePlaybackEnd {
                     || !Double.isFinite(asset)
                     || asset < duration - 1
                     || asset > duration + 900
-                    || Math.abs(asset - acceptedAsset) > 1) continue;
+                    || raw > asset + 2
+                    || oldRaw > asset + 2
+                    || !watchNext && Math.abs(asset - acceptedAsset) > 1) continue;
             if (found != null && Math.abs(found.optDouble("engaged_at") - at) > .001) return null;
             found = event;
         }

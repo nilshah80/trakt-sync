@@ -211,6 +211,11 @@ final class AccountClient {
                     byte[] buf = new byte[8192];
                     int n;
                     while ((n = in.read(buf)) != -1) {
+                        if (Thread.currentThread().isInterrupted())
+                            throw new InterruptedException();
+                        if (android.os.SystemClock.elapsedRealtime() >= deadline)
+                            throw new Failure(
+                                    "time_limit", "Netflix metadata read time limit reached.");
                         if (out.size() + n > RESPONSE_LIMIT)
                             throw new Failure(
                                     "response_limit",

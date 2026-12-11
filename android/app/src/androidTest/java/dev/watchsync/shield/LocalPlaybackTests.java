@@ -308,6 +308,96 @@ final class LocalPlaybackTests {
                             "Active Plex receiver was replaced");
                 });
         r.test(
+                "Unrelated local holds cannot mask the current provider's completion",
+                () -> {
+                    for (String owner : new String[] {"Prime Video", "JioHotstar"}) {
+                        for (String hold : new String[] {"AD_HOLD", "IDENTITY_HOLD"}) {
+                            JSONObject unrelatedHold =
+                                    new JSONObject().put("app", "Sony LIV").put("state", hold);
+                            SelfTestRunner.check(
+                                    LocalPlayback.prefer(
+                                                    null,
+                                                    "",
+                                                    owner,
+                                                    () -> null,
+                                                    () -> null,
+                                                    () -> unrelatedHold)
+                                            == unrelatedHold,
+                                    "Fresh acquisition lost a hold without a terminal");
+                            JSONObject ownHold =
+                                    new JSONObject().put("app", owner).put("state", hold);
+                            SelfTestRunner.check(
+                                    LocalPlayback.prefer(
+                                                    new JSONObject()
+                                                            .put("app", owner)
+                                                            .put("state", "IDLE"),
+                                                    "",
+                                                    owner,
+                                                    () ->
+                                                            owner.equals("Prime Video")
+                                                                    ? ownHold
+                                                                    : null,
+                                                    () ->
+                                                            owner.equals("JioHotstar")
+                                                                    ? ownHold
+                                                                    : null,
+                                                    () -> null)
+                                            == ownHold,
+                                    "Current provider's hold lost its ad/identity protection");
+                            for (double position : new double[] {79.13, 99.13}) {
+                                r.fresh();
+                                String id =
+                                        owner.equals("Prime Video") ? "prime:asset" : "87654321";
+                                JSONObject mapping = r.mapping(id);
+                                for (int i = 0; i < 3; i++)
+                                    r.engine.observe(
+                                            r.point(i * 5, position - 10 + i * 5, "PLAYING", id)
+                                                    .put("app", owner),
+                                            mapping);
+                                double trusted = r.engine.active.getDouble("position");
+                                double coverage = r.engine.coverage();
+                                for (int i = 0; i < 3; i++) {
+                                    JSONObject terminal =
+                                            r.point(15 + i * 5, position, "IDLE", id)
+                                                    .put("app", owner);
+                                    JSONObject unrelated =
+                                            new JSONObject()
+                                                    .put("app", "Sony LIV")
+                                                    .put("state", hold)
+                                                    .put("time", 15 + i * 5);
+                                    JSONObject selected =
+                                            LocalPlayback.prefer(
+                                                    null,
+                                                    "",
+                                                    owner,
+                                                    () ->
+                                                            owner.equals("Prime Video")
+                                                                    ? terminal
+                                                                    : null,
+                                                    () ->
+                                                            owner.equals("JioHotstar")
+                                                                    ? terminal
+                                                                    : null,
+                                                    () -> unrelated);
+                                    SelfTestRunner.check(
+                                            selected == terminal,
+                                            "Unrelated hold hid " + owner + " terminal: " + hold);
+                                    r.engine.observe(selected, mapping);
+                                }
+                                SelfTestRunner.check(
+                                        r.engine.active.optBoolean("ended")
+                                                && r.engine.active.optBoolean("completed")
+                                                        == (position >= Engine.WATCHED_PERCENT)
+                                                && r.actions("stop")
+                                                        == (position >= Engine.WATCHED_PERCENT ? 1 : 0)
+                                                && r.engine.active.getDouble("position") == trusted
+                                                && r.engine.coverage() == coverage,
+                                        "Terminal was delayed, duplicated or inflated evidence");
+                            }
+                        }
+                    }
+                });
+        r.test(
                 "Ended source yields to exclusive local playback without a Cast owner",
                 () -> {
                     for (String app : new String[] {"Prime Video", "JioHotstar", "Sony LIV"}) {

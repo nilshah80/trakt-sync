@@ -157,7 +157,27 @@ final class HistoryCatalogRepairTests {
 
     static void run(SelfTestRunner r) {
         r.test(
-                "History repair resumes the durable stage after a one-shot final checkpoint failure",
+                "Owned delayed history repair uses its original watch time, not submission time",
+                () -> {
+                    Rig x = new Rig(r);
+                    double watchedAt = Store.now() - 3600;
+                    x.api.at =
+                            java.time.Instant.ofEpochSecond((long) (watchedAt / 60) * 60)
+                                    .toString();
+                    x.api.wrong.getJSONObject(1).put("watched_at", x.api.at);
+                    r.db.db.execSQL(
+                            "UPDATE outbox SET history_only=1,watched_at=? WHERE id=?",
+                            new Object[] {watchedAt, x.stopId});
+                    x.run();
+                    check(
+                            "done".equals(x.job().optString("phase"))
+                                    && x.api.addCalls == 1
+                                    && x.api.removeCalls == 1,
+                            "Submitted timestamp invalidated an owned deferred-history receipt");
+                });
+        r.test(
+                "History repair resumes the durable stage after a one-shot final checkpoint"
+                    + " failure",
                 () -> {
                     Rig x = new Rig(r);
                     for (int i = 0; i < 4; i++) x.repair.tick(r.engine);

@@ -6,6 +6,55 @@ import org.json.JSONObject;
 final class CompletionPolicyTests {
     static void run(SelfTestRunner r) {
         r.test(
+                "Natural paused runtime endpoint completes without a successor",
+                () -> {
+                    for (String app :
+                            new String[] {
+                                "JioHotstar", "Netflix", "Prime Video", "Plex", "Sony LIV"
+                            }) {
+                        for (String variant :
+                                new String[] {
+                                    "valid",
+                                    "ordinary_pause",
+                                    "seek",
+                                    "session",
+                                    "ad",
+                                    "lower_bound"
+                                }) {
+                            r.fresh();
+                            JSONObject map = r.mapping("a");
+                            r.engine.observe(
+                                    r.point(100, 90, "PLAYING", "a")
+                                            .put("app", app)
+                                            .put("source", "verified_fixture"),
+                                    map);
+                            r.engine.observe(
+                                    r.point(105, 95, "PLAYING", "a")
+                                            .put("app", app)
+                                            .put("source", "verified_fixture"),
+                                    map);
+                            JSONObject end =
+                                    r.point(110, 100, "PAUSED", "a")
+                                            .put("app", app)
+                                            .put("source", "verified_fixture");
+                            if (variant.equals("ordinary_pause")) end.put("position", 99);
+                            if (variant.equals("seek")) end.put("time", 106);
+                            if (variant.equals("session")) end.put("session_id", "changed");
+                            if (variant.equals("ad")) end.put("ad_break", true);
+                            if (variant.equals("lower_bound"))
+                                end.put("progress_is_lower_bound", true);
+                            r.engine.observe(end, map);
+                            SelfTestRunner.check(
+                                    (r.actions("stop") == 1) == variant.equals("valid"),
+                                    "Natural endpoint boundary: " + app + "/" + variant);
+                            r.engine.observe(new JSONObject(end.toString()).put("time", 115), map);
+                            SelfTestRunner.check(
+                                    r.actions("stop") <= 1,
+                                    "Lingering end card repeated watched history");
+                        }
+                    }
+                });
+        r.test(
                 "All supported media use eighty-five percent plus an end boundary",
                 () -> {
                     for (String app :
@@ -89,7 +138,7 @@ final class CompletionPolicyTests {
                                                     .length()
                                             == 1,
                             "Recent recovery changed current playback, progress or duplicate"
-                                + " delivery");
+                                    + " delivery");
                 });
         r.test(
                 "Requested archived completion rejects low stale future and ambiguous checkpoints",

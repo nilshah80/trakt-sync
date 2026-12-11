@@ -244,6 +244,7 @@ public class SyncService extends Service {
 
     void waitFor(long millis) {
         synchronized (signal) {
+            if (stopped) return;
             try {
                 signal.wait(millis);
             } catch (InterruptedException ignored) {

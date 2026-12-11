@@ -222,7 +222,12 @@ class PlexAccount {
             String k = keys.next();
             connection.setRequestProperty(k, h.getString(k));
         }
-        Http.requested("plex_server", 0);
+        Http.requested(
+                path.equals("/") || path.equals("/:/prefs")
+                        ? "plex_server_diagnostic"
+                        : "plex_server",
+                0);
+        long deadline = android.os.SystemClock.elapsedRealtime() + 7000;
         try {
             int code = connection.getResponseCode();
             if (code != 200) return new Http.Reply(code, "", 60);
@@ -230,7 +235,14 @@ class PlexAccount {
             try (InputStream in = connection.getInputStream()) {
                 byte[] bytes = new byte[4096];
                 int n;
-                while ((n = in.read(bytes)) >= 0) {
+                while (true) {
+                    if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                    long remaining = deadline - android.os.SystemClock.elapsedRealtime();
+                    if (remaining <= 0)
+                        throw new java.net.SocketTimeoutException("Plex read deadline");
+                    connection.setReadTimeout((int) Math.min(4000, remaining));
+                    n = in.read(bytes);
+                    if (n < 0) break;
                     Http.received(n);
                     b.write(bytes, 0, n);
                     if (b.size() > 524288)
@@ -247,39 +259,7 @@ class PlexAccount {
     Http.Reply diagnostic(JSONObject server, int baseIndex, String path) throws Exception {
         if (!path.equals("/") && !path.equals("/:/prefs"))
             throw new SecurityException("Unsupported Plex diagnostic path");
-        JSONObject c = config();
-        String base = server.getJSONArray("bases").getString(baseIndex);
-        if (!safeBase(base)) throw new SecurityException("Invalid Plex server origin");
-        HttpsURLConnection connection = (HttpsURLConnection) new URL(base + path).openConnection();
-        connection.setInstanceFollowRedirects(false);
-        connection.setConnectTimeout(3000);
-        connection.setReadTimeout(4000);
-        connection.setRequestMethod("GET");
-        JSONObject h = headers(c, server.getString("token"));
-        java.util.Iterator<String> keys = h.keys();
-        while (keys.hasNext()) {
-            String key = keys.next();
-            connection.setRequestProperty(key, h.getString(key));
-        }
-        Http.requested("plex_server_diagnostic", 0);
-        try {
-            int code = connection.getResponseCode();
-            if (code != 200) return new Http.Reply(code, "", 60);
-            ByteArrayOutputStream b = new ByteArrayOutputStream();
-            try (InputStream in = connection.getInputStream()) {
-                byte[] chunk = new byte[4096];
-                int n;
-                while ((n = in.read(chunk)) >= 0) {
-                    Http.received(n);
-                    b.write(chunk, 0, n);
-                    if (b.size() > 524288)
-                        throw new IllegalStateException("Diagnostic response too large");
-                }
-            }
-            return new Http.Reply(code, new String(b.toByteArray(), StandardCharsets.UTF_8), 60);
-        } finally {
-            connection.disconnect();
-        }
+        return serverRead(server, baseIndex, path);
     }
 
     static java.util.ArrayList<String> hookUrls(String body) throws Exception {

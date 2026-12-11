@@ -60,10 +60,40 @@ certification. [STATUS.md](../STATUS.md) separates live passes from remaining wo
 
 ## Latest automated and live scope
 
-The app source most recently passed 967 isolated native scenarios and 18 Netflix
-reader scenarios; unchanged Apple-reader/tool results are recorded independently.
-Counts include shared storage/network/auth behavior, not only provider parsers.
-They do not prove runtime performance or provider stability.
+The December review includes a full, line-by-line read of every maintained runtime,
+test and computer-tool source file, plus the supporting configuration/resources.
+The follow-up completed the test-file reads that were previously limited to
+scenario-contract audits and full reads of changed/critical files. The private
+ledger records each file's ranges and hash; no source file remains partially read.
+
+The test-file findings were an obsolete Netflix-movie exclusion in shared rewatch
+coverage, worker cleanup that could delete fixtures before exit or ignore an exit
+timeout, and a positive Apple successor fixture that reused its series ID as an
+episode ID. These were corrected directly. The catalog-budget rejection fixture
+now uses a reserved `.invalid` host, and an unused fixture local was removed.
+No extra test framework or runtime fallback was added.
+
+Requiring cleanup to confirm worker exit exposed a real missed-shutdown race.
+The worker could receive its stop notification just before beginning a timed
+wait. `waitFor` now checks the stopped flag while holding the signal monitor.
+A deterministic regression fails on the old behavior; the fixture shutdown checks
+remain strict. This guard is included in the same-signer build 133 update. The
+corrected full isolated suite passes, including the new regression and strict
+setup/lifecycle cleanup.
+
+Validation groups cover provider identity/ownership, TV/movie state transitions,
+completion delivery, encrypted storage, account readers, network bounds and tool
+safety. The complete native, three isolated account-reader and computer-tool
+regressions pass, as do repository and APK packaging checks. Build 133 is deployed
+with the original signer, encrypted account files and ongoing player process
+preserved. These checks do not establish runtime performance or provider stability.
+
+The later terminal-routing replay reproduced an unrelated missing-session hold
+overwriting the active provider's end signal. Routing now preserves that terminal
+while retaining same-provider hold protection and verified new-player takeover.
+The real engine replay covers qualified and partial ends without a successor,
+with unchanged progress/coverage and no duplicate completion. Fresh provider
+end-screen verification is still separate from that synthetic pass.
 
 Netflix movie acquisition, partial-stop/later-resume and qualified local-session
 completion have live evidence. Repeated TV transitions and selected cross-service
@@ -74,6 +104,40 @@ Remaining work is in CR-01–CR-09 and PORT-01–PORT-02 in [STATUS.md](../STATU
 Real expiry, interruption, prolonged outages and the full control/lifecycle matrix
 remain required before a stable-release claim. Personal logs and receipts are
 kept outside the tracked repository.
+
+## Completion and resource review — December 2026
+
+- A naturally advancing PLAYING clock that becomes PAUSED at the actual provider
+  endpoint can now complete independently of a successor. The shared route needs
+  the same identity/session/runtime, qualified prior progress and bounded natural
+  advancement. Apple uses its separate signed end proof. Ordinary near-end pauses,
+  seek jumps, ads, uncertain clocks and lingering end cards cannot use this route.
+- An accepted numbered Apple Watch Next episode can use fresh signed DONE proof
+  for a standalone PAUSED end screen, including the existing bounded standby
+  check. Canonical identity, original event anchor, session/runtime, two local
+  confirmations and unchanged trusted progress remain required. Movies keep their
+  signed-account requirement. No successor, controls or invented progress is used.
+- Plex retains its accepted checkpoint across a failed server read. Failure
+  itself cannot end a viewing; subsequent confirmed empty server reads can resolve
+  the natural end through the existing engine.
+- Every successful uncertain-stop reconciliation now records verified history.
+  Stops reserve their submission/recovery state before posting, retaining the
+  original watched time separately from the fresh acknowledgement window. This
+  also applies when delivery switches to history-only to protect another player.
+  Timestamp proof accommodates minute-precision history without accepting a
+  different watch minute. Owned catalog repair uses that original watched time.
+- Each writer turn handles bounded reconciliation and delivery batches, yielding
+  to observation between turns instead of draining a backlog synchronously.
+- Cast reads preserve fragmented frame headers across socket timeouts and enforce
+  one frame deadline. Plex server and Netflix body reads respect bounded deadlines;
+  Plex callback shutdown closes accepted and queued sockets. Netflix sign-in
+  resources reject credentials and non-default ports. Duplicate diagnostic HTTP
+  code and an unused sign-in flag were removed.
+
+Counterfactual regressions reproduced the endpoint, Apple source eligibility,
+Plex outage and delivery failures on the previous behavior. Positive and rejection
+tables exercise the real adapter/engine/writer boundaries in isolated packages.
+Fresh provider end-screen and outage runs remain separate live verification.
 
 ## Canonical Netflix successor recovery
 

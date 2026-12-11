@@ -22,6 +22,15 @@ The main runtime is under `android/app/src/main/java/dev/watchsync/shield/`. Cla
 
 Keep provider-specific evidence checks in the adapter. Put common completion, queueing and history behavior in the shared engine/writer. Do not create another worker or writer for a provider. Package, component names, provider authorities, account directories and key aliases are deployment interfaces; changing them requires an explicit migration.
 
+Worker waits recheck the stopped flag under the signal monitor before sleeping.
+This prevents a shutdown notification delivered between the loop check and the
+wait from delaying exit and replacement ownership.
+
+Local routing preserves a terminal from the active provider when a different
+adapter only reports an ad/identity hold. The active provider's own holds still
+apply, and verified new playback may take over. A retained missing-session hold
+must not hide an end sample before it reaches the engine.
+
 ## Pending Prime TV catalog entries
 
 Prime's season `releaseYear` is a storefront/distribution field, not proof of the
@@ -75,6 +84,14 @@ zero event still needs the existing origin/time and duration proof. Old anchors
 cannot cross a real boundary. Possible padding plus clock tolerance is bounded
 by the shared watched fraction and 900-second ceiling. Progress subtracts that
 entire upper bound until a precise signed content cursor is available.
+
+Repeated Apple clock boundaries keep the last frozen programme reference when
+there is no newly accepted or retained seek programme. This covers a credits
+pause beyond Android's content-duration cap followed by a clamped playing clock.
+The reference does not accept progress or extend seek retention. Standalone end
+selection still needs the same session/runtime, qualified frozen progress, fresh
+canonical signed DONE, original paused anchor and the existing 30-minute bound.
+A new accepted programme or ownership release clears the checkpoint normally.
 
 Hotstar canonical paths may carry the known `/gsvod1/movies-prod-origin1` storage
 root before `/videos/`. Only that exact root is normalized, after validating the
@@ -278,11 +295,28 @@ Original media-session anchors are filtered by the Apple package UID resolved on
 
 ## Shared resume and delivery boundaries
 
+For non-Apple providers, the shared engine recognizes a natural PLAYING-to-PAUSED
+endpoint without waiting for a successor. Identity, source, nonempty session and
+runtime must agree, with no ad or lower-bound clock. Prior progress must already
+qualify, and the new position must advance naturally to within half a second of
+the actual runtime. The gap is at most 15 seconds, or 150 seconds for the existing
+authenticated PMS coarse-clock path, with advancement bounded by elapsed time and
+speed. A generic pause at 85%, 95% or 99%, a seek to the end or a repeated end card
+cannot qualify through this route. Apple asset/content clocks use signed proof
+instead. This adds no polling loop or network request.
+
 Apple's local session terminal can reuse a signed, canonical, watched-qualified
 checkpoint no older than 120 seconds if its session/runtime still agree and no
 ordinary seek is pending. It reuses the last trusted progress; it cannot add
 coverage or accept a new title. Only a removed/stopped local session invokes this
 path. A near-end pause without terminal evidence still requires signed done proof.
+
+Standalone PAUSED end-screen proof also admits an accepted numbered Watch Next
+episode when a fresh signed DONE event agrees with its canonical identity and
+original paused anchor. Two distinct local observations, unchanged session/runtime,
+qualified frozen progress and absence of a pending seek remain required. A Watch
+Next record alone cannot complete playback. Movies retain signed-account source
+requirements. The existing bounded standby probe includes these qualified episodes.
 
 During the first 60 seconds after a screen-off broadcast, the native worker may
 observe a recent qualified Apple viewing at its normal five-second cadence. Only
@@ -316,6 +350,30 @@ cold-title discovery route or a replacement for the signed account reader.
 A completed viewing may restart above 30 seconds only after a substantial backwards reset with coherent advancing source samples below 85%. Lingering terminal clocks stay held. Unfinished coverage is reusable only for the same typed canonical target and runtime/label timeline. Changed targets or editions get a new checkpoint.
 
 Trakt 401 invalidates writer readiness for native preflight/refresh. A refresh failure before POST leaves the action pending; uncertain sent completions use history readback. Accepted stops remain uncertain until verified. Rate limiting persists one writer-wide deadline, while catalog Retry-After propagates through the bounded item gate. Plex's start-only lease refresh permits a 75-second authenticated PMS safety snapshot without creating coverage or terminal evidence. Optional PMS external-ID acquisition is bounded and skipped for known mappings.
+
+Every stop reserves `sending`, attempt count, the effective history-only route and
+a fresh submission timestamp before its POST. The original `watched_at` remains
+separate, so a long queue delay cannot consume the acknowledgement window or move
+historical playback to delivery time. History-only receipts need the exact typed
+target, a unique new history ID and the same watched minute, accommodating Trakt
+timestamp precision. Successful reconciliation always marks history verified.
+Owned catalog repair uses `watched_at` for history-only receipts and submission
+time for ordinary scrobbles. Each writer turn reconciles at most one early pause,
+one uncertain action and submits at most two pending actions before yielding to
+observation; existing retry/rate-limit gates still apply.
+
+A failed PMS read retains the accepted checkpoint but emits no terminal or new
+progress. Subsequent successful empty bound-session reads must pass the existing
+confirmation window before the engine can finish that viewing. Confirmed other
+players/account changes still discard obsolete ownership.
+
+Cast framing preserves partial headers across read timeouts and applies one
+absolute deadline to the frame header/body. An idle socket may wait for a new
+frame; an incomplete frame closes into the existing reconnect backoff. Plex server
+and Netflix account body loops enforce their request deadline and interruption,
+in addition to body limits. Closing the Plex webhook receiver closes active and
+queued accepted sockets before disposing its executor. No additional worker is
+introduced by these changes.
 
 Accepted-start verification normally allows four reads (six after a qualifying
 reconciled completion). If the final ordinary read is the first 204, one persisted
