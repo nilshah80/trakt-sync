@@ -5,6 +5,17 @@ manifest; documentation and repository maintenance do not change the app version
 
 ## 0.5.16 — Unreleased
 
+- Accept up to five seconds of Sony LIV catalog/player packaging drift for an
+  otherwise exact asset, series and episode match. Keep the local runtime for
+  progress, canonical Trakt verification and existing advertisement holds.
+- Resolve a Netflix movie's changed subtitle using a complete unique same-year
+  title-prefix search, its exact public Netflix movie record, a shared director
+  and at least three shared cast names from canonical Trakt credits. Cache the
+  bounded proof; ambiguous/incomplete evidence stays held and provider runtime
+  remains authoritative.
+- Recover Netflix acquisition when a seek precedes final identity acceptance.
+  Recheck only a fresh pending candidate correlated with the same local player;
+  three new advancing publications are still required after the reset.
 - Preserve Apple's frozen end-check reference through repeated unaccepted clock
   boundaries, including a credits pause followed by a clamped resume. Keep the
   existing signed-DONE and local-anchor guards; an ordinary pause is insufficient.

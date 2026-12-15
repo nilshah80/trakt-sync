@@ -113,6 +113,17 @@ class SonyCatalog {
                         .contains("/" + stem + "_");
     }
 
+    /** Public metadata and packaged playback can differ by a few seconds for the same asset. */
+    static boolean durationMatches(double catalog, double player) {
+        return Double.isFinite(catalog)
+                && Double.isFinite(player)
+                && catalog > 0
+                && player > 0
+                && catalog <= 86400
+                && player <= 86400
+                && Math.abs(catalog - player) <= 5;
+    }
+
     JSONObject verify(JSONObject mapping) throws Exception {
         JSONObject old = mapping.getJSONObject("public_catalog_metadata");
         ArrayList<JSONObject> values = new ArrayList<>();
@@ -195,7 +206,8 @@ class SonyCatalog {
                         if (m.optInt("episodeNumber") == number
                                 && MediaNames.normalized(series)
                                         .equals(MediaNames.normalized(m.optString("title")))
-                                && Math.abs(m.optDouble("duration") - p.getDouble("duration")) <= 2
+                                && durationMatches(
+                                        m.optDouble("duration"), p.getDouble("duration"))
                                 && assetMatches(m, stem)) {
                             exact.add(m);
                             selectedRange = range;

@@ -4,6 +4,54 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class SonyEpisodeOrderTests {
+    static JSONObject provider(SelfTestRunner r, JSONObject row, double duration) throws Exception {
+        r.fresh();
+        r.db.put("sony-series:testshow", new JSONObject().put("id", 900));
+        SonyCatalog catalog =
+                new SonyCatalog(r.db, null) {
+                    @Override
+                    JSONObject get(String path) throws Exception {
+                        JSONObject metadata = row;
+                        if (path.contains("filter_contentType=BUNDLE"))
+                            metadata =
+                                    new JSONObject()
+                                            .put("contentId", 901)
+                                            .put("season", 1)
+                                            .put("objectSubtype", "EPISODE_RANGE")
+                                            .put("title", "1-1");
+                        return new JSONObject()
+                                .put("total", 1)
+                                .put(
+                                        "records",
+                                        new JSONArray()
+                                                .put(new JSONObject().put("metadata", metadata)));
+                    }
+                };
+        return catalog.provider(
+                new JSONObject()
+                        .put("series_title", "Test Show")
+                        .put("asset_stem", "Show_Test_Ep0001")
+                        .put("sony_bundle", "1")
+                        .put("duration", duration));
+    }
+
+    static JSONObject providerRow() throws Exception {
+        return new JSONObject()
+                .put("objectSubtype", "EPISODE")
+                .put("contentId", 902)
+                .put("title", "Test Show")
+                .put("episodeNumber", 1)
+                .put("episodeTitle", "Test Episode")
+                .put("duration", 1200)
+                .put(
+                        "emfAttributes",
+                        new JSONObject()
+                                .put(
+                                        "tv_sprite_image_url",
+                                        "https://sprite.sonyliv.com/Show_Test_Ep0001_HD.jpg")
+                                .put("episode_series_sequence", 1));
+    }
+
     static JSONObject data(SelfTestRunner r) throws Exception {
         return new JSONObject(r.fixture("sony_absolute_order.json"));
     }
@@ -33,6 +81,50 @@ final class SonyEpisodeOrderTests {
     }
 
     static void run(SelfTestRunner r) {
+        r.test(
+                "Sony exact public asset tolerates at most five seconds of player packaging drift",
+                () -> {
+                    for (double delta : new double[] {0, -4.046, 4.046, -5, 5}) {
+                        JSONObject result = provider(r, providerRow(), 1200 + delta);
+                        SelfTestRunner.check(
+                                result.getLong("content_id") == 902
+                                        && result.getDouble("duration") == 1200,
+                                "Exact asset was rejected or public duration was rewritten");
+                    }
+                });
+        r.test(
+                "Sony runtime tolerance cannot bypass asset, series, number or duration guards",
+                () -> {
+                    for (String conflict :
+                            new String[] {
+                                "large", "zero", "negative", "long", "asset", "series", "number"
+                            }) {
+                        JSONObject row = providerRow();
+                        double duration = 1195.954;
+                        if (conflict.equals("large")) duration = 1194.999;
+                        if (conflict.equals("zero")) duration = 0;
+                        if (conflict.equals("negative")) duration = -1;
+                        if (conflict.equals("long")) duration = 86401;
+                        if (conflict.equals("asset"))
+                            row.getJSONObject("emfAttributes")
+                                    .put(
+                                            "tv_sprite_image_url",
+                                            "https://sprite.sonyliv.com/Show_Other_Ep0001_HD.jpg");
+                        if (conflict.equals("series")) row.put("title", "Another Show");
+                        if (conflict.equals("number")) row.put("episodeNumber", 2);
+                        boolean rejected = false;
+                        try {
+                            provider(r, row, duration);
+                        } catch (IllegalArgumentException expected) {
+                            rejected = true;
+                        }
+                        SelfTestRunner.check(rejected, "Sony conflict accepted: " + conflict);
+                    }
+                    for (double bad : new double[] {0, -1, 86401, Double.NaN, Double.POSITIVE_INFINITY})
+                        SelfTestRunner.check(
+                                !SonyCatalog.durationMatches(bad, bad),
+                                "Invalid equal runtimes bypassed the Sony bounds");
+                });
         r.test(
                 "Sony real E228 translated title resolves by five bracketing absolute-order anchors",
                 () -> {

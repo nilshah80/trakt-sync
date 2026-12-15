@@ -319,6 +319,14 @@ public final class SelfTestRunner extends Instrumentation {
     }
 
     public void onStart() {
+        if ("netflix".equals(scope)) {
+            NetflixSourceTests.run(this);
+            NetflixHistoryProofTests.run(this);
+            NetflixMovieTests.run(this);
+            NetflixMovieCreditsTests.run(this);
+            finishTests();
+            return;
+        }
         if ("sony".equals(scope)) {
             SonySourceTests.run(this);
             SonyEpisodeOrderTests.run(this);
@@ -3551,6 +3559,7 @@ public final class SelfTestRunner extends Instrumentation {
         HistoryCatalogRepairTests.run(this);
         NetflixHistoryProofTests.run(this);
         NetflixMovieTests.run(this);
+        NetflixMovieCreditsTests.run(this);
         PlaybackApplicationBoundaryTests.run(this);
         NowPlayingLeaseTests.run(this);
         NowPlayingVerifierTests.run(this);

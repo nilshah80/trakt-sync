@@ -24,6 +24,17 @@ The optional live setup checks remain opt-in and never run in the default suite.
 
 ## Run isolated native tests
 
+`-e scope netflix` runs the existing Netflix source, history-clock and movie
+families, including alternate-subtitle credit verification. They remain registered
+once in the full suite. Synthetic public-page and canonical-credit gateways
+reproduce the prior exact-title rejection, then verify unique typed resolution,
+cached proof reuse and unchanged provider runtime without account or playback
+access. Tables reject ambiguous/truncated/unknown pagination, changed year/IDs,
+fewer than three distinct cast matches, wrong director, failed requests and altered
+saved proof. Public JSON-LD cases reject foreign origins, credentials, ports,
+queries, encoded paths, wrong IDs/types, duplicate movie records and missing or
+duplicated credits. Public pages and personalized payloads are not fixtures.
+
 Onboarding scenarios group device-code response validation, polling/429/expiry/
 denial/cancellation, account-only retry after token issuance, same-account vault
 updates, explicit first-use Cast proof and stopped-worker setup ownership. All
@@ -49,6 +60,16 @@ separate UI walkthrough below covers remote navigation and Android permission
 screens; it must run while the TV is idle.
 
 ### Accepted-start and missing-session recovery
+
+Netflix acquisition replay covers a seek after two correlated publications while
+the old reset ID still belongs to an earlier title. Both a movie and a numbered
+episode must retain only the fresh pending recheck ID, reject the pre-reset read
+and require three new advancing publications. The regression fails against the
+previous reset selection. Grouped cases reject missing/stale/future evidence,
+different or empty sessions, divergent clocks and cleared proof; an accepted item
+or playing checkpoint keeps its established reset ID. Selecting a hint alone
+cannot enqueue playback or history. The existing legacy activity guards still
+reject an unrelated new item whose activity predates the boundary.
 
 `-e scope now-playing` runs the existing lease, accepted-start verifier and late
 completion-recheck families in the isolated main test package. They remain
@@ -84,6 +105,13 @@ cannot supply a terminal. The shared routing tables include Sony alongside
 Prime/Hotstar while retaining competing-player and Cast-owner guards.
 These synthetic passes do not certify every real ad format, end screen or
 autoplay/lifecycle case; live results remain separate in `STATUS.md`.
+
+The Sony catalog replay reproduces rejection of an exact public asset when its
+packaged player runtime differs by just over four seconds. Grouped checks cover
+both directions and the five-second boundary while preserving the public runtime
+in metadata. Larger differences, invalid runtime bounds and conflicting asset,
+series or episode numbers remain rejected. Existing order proofs and ad holds
+remain in the same isolated scope.
 
 ### Isolated first-time setup UI
 

@@ -5,18 +5,31 @@ import org.json.JSONObject;
 
 import java.net.URLEncoder;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 
 /** Exact signed Netflix movie identity, local clock proof and a unique Trakt title/year. */
 final class NetflixMovieCatalog {
     interface Gateway {
         Http.Reply get(String path) throws Exception;
+
+        default JSONObject publicMovie(long id) throws Exception {
+            return null;
+        }
     }
 
     final Store store;
     final Gateway api;
 
     NetflixMovieCatalog(Store store, Http http) {
-        this(store, path -> http.trakt(path, null, false));
+        this(store, new Gateway() {
+            public Http.Reply get(String path) throws Exception {
+                return http.trakt(path, null, false);
+            }
+
+            public JSONObject publicMovie(long id) throws Exception {
+                return NetflixMovieCredits.read(id);
+            }
+        });
     }
 
     NetflixMovieCatalog(Store store, Gateway api) {
@@ -53,7 +66,9 @@ final class NetflixMovieCatalog {
 
     static JSONObject verify(JSONObject mapping) throws Exception {
         JSONObject meta = mapping.getJSONObject("netflix_metadata"),
-                movie = mapping.getJSONObject("trakt_movie_metadata");
+                movie = mapping.getJSONObject("trakt_movie_metadata"),
+                evidence = mapping.optJSONObject("movie_identity_evidence");
+        boolean credits = NetflixMovieCredits.matches(meta, movie, evidence);
         if (!NetflixSource.movieIdentity(meta)
                 || !meta.optBoolean("legacy_progress_correlated")
                 || !"netflix".equals(mapping.optString("provider"))
@@ -63,7 +78,8 @@ final class NetflixMovieCatalog {
                 || !Double.isFinite(mapping.optDouble("duration"))
                 || Math.abs(mapping.optDouble("duration") - meta.optDouble("metadata_duration_raw"))
                         > 1
-                || method(meta, movie).isEmpty()
+                || method(meta, movie).isEmpty() && !credits
+                || evidence != null && !credits
                 || !"movie".equals(MediaTarget.mapping(mapping).type)
                 || mapping.optLong("trakt_movie_id") != movie.getJSONObject("ids").optLong("trakt")
                 || mapping.getJSONObject("movie_ids").optLong("trakt")
@@ -72,6 +88,24 @@ final class NetflixMovieCatalog {
                 || !mapping.optString("title").equals(movie.optString("title")))
             throw new IllegalArgumentException("Netflix saved movie identity conflict");
         return meta;
+    }
+
+    JSONObject alternateCandidate(JSONObject meta) throws Exception {
+        Http.Reply reply = api.get("/search/movie?query="
+                + URLEncoder.encode(NetflixMovieCredits.prefix(meta.getString("title")), "UTF-8")
+                + "&years=" + meta.getInt("year") + "&fields=title&limit=100");
+        if (reply.code != 200)
+            throw new IllegalStateException("Trakt Netflix movie prefix search HTTP " + reply.code);
+        JSONArray hits = new JSONArray(reply.body);
+        if (reply.pageCount != 1 || reply.itemCount != hits.length() || hits.length() >= 100)
+            return null;
+        LinkedHashMap<Long, JSONObject> candidates = new LinkedHashMap<>();
+        for (int i = 0; i < hits.length(); i++) {
+            JSONObject movie = hits.getJSONObject(i).optJSONObject("movie");
+            if (movie != null && NetflixMovieCredits.candidate(meta, movie))
+                candidates.put(movie.getJSONObject("ids").getLong("trakt"), movie);
+        }
+        return candidates.size() == 1 ? candidates.values().iterator().next() : null;
     }
 
     JSONObject resolve(JSONObject point) throws Exception {
@@ -110,18 +144,46 @@ final class NetflixMovieCatalog {
                 matches.add(selected);
             }
         }
-        if (matches.size() != 1) {
+        boolean alternate = matches.isEmpty();
+        if (matches.size() > 1) {
             store.review(point, "Netflix movie title/year missing or ambiguous");
             return null;
+        }
+        if (alternate) {
+            JSONObject candidate = alternateCandidate(meta);
+            if (candidate == null) {
+                store.review(point, "Netflix movie prefix/year missing, ambiguous or incomplete");
+                return null;
+            }
+            selected = candidate.getJSONObject("ids").getLong("trakt");
         }
         Http.Reply detail = api.get("/movies/" + selected + "?extended=full");
         if (detail.code != 200)
             throw new IllegalStateException("Trakt Netflix movie detail HTTP " + detail.code);
         JSONObject movie = detail.object();
-        if (method(meta, movie).isEmpty()
-                || movie.getJSONObject("ids").optLong("trakt") != selected
+        if (movie.getJSONObject("ids").optLong("trakt") != selected
                 || MovieMatch.text(movie, "title").isEmpty())
             throw new IllegalArgumentException("Trakt Netflix movie detail conflict");
+        String matched = method(meta, movie);
+        JSONObject evidence = null;
+        if (matched.isEmpty()) {
+            if (!alternate || !NetflixMovieCredits.candidate(meta, movie))
+                throw new IllegalArgumentException("Trakt Netflix movie detail conflict");
+            JSONObject published = api.publicMovie(meta.getLong("netflix_id"));
+            if (published == null) {
+                store.review(point, "Netflix public movie credits unavailable");
+                return null;
+            }
+            Http.Reply people = api.get("/movies/" + selected + "/people");
+            if (people.code != 200)
+                throw new IllegalStateException("Trakt Netflix movie credits HTTP " + people.code);
+            evidence = NetflixMovieCredits.evidence(meta, movie, published, people.object());
+            if (evidence == null) {
+                store.review(point, "Netflix movie published credits do not agree");
+                return null;
+            }
+            matched = "published_credits_title_year";
+        }
         JSONObject saved =
                 new JSONObject()
                         .put("title", movie.getString("title"))
@@ -142,13 +204,15 @@ final class NetflixMovieCatalog {
                         .put("netflix_metadata", new JSONObject(meta.toString()))
                         .put("cast_title", point.getString("title"))
                         .put("duration", point.getDouble("duration"))
-                        .put("movie_match_method", method(meta, movie))
+                        .put("movie_match_method", matched)
                         .put(
                                 "provenance",
                                 "Exact signed Netflix movie and three advancing"
-                                    + " local-clock-correlated bookmarks; unique Trakt title/year;"
+                                    + " local-clock-correlated bookmarks; unique canonical movie"
+                                    + " validated by " + matched + ";"
                                     + " Netflix runtime drives progress")
                         .put("resolved_at", Store.now());
+        if (evidence != null) mapping.put("movie_identity_evidence", evidence);
         verify(mapping);
         store.mapping(mapping);
         double runtime = movie.optDouble("runtime", 0) * 60;

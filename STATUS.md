@@ -1,6 +1,6 @@
 # Watch Sync status
 
-Updated **11 December 2026**. Installed development build: **0.5.16, debuggable, versionCode 134**.
+Updated **14 December 2026**. Installed development build: **0.5.16, debuggable, versionCode 137**.
 The published technical beta remains **0.5.15**.
 The earlier same-signer update restarted tracking automatically. Existing Trakt readiness
 and receiver identity were preserved; certificate renewal used the enrolled key.
@@ -17,6 +17,82 @@ are separate; open cases below prevent a general stable-release claim.
 
 Personal viewing logs, account identifiers and receipts are kept in ignored
 local evidence, not in this public-facing status document.
+
+## Sony LIV packaged-runtime drift in build 137
+
+An exact Sony asset was held because its public catalog runtime exceeded the
+packaged player's runtime by just over four seconds. The prior two-second lookup
+limit rejected it before the existing canonical episode/order verification.
+
+The lookup now permits up to five seconds in either direction, with finite,
+positive runtimes bounded to one day. Exact asset, series and episode agreement
+and canonical Trakt verification remain required. Public metadata retains its
+catalog runtime; viewing progress retains the local player runtime. Ad holds,
+cached-viewing continuity and completion evidence are unchanged.
+
+The isolated provider replay reproduced the prior rejection. Corrected Sony
+acquisition/order/ad/routing checks, the full native suite, computer-tool tests
+and repository checks pass. Build 137 is deployed with the original signer and
+debuggable enabled. The streaming-player process and all encrypted account files
+were preserved; native tracking restarted and resolved the episode using the
+existing bracketing order proof. A fresh diagnostic Trakt readback and both
+ordinary native settle checks matched the canonical episode with HTTP 200.
+Progress advanced on the local runtime without additional catalog requests.
+
+Broader local ad-cycle, standalone-end, completion/autoplay and lifecycle cases
+remain pending; this correction does not certify those paths.
+
+## Netflix movie catalog subtitles in build 136
+
+A provider-specific movie subtitle could differ from Trakt's theatrical name,
+original title and published slugs even after Netflix identity/clock proof passed.
+Exact name/year matching remains the fast path. A bounded fallback now requires a
+complete unique same-year title-prefix search, the exact public Netflix Movie ID
+and full provider title, a matching director and at least three distinct shared
+cast names from canonical Trakt credits. A prefix or fuzzy search result alone
+cannot accept a movie. The proof is cached and revalidated with the mapping;
+normal playback does not repeat the public-page or credit requests.
+
+The prior resolver rejection was reproduced in isolated tests. The Netflix scope,
+full native suite, computer-tool and repository checks pass, including ambiguity,
+pagination, origin/ID/type, conflicting credits and altered-cache rejections.
+Build 136 is deployed with the original signer, visible version 0.5.16 and
+debuggable enabled. The live fallback resolved the playing movie and a fresh Trakt
+Now Playing check matched its canonical movie ID. The Netflix player process and
+native account readiness were preserved; no controls, UI launch, reset or manual
+title mapping was used. Only one bounded public Netflix page was needed and the
+saved mapping handled subsequent observations without repeating it.
+
+This verifies acquisition through the new fallback. It does not close the pending
+movie control, standalone-end, rewatch, account/network or lifecycle cases below.
+
+## Netflix acquisition-seek correction
+
+A seek before final Netflix identity acceptance could retain an earlier title's
+reset ID. The current movie's activity then predated that reset, so advancing
+bookmarks remained held. The reset now rechecks only a fresh pending candidate
+correlated with the same local session. Established playback retains its existing
+guard; no hint can accept identity, extend Now Playing or mark anything watched.
+Three fresh post-reset advancing publications remain required.
+
+The source/clock replay reproduces the previous failure for movies and numbered
+episodes. The corrected full isolated native suite and computer-tool checks pass;
+stale/future data, wrong sessions, divergent clocks and established checkpoints
+retain their rejection/ownership rules. Build 135 is deployed with the original
+signer. The streaming player's process continued, native tracking restarted, and
+the live movie acquired with a fresh matching Trakt Now Playing check. Existing
+accounts remained usable; native receiver-trust renewal and Netflix cookie
+rotation updated their encrypted files without a reset or sign-in.
+
+A fresh live seek before initial acquisition, plus broader movie control,
+standalone-end, rewatch and lifecycle cases, remain pending. This live acquisition
+pass does not close those cases or the Apple end-screen follow-up below.
+
+A later unchanged-build movie resume passed two matching Now Playing checks and
+fresh readback, then automatically delivered a verified watched entry after
+qualified progress. Its recorded completion trigger was the handoff to another
+service (`item_changed`), so standalone Netflix end-screen completion remains open.
+No controls, manual watched mark or recovery write was used.
 
 ## Apple credits/end-screen follow-up
 

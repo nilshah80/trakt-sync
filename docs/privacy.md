@@ -33,6 +33,11 @@ safe to post publicly. There is no user-configurable automatic retention period.
   entered into Watch Sync. Unused device codes remain in memory and expire.
 - **Netflix / Apple:** account sign-in and read-only personalized playback metadata
   through the selected session. Those web interfaces can change or expire.
+  A Netflix movie catalog-title mismatch can additionally request its public
+  Netflix title page without account cookies, then compare published credits with
+  Trakt. This discloses the content ID to Netflix but plays no additional stream;
+  page images, trailers and other resources are not loaded. Verified evidence is
+  cached instead of repeating those public lookups during playback.
 - **JioHotstar / Prime Video / Sony LIV:** provider catalog requests needed to
   resolve the playing item's identity. These requests disclose content IDs/titles
   to the service being queried.

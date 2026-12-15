@@ -399,6 +399,24 @@ final class NetflixSource {
                 Math.max(historyProof.clock.readAt, seekProof.readAt));
     }
 
+    String resetIdentity(String previous, String token, double now) {
+        if (accepted != null || playingCheckpoint != null) return previous;
+        NetflixSeekProof clock = historyProof.clock;
+        double age = now - clock.readAt;
+        // A seek can precede final acquisition. Keep its fresh, locally
+        // correlated candidate as a read hint instead of an older viewing's ID.
+        // The new reset still requires three post-reset advancing publications.
+        return !historyProof.candidate.isEmpty()
+                        && !token.isEmpty()
+                        && token.equals(historyProof.token)
+                        && clock.readAt > 0
+                        && age >= 0
+                        && age <= 95
+                        && Math.abs(lastPosition - clock.bookmark) <= 90
+                ? historyProof.candidate
+                : previous;
+    }
+
     JSONObject hold(String reason, double now) throws Exception {
         return new JSONObject()
                 .put("app", "Netflix")
@@ -534,6 +552,7 @@ final class NetflixSource {
                 && (position < lastPosition - 15
                         || (now - lastTime <= 15
                                 && position - lastPosition > now - lastTime + 15))) {
+            oldId = resetIdentity(oldId, token, now);
             boolean continuing =
                     NetflixSeekRetention.continuesSeek(
                             playingCheckpoint,

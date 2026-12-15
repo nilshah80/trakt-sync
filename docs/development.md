@@ -99,6 +99,13 @@ HTTPS media authority; the existing anchored canonical path and numeric ID slots
 still apply. Arbitrary/nested/encoded prefixes, asset suffixes and query parameters
 cannot supply identity. Public metadata and local label/runtime checks are unchanged.
 
+Sony's public asset lookup permits at most five seconds between finite, positive
+catalog and player runtimes (each at most one day). Exact series, episode number
+and sprite/manifest stem agreement still precedes canonical Trakt verification.
+The public runtime remains in catalog/order evidence; the local runtime remains
+authoritative for viewing progress. This bounded packaging allowance does not
+change ad holds, cached-viewing continuity or terminal evidence.
+
 ## KISS and YAGNI rules
 
 The optional Hotstar account reader is a final fallback for a local legacy TV
@@ -187,6 +194,31 @@ identity acceptance. In the legacy route, a canonical bound successor can reques
 the existing 20-second cadence for the five-minute transition window; discarding
 its unaccepted hint must not disable that budget. Scheduling never accepts an
 episode, bypasses reader failure gates or reduces the three-bookmark proof.
+
+When a Netflix seek occurs before acquisition finishes, the reset can reuse the
+pending candidate ID only as a read/recheck hint. There must be no accepted item
+or playing checkpoint, the original local session must match, and the last
+correlated HTTP snapshot must be no older than 95 seconds with its bookmark
+within the existing 90-second local-clock bound. Pre-reset snapshots and advancing
+intervals cannot establish the new identity: ordinary proof restarts and requires
+three fresh advancing publications. Stale/future, conflicting-session and
+uncorrelated candidates keep the prior reset guard. This adds no account endpoint,
+polling mode, title mapping or completion policy.
+
+Netflix movie catalog matching keeps exact title/original-title/slug and year as
+the fast path. A changed subtitle may use a complete, single-page prefix search
+with exactly one same-year canonical candidate. A fixed public Netflix title
+request must publish a Movie record for the exact signed Netflix ID and full
+Netflix name. Its director and at least three distinct cast names must agree with
+that canonical Trakt movie's credits. A prefix alone never accepts identity.
+The public page has a 3 MB response cap and inherits the existing HTTPS redirect,
+request-count and catalog-deadline bounds. It uses no account cookies or WebView;
+images, trailers and other page resources are never requested. Only bounded
+normalized names and typed provider/catalog IDs are retained as evidence.
+The cached mapping revalidates that evidence without further catalog requests.
+Ambiguity, missing pagination, wrong origin/ID/type, conflicting credits or changed
+cached identity stays held. Playback proof, provider runtime, completion policy
+and the sole native writer are unchanged. No manual title aliases are introduced.
 
 Apple empty-discovery diagnostics summarize only the already-read shelf's first
 40 items with bounded identity/runtime fields. They stay in private TV status,

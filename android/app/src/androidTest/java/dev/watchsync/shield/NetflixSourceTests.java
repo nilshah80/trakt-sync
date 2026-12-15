@@ -46,7 +46,103 @@ final class NetflixSourceTests {
         return source;
     }
 
+    static JSONObject pendingMetadata(boolean movie, double bookmark) throws Exception {
+        return (movie ? NetflixMovieTests.meta(bookmark) : episode(12, 6, bookmark))
+                .put("account_activity_at", 2000000);
+    }
+
+    static NetflixSource pendingSource(SelfTestRunner r, boolean movie) throws Exception {
+        r.fresh();
+        NetflixSource source = new NetflixSource(r.getTargetContext(), r.db);
+        source.localPlaying = true;
+        source.resetAt = 1900;
+        source.resetOldId = "99";
+        for (int mark : new int[] {60, 120})
+            SelfTestRunner.check(
+                    source.legacyIdentity(
+                                    pendingMetadata(movie, mark),
+                                    null,
+                                    null,
+                                    mark,
+                                    2000 + mark,
+                                    2000 + mark,
+                                    "local-token")
+                            == null,
+                    "Pending fixture acquired without three publications");
+        source.lastPosition = 120;
+        return source;
+    }
+
     static void run(SelfTestRunner r) {
+        r.test(
+                "Netflix seek during acquisition rechecks only its correlated pending identity",
+                () -> {
+                    for (boolean movie : new boolean[] {false, true}) {
+                        NetflixSource source = pendingSource(r, movie);
+                        String selected = source.resetIdentity("99", "local-token", 2130);
+                        SelfTestRunner.check(
+                                selected.equals("12") && source.accepted == null,
+                                "Acquisition seek kept the obsolete ID or accepted its hint");
+                        source.resetAt = 2130;
+                        source.resetOldId = selected;
+                        SelfTestRunner.check(
+                                source.legacyIdentity(
+                                                pendingMetadata(movie, 120),
+                                                null,
+                                                null,
+                                                35,
+                                                2135,
+                                                2120,
+                                                "local-token")
+                                        == null,
+                                "A pre-reset snapshot supplied recovery proof");
+                        for (int elapsed : new int[] {10, 70, 130}) {
+                            double at = 2130 + elapsed, position = 30 + elapsed;
+                            JSONObject result =
+                                    source.legacyIdentity(
+                                            pendingMetadata(movie, position),
+                                            null,
+                                            null,
+                                            position,
+                                            at,
+                                            at,
+                                            "local-token");
+                            SelfTestRunner.check(
+                                    (result != null) == (elapsed == 130),
+                                    "Pending seek lost recovery or borrowed pre-seek samples");
+                        }
+                        SelfTestRunner.check(
+                                r.actions("start") == 0 && r.actions("stop") == 0,
+                                "An acquisition hint wrote playback or history");
+                    }
+                });
+        r.test(
+                "Netflix pending reset hint rejects unbound clocks and preserves established"
+                        + " playback",
+                () -> {
+                    for (String variant :
+                            new String[] {
+                                "missing", "stale", "future", "session", "empty_session", "clock",
+                                "cleared_clock", "accepted", "checkpoint"
+                            }) {
+                        NetflixSource source = pendingSource(r, true);
+                        double now = 2130;
+                        String token = "local-token";
+                        if (variant.equals("missing")) source.historyProof.clear();
+                        if (variant.equals("stale")) now = 2220;
+                        if (variant.equals("future")) now = 2119;
+                        if (variant.equals("session")) token = "another";
+                        if (variant.equals("empty_session")) token = "";
+                        if (variant.equals("clock")) source.lastPosition = 500;
+                        if (variant.equals("cleared_clock")) source.historyProof.clock.clear();
+                        if (variant.equals("accepted")) source.accepted = NetflixMovieTests.meta(120);
+                        if (variant.equals("checkpoint"))
+                            source.playingCheckpoint = NetflixMovieTests.point(2120, 120, "PLAYING");
+                        SelfTestRunner.check(
+                                source.resetIdentity("99", token, now).equals("99"),
+                                "Untrusted pending hint changed the reset target: " + variant);
+                    }
+                });
         r.test(
                 "Netflix legacy successor discovery keeps its bounded fast refresh budget",
                 () -> {
