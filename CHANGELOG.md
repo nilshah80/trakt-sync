@@ -5,6 +5,9 @@ manifest; documentation and repository maintenance do not change the app version
 
 ## 0.5.16 — Unreleased
 
+- Resolve alternate Prime episode titles when every other exact-name series
+  definitively lacks the canonical season/episode. Multiple available episodes
+  and failed candidate reads still block ambiguous matching.
 - Accept up to five seconds of Sony LIV catalog/player packaging drift for an
   otherwise exact asset, series and episode match. Keep the local runtime for
   progress, canonical Trakt verification and existing advertisement holds.

@@ -1,6 +1,6 @@
 # Watch Sync status
 
-Updated **14 December 2026**. Installed development build: **0.5.16, debuggable, versionCode 137**.
+Updated **16 December 2026**. Installed development build: **0.5.16, debuggable, versionCode 138**.
 The published technical beta remains **0.5.15**.
 The earlier same-signer update restarted tracking automatically. Existing Trakt readiness
 and receiver identity were preserved; certificate renewal used the enrolled key.
@@ -17,6 +17,39 @@ are separate; open cases below prevent a general stable-release claim.
 
 Personal viewing logs, account identifiers and receipts are kept in ignored
 local evidence, not in this public-facing status document.
+
+## Prime same-name series and numbered candidates in build 138
+
+An alternate episode title remained awaiting catalog because an exact-name search
+also found a different series, although that series had no requested canonical
+season/episode. The resolver counted both series before applying its title fallback.
+
+Prime now fetches the canonical numbered episode for every exact-name candidate
+before matching. Only explicit episode HTTP 404 excludes a candidate. A single
+remaining candidate may use the existing alternate-title rule; multiple available
+episodes and failed/rate-limited reads retain the ambiguity/error hold. No title
+mapping, extra endpoint, polling loop or completion-policy change is introduced.
+
+The isolated table reproduced the old rejection and passes for missing episodes,
+ambiguous remakes, unavailable candidates and existing saved pending identities.
+Focused Prime, full native, computer-tool and repository checks pass. The
+same-signer debuggable update is deployed. The streaming-player process and
+provider account files were preserved; native receiver-certificate renewal updated
+the shared vault while account readiness remained intact. The existing pending
+viewing promoted with its earlier progress/coverage and received an accepted
+native Trakt start. A fresh diagnostic readback and both ordinary native settle
+checks matched the canonical episode with HTTP 200. Playback continued beyond
+90% on the provider runtime without repeating catalog requests.
+
+A subsequent unchanged-build natural autoplay transition delivered a verified
+watched entry for the recovered pending viewing and automatically tracked its
+successor. Fresh diagnostic readback and both native settle checks matched the
+successor without repair. Completion used the item-change boundary; standalone
+end-screen verification remains separate. Playback stayed untouched and native
+tracking remained enabled.
+
+Broader ambiguous catalogs, real network failures and the outstanding movie,
+ad-supported and completion/lifecycle checks remain separate verification.
 
 ## Sony LIV packaged-runtime drift in build 137
 
@@ -348,7 +381,8 @@ existing canonical-numbering fallback from matching alternate episode titles.
 Prime TV now keeps the value as informational `season_release_year` and uses the
 shared exact-name candidate selector. Canonical GTI/season membership, episode
 coordinates and unique-match guards remain in force. Same-name remakes cannot use
-the alternate-title fallback to choose a series. Movie year matching is unchanged.
+the alternate-title fallback to choose a series when both expose the requested
+canonical episode. Movie year matching is unchanged.
 Old pending TV metadata can resolve without refetching or retaining its misleading
 series-year field, and promotion uses the existing viewing and delivery state.
 

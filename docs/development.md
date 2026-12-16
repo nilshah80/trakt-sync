@@ -42,6 +42,14 @@ Older pending metadata's `year` field is discarded during normalization; identit
 and promotion compatibility do not depend on it. Prime movie year checks remain
 separate and unchanged.
 
+Prime checks the requested canonical episode for every exact-name show before
+allowing the alternate-title fallback. Only an explicit episode HTTP 404 excludes
+a show from that numbered candidate set. If exactly one remains, canonical
+numbering can resolve the title variation. Multiple available candidates remain
+ambiguous; failed/rate-limited reads abort the lookup. Existing saved pending
+viewings promote through the same path, preserving progress and viewing identity.
+No extra endpoint, polling loop or title mapping is added.
+
 `PendingCatalog` admits only numbered Prime episodes with verified public GTI,
 season membership, titles and provider runtime. Its provisional mapping has no
 Trakt target. `Engine` retains the usual viewing/resume state and progress/end

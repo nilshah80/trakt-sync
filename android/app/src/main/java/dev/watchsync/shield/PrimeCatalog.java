@@ -232,6 +232,8 @@ final class PrimeCatalog {
             throw new IllegalArgumentException("Trakt Prime search truncated");
         // A storefront season release year is not the original series premiere year.
         ArrayList<JSONObject> candidates = EpisodeMatch.shows(hits, showTitle, 0),
+                numberedShows = new ArrayList<>(),
+                numberedEpisodes = new ArrayList<>(),
                 exact = new ArrayList<>();
         JSONObject selected = null;
         String matchMethod = "";
@@ -248,11 +250,17 @@ final class PrimeCatalog {
             if (r.code == 404) continue;
             if (r.code != 200)
                 throw new IllegalStateException("Trakt Prime episode HTTP " + r.code);
-            JSONObject ep = r.object();
-            String method = PrimeEpisodeMatch.method(p, ep, candidates.size() == 1);
+            numberedShows.add(show);
+            numberedEpisodes.add(r.object());
+        }
+        // A same-name series without this canonical episode cannot make it ambiguous.
+        // Only 404 removes a candidate; failed reads above keep the whole lookup held.
+        for (int i = 0; i < numberedEpisodes.size(); i++) {
+            JSONObject ep = numberedEpisodes.get(i);
+            String method = PrimeEpisodeMatch.method(p, ep, numberedEpisodes.size() == 1);
             if (!method.isEmpty()) {
                 exact.add(ep);
-                selected = show;
+                selected = numberedShows.get(i);
                 matchMethod = method;
             }
         }

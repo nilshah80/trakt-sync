@@ -92,6 +92,12 @@ fresh and saved pending lookups and refusal to pick among same-name remakes.
 The provider runtime and existing canonical episode proof remain authoritative;
 no live titles or manual mappings are embedded in these cases.
 
+The same table covers another exact-name series whose requested episode returns
+404: the remaining canonical numbered episode can use the alternate-title rule.
+The earlier resolver rejection is reproduced before the correction. A second
+available episode remains ambiguous, and a 503 cannot eliminate a candidate or
+save a partial canonical mapping. All lookups use synthetic gateways.
+
 ### Sony LIV local acquisition
 
 `-e scope sony` runs the existing Sony source/order and shared local-routing

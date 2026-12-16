@@ -45,10 +45,13 @@ final class PrimeEpisodeMatchTests {
 
     static void run(SelfTestRunner r) {
         r.test(
-                "Prime season distribution year cannot select or exclude a canonical series",
+                "Prime series selection uses canonical episodes without season-year guesses",
                 () -> {
                     for (String mode :
-                            new String[] {"cold", "legacy_pending", "ambiguous_remakes"}) {
+                            new String[] {
+                                "cold", "legacy_pending", "ambiguous_remakes",
+                                "other_episode_missing", "other_episode_unavailable"
+                            }) {
                         r.fresh();
                         JSONObject init =
                                 PrimeCatalog.hydration(
@@ -71,7 +74,8 @@ final class PrimeEpisodeMatchTests {
                         JSONObject provider =
                                 PrimeCatalog.parsePublic(MovieTests.html(init), SHORT_GTI);
                         boolean pending = mode.equals("legacy_pending"),
-                                ambiguous = mode.equals("ambiguous_remakes");
+                                ambiguous = mode.equals("ambiguous_remakes"),
+                                another = ambiguous || mode.startsWith("other_episode_");
                         if (pending) {
                             JSONObject legacy = PendingCatalog.provisional(provider);
                             legacy.getJSONObject("prime_metadata").remove("season_release_year");
@@ -112,7 +116,7 @@ final class PrimeEpisodeMatchTests {
                                                                                                                     .put(
                                                                                                                             "trakt",
                                                                                                                             42))));
-                                                    if (ambiguous)
+                                                    if (another)
                                                         hits.put(
                                                                 new JSONObject()
                                                                         .put(
@@ -136,10 +140,17 @@ final class PrimeEpisodeMatchTests {
                                                 check(
                                                         path.equals(
                                                                         "/shows/42/seasons/1/episodes/1?extended=full")
-                                                                || ambiguous
+                                                                || another
                                                                         && path.equals(
                                                                                 "/shows/43/seasons/1/episodes/1?extended=full"),
                                                         "Wrong canonical episode requested");
+                                                if (path.startsWith("/shows/43/") && !ambiguous)
+                                                    return new Http.Reply(
+                                                            mode.equals("other_episode_missing")
+                                                                    ? 404
+                                                                    : 503,
+                                                            "{}",
+                                                            60);
                                                 return new Http.Reply(
                                                         200,
                                                         new JSONObject()
@@ -173,8 +184,20 @@ final class PrimeEpisodeMatchTests {
                                         .put("time", Store.now())
                                         .put("seek_available", true)
                                         .put("reported_duration", -1);
-                        JSONObject mapping = catalog.resolve(point);
-                        if (ambiguous)
+                        JSONObject mapping = null;
+                        boolean unavailable = false;
+                        try {
+                            mapping = catalog.resolve(point);
+                        } catch (IllegalStateException expected) {
+                            if (!mode.equals("other_episode_unavailable")) throw expected;
+                            unavailable = true;
+                        }
+                        if (mode.equals("other_episode_unavailable"))
+                            check(
+                                    unavailable && mapping == null
+                                            && r.db.mapping("prime:" + SHORT_GTI) == null,
+                                    "An unavailable candidate was treated as a missing episode");
+                        else if (ambiguous)
                             check(
                                     PendingCatalog.verified(mapping),
                                     "Distribution year selected a remake");
