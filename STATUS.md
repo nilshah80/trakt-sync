@@ -1,6 +1,6 @@
 # Watch Sync status
 
-Updated **16 December 2026**. Installed development build: **0.5.16, debuggable, versionCode 138**.
+Updated **26 December 2026**. Installed development build: **0.5.16, debuggable, versionCode 147**.
 The published technical beta remains **0.5.15**.
 The earlier same-signer update restarted tracking automatically. Existing Trakt readiness
 and receiver identity were preserved; certificate renewal used the enrolled key.
@@ -17,6 +17,206 @@ are separate; open cases below prevent a general stable-release claim.
 
 Personal viewing logs, account identifiers and receipts are kept in ignored
 local evidence, not in this public-facing status document.
+
+## Hotstar international version-suffix layout in build 147
+
+A local episode remained in `hotstar_public_identity_unavailable` despite valid
+canonical IDs in its media URI. The international namespace placed `v3` after
+the two IDs, while the parser recognized that namespace only with `v3` before
+them. The bounded two-ID grammar now accepts both observed layouts. Trusted
+origins, anchored ID/version slots, distinct IDs and public canonical episode
+checks remain unchanged; no account read, stream fetch or title mapping is added.
+
+The captured layout reproduces the prior failure in the isolated package. The
+corrected Hotstar and full native regression suites pass, including positive,
+origin, malformed-path, suffix/query and mirrored-session families. The
+same-signer debuggable update is installed; encrypted accounts and the streaming
+player process were preserved. The running episode acquired its canonical target,
+its native start was accepted, and both fresh Now Playing checks matched with
+HTTP 200, no misses or repairs. Trusted provider progress continued without player
+controls or account fallback. Completion and subsequent autoplay on this layout
+remain separate live verification items.
+
+## Hotstar series aliases in build 146
+
+A canonical local episode stayed in catalog backoff when the provider used an
+official alternate series title. For a single complete search result with a
+different title, the resolver checks the show's Trakt aliases and requires the
+exact numbered episode title. The isolated Hotstar and full native suites passed.
+The same-signer Shield update acquired the ongoing episode and Trakt accepted
+the start while the streaming process continued.
+
+## Hotstar Disney episode paths in build 145
+
+A newly started series remained in `hotstar_public_identity_unavailable` even
+though its local media URI supplied canonical show and episode IDs. Its path
+used the provider's `disney` namespace; the two-ID parser accepted only `hotstar`
+and `world`, so neither the public resolver nor the legacy asset fallback could
+identify it. This was an app parser omission, separate from a Mac diagnostic
+connection problem.
+
+The existing two-ID parser now permits that observed namespace. Trusted HTTPS
+authorities, anchored ID/version positions, canonical public episode and local
+label/runtime checks remain unchanged. The synthetic URI and local-mirror tables
+cover Disney alongside the previous layouts; neighboring unsupported namespaces,
+changed slots/versions and query/suffix substitution remain rejected. Focused
+Hotstar, full native regression and repository checks pass.
+
+The same-signer debuggable update is deployed, with encrypted accounts and the
+streaming player process unchanged. The affected premiere acquired before its
+finish, received an accepted Trakt start, and its qualified completion passed
+history verification during the successor handoff. No manual watched
+mark or title mapping was required. The successor acquired automatically and its
+native start was accepted and both fresh Now Playing checks matched with HTTP
+200, no misses or repairs. Broader standalone end-screen and duplicate/live-mirror
+cases remain separate verification items.
+
+## Hotstar duplicate controllers after resume in build 144
+
+A resumed viewing disappeared from Now Playing because Hotstar published two
+active controllers. Both initially carried the same canonical asset and closely
+synchronized advancing clocks, then one became a stale NONE controller. The
+unconditional multiple-session guard froze trusted progress below the watched
+threshold and paused Trakt. The viewing finished before the correction was
+deployed; it has no automatic watched receipt and needs a manual mark. No
+historical completion was replayed.
+
+Hotstar-only selection now recognizes strictly synchronized canonical mirrors,
+keeps the retained controller stable, and prefers a live/paused controller over
+a retired one. Exact identity/metadata/action checks, bounded fresh clocks, ad and
+seek guards remain required for live mirrors. Genuinely conflicting live sessions
+remain held; other providers keep the previous ambiguity policy.
+
+Focused local-playback, Hotstar and full native regression groups pass. The same-signer
+debuggable update is deployed with native tracking enabled, encrypted accounts
+and the streaming app process preserved. A different current provider accepted
+its native start after the update and passed both fresh Now Playing checks with
+HTTP 200 and no misses or repairs. Fresh Hotstar duplicate/resume recovery and
+completion on this build remain pending live verification.
+
+A later return to Hotstar passed live selection with a retired NONE controller
+still present beside the active player. The new opaque TV asset initially needed
+its own account binding: three advancing account/local clock samples enrolled it,
+then ordinary public/canonical matching accepted the viewing. Both fresh Trakt
+Now Playing checks matched with HTTP 200, no misses or repairs. The saved asset
+binding is reused normally. This verifies retired-controller handoff and account
+enrollment, without controls or another update; simultaneous live-mirror resume
+and completion on this build remain open.
+
+## JioHotstar local movie identity in build 143
+
+Direct-TV movie playback could remain in an identity hold because the local
+source required a numbered episode title before inspecting its canonical media
+path. The captured movie used the provider's single-ID movie layout, distinct
+from the existing two-ID episode layouts.
+
+The local source now nominates that movie ID through the shared trusted-origin,
+anchored-path parser. The existing resolver still requires the public canonical
+Movie/WebSite records, explicit Movie classification, matching title/runtime,
+release year and a unique canonical Trakt movie. It retains the local runtime
+and existing source, engine, writer, cache and end guards. No account read, extra
+polling, title mapping or stream fetch is added. Opaque movie assets remain held;
+the legacy account/binding fallbacks still cover TV episodes only.
+
+The prior rejection reproduces in the isolated package. Focused Hotstar and full
+native regression groups pass, including typed local movie acquisition/cache,
+pause/resume, seeks, partial versus qualified standalone stops and URI/ad/clock
+guards. Repository checks pass. The same-signer debuggable update is deployed;
+all encrypted account files and the streaming player process were preserved.
+The running movie acquired automatically and its native Trakt start was accepted.
+Both fresh live Now Playing settle checks matched the canonical movie with
+HTTP 200 and no misses or repairs; trusted progress continued using the local
+provider runtime. A natural completion
+and the broader local-movie control/rewatch/standby cases remain separate live
+verification items.
+
+## Netflix parenthetical movie titles in build 142
+
+A Netflix movie had accepted signed identity and local clock proof but remained
+held at canonical catalog matching. Its parenthetical alternate subtitle and
+main-title colon punctuation produced different subtitle stems, even though the
+public provider and canonical movie credits agreed.
+
+The existing credit fallback now compares normalized main titles after removing
+one bounded trailing parenthetical qualifier, before comparing subtitle stems.
+This only nominates a candidate. Complete unique same-year search, exact signed
+and public Netflix ID/full name, a shared director and at least three shared cast
+names remain required. Cached proof is revalidated normally. No title mapping,
+extra endpoint, request or polling loop is added.
+
+The prior failure reproduces in the isolated package. The focused Netflix source,
+identity, catalog, cache and control scenarios pass, including malformed titles,
+ambiguous results and conflicting credit evidence. Repository checks pass. The
+same-signer debuggable update is installed; native tracking remains enabled and
+the streaming player process was preserved. After automatic account reacquisition,
+the affected movie matched through published credits with its Netflix runtime
+unchanged. The native writer accepted its start and both fresh Now Playing settle
+checks matched the canonical movie with HTTP 200, no misses or repairs. A complete
+viewing of this newly resolved title remains a separate live check.
+
+## Netflix end-screen routing in build 141
+
+A qualified Netflix movie stayed unfinished on its end screen until another title
+started. Retained native events showed that a Plex missing-session fallback had
+replaced the Netflix end signal, followed by the post-play clock reset. The
+eventual item boundary delivered the old completion; changing the watched
+threshold would not correct that routing failure.
+
+An unfinished Netflix owner can now read its local end behind an inactive Cast
+receiver. Unrelated Plex server/webhook probes and Apple ownership holds cannot
+replace the owner's terminal before the engine consumes it. Plex's own terminal
+still goes through server verification, and ordinary acquisition resumes after
+completion. Existing two-observation end confirmation, account identity and
+progress rules are unchanged. No extra polling loop or network request is added.
+
+The isolated movie regression fails under the previous route and passes with the
+correction, including end-screen completion without another episode/app switch,
+ownership conflicts and subsequent Plex acquisition. Native regression groups,
+computer-tool checks and repository checks pass. A bounded debug-only read-only
+completion trace also has synthetic privacy/limit/mutation coverage; real evidence
+stays in ignored captures.
+
+The same-signer update is deployed, with native tracking enabled and the streaming
+player process preserved. The current movie automatically reacquired its signed
+identity, resumed advancing progress and received an accepted Trakt start. Both
+fresh native settle checks matched with HTTP 200 and no repair. Existing account
+readiness was
+preserved without sign-in or a data reset. Isolated test packages and intermediate
+build output were removed after verification; the current signed APK remains
+ignored. A subsequent resumed movie finished through its own local Netflix end
+signal, with no unresolved seek. The native writer delivered its qualified stop
+and verified history before the next movie's clock reset, independently of an
+item/app boundary. This passes one live standalone finish on build 141; broader
+end-screen, seek, rewatch and standby variants remain open. No historical
+completion was replayed during this investigation.
+
+## Prime paused end screen followed by standby in build 139
+
+A completed episode could remain a paused viewing until another episode started.
+Its trusted progress was above the watched threshold, but Prime retained a paused
+session short of the public catalog runtime. The existing standby probe accepted
+only stopped/removed sessions, so standby did not supply a completion boundary.
+
+That same bounded probe now accepts a previously paused exact-local Prime session
+when two fresh standby observations retain its identity, session and trusted clock.
+The current raw position must also meet the unchanged 85% rule; a rewind below it
+cannot reuse older qualified progress. Ads/nonseekable playback, changed sessions,
+conflicting identity/runtime, stale/future observations and active playback remain
+held. Unknown local runtime can retain the verified provider runtime. Ordinary
+pause while the TV is on remains unfinished. No extra permission, polling loop,
+duration adjustment or historical replay is introduced.
+
+The isolated regression reproduced the prior failure. Grouped episode/movie,
+known/unknown-runtime and safety cases pass, alongside the full native suite,
+computer-tool tests and repository checks. The same-signer debuggable update is
+deployed. All encrypted account files and the current player process were
+preserved, progress continued and the native writer accepted the current viewing's
+start. Both fresh native settle checks matched the current canonical episode with
+HTTP 200. No new action was sent for the already completed historical viewing.
+
+The actual finished-screen followed by standby sequence still needs a live test.
+The TV was not put into standby or operated during deployment. End screens left
+on with only a paused clock remain a separate detection limitation.
 
 ## Prime same-name series and numbered candidates in build 138
 
@@ -267,8 +467,8 @@ stable-release readiness.
 
 | Service | Implemented media | Live cases verified | Verification still pending |
 | --- | --- | --- | --- |
-| JioHotstar | Regular numbered TV; explicitly classified movies; optional final account fallback for legacy TV assets | Core controls, standby/resume, TV completion/transitions, numbering corrections; rich-Cast and cold account-based asset enrollment, local-only bound-asset resume and known-item completion with an unidentified successor; native account sign-in and advancing metadata correlated to local playback; movie resume/Now Playing and FINISHED completion | Account-enrolled viewing completion/autoplay and restart variants; relink/expiry/rate-limit lifecycle; live cold unique-search acquisition; search-index omissions/ambiguity; broader cold starts/rewatches, movie controls/lifecycle and lost-terminal/outage variants |
-| Netflix | Regular numbered TV; explicitly classified movies | TV identity, controls, partial stops, later resume, completion and repeated same-season transitions; movie identity/Now Playing, below-threshold partial stops, later resumes, movie↔TV handoffs and qualifying local-session-end completion | Broader seeks/pause/buffering/lifecycle on current reader modes; clean season-boundary autoplay, long outages, expiry/revocation and concurrent profiles/devices; movie ordinary control timing, natural end-screen, rewatch and restart/standby variants |
+| JioHotstar | Regular numbered TV; explicitly classified movies; optional final account fallback for legacy TV assets | Core controls, standby/resume, TV completion/transitions, numbering corrections; rich-Cast and cold account-based asset enrollment, local-only bound-asset resume and known-item completion with an unidentified successor; native account sign-in and advancing metadata correlated to local playback; Cast movie resume/Now Playing and FINISHED completion; local canonical movie identity/Now Playing | Account-enrolled viewing completion/autoplay and restart variants; relink/expiry/rate-limit lifecycle; live cold unique-search acquisition; search-index omissions/ambiguity; broader cold starts/rewatches, movie controls/lifecycle and lost-terminal/outage variants |
+| Netflix | Regular numbered TV; explicitly classified movies | TV identity, controls, partial stops, later resume, completion and repeated same-season transitions; movie identity/Now Playing, below-threshold partial stops, later resumes, movie↔TV handoffs and standalone qualifying local-session-end completion before a successor | Broader seeks/pause/buffering/lifecycle on current reader modes; clean season-boundary autoplay, long outages, expiry/revocation and concurrent profiles/devices; movie ordinary control timing, broader natural end-screen, rewatch and restart/standby variants |
 | Prime Video | Regular TV; movies with explicit original-edition fallback; durable pending-catalog TV completions | Exact GTI identity, pause/resume, seeking, partial stop/later resume, standby/wake, TV completion/rewatch/transitions; movie identity/Now Playing, partial clearing and translated-edition matching | Live missing-catalog completion and later delivery; one-shot/seek-near-end completion; movie full controls/completion/rewatch/lifecycle; broader editions and ad-supported playback; profile filtering is not implemented |
 | Plex | Regular TV and movies through a linked owned server | Bound sessions, real playback webhooks, 60-second safety reads and polling fallback; TV controls, seeking, natural completion and automatic transitions; movie identity/Now Playing and partial handoff | Lost/delayed/reordered real callbacks, extended outage/standby and rounded terminal clocks; movie controls/later resume/completion/rewatch; managed-user filtering is not implemented |
 | Sony LIV | Regular TV through local or matching Cast metadata, with absolute-order proof and ad holds | Automatic episode matching, repeated Cast ad holds/resumes excluding ad coverage, qualified TV rewatch on exit; local-only numbered episode acquisition after a non-seekable hold with two matching Trakt checks | Full local ad-cycle/completion/autoplay checks, standalone end card, other/missing ad signals, larger cold catalogs, broader order/lifecycle; movies are not implemented |

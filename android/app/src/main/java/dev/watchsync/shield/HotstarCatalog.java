@@ -236,6 +236,20 @@ final class HotstarCatalog {
                 && m.optInt("episode_order_policy") < ORDER_POLICY;
     }
 
+    boolean verifiedAlias(JSONObject show, String name) throws Exception {
+        long id = show.getJSONObject("ids").getLong("trakt");
+        if (id <= 0 || MediaNames.normalized(name).isEmpty()) return false;
+        Http.Reply reply = gateway.trakt("/shows/" + id + "/aliases");
+        if (reply.code != 200)
+            throw new IllegalStateException("Trakt show aliases HTTP " + reply.code);
+        JSONArray aliases = new JSONArray(reply.body);
+        for (int i = 0; i < aliases.length(); i++)
+            if (MediaNames.normalized(name)
+                    .equals(MediaNames.normalized(aliases.getJSONObject(i).optString("title"))))
+                return true;
+        return false;
+    }
+
     JSONObject resolve(JSONObject point) throws Exception {
         if (HotstarAssetCatalog.eligible(point))
             return HotstarAssetCatalog.resolve(store, gateway, point);
@@ -306,8 +320,9 @@ final class HotstarCatalog {
         JSONObject previous = store.get("series:" + root);
         JSONArray candidates = new JSONArray();
         if (previous != null
-                && MediaNames.normalized(name)
-                        .equals(MediaNames.normalized(previous.optString("title"))))
+                && (MediaNames.normalized(name)
+                                .equals(MediaNames.normalized(previous.optString("title")))
+                        || name.equals(previous.optString("verified_hotstar_alias"))))
             candidates.put(previous);
         else {
             Http.Reply search =
@@ -329,6 +344,12 @@ final class HotstarCatalog {
                                 .equals(MediaNames.normalized(show.optString("title"))))
                     candidates.put(show);
             }
+            if (candidates.length() == 0 && hits.length() == 1 && search.pageCount <= 1
+                    && search.itemCount <= 1) {
+                JSONObject show = hits.getJSONObject(0).optJSONObject("show");
+                if (show != null && verifiedAlias(show, name))
+                    candidates.put(show.put("verified_hotstar_alias", name));
+            }
         }
         ArrayList<JSONObject> exact = new ArrayList<>();
         JSONObject selected = null;
@@ -342,7 +363,9 @@ final class HotstarCatalog {
             if (reply.code != 200 && reply.code != 404)
                 throw new IllegalStateException("Trakt episode HTTP " + reply.code);
             JSONObject ep = reply.code == 200 ? reply.object() : null;
-            String method = ep == null ? "" : matchMethod(provider, ep, candidates.length() == 1);
+            boolean alias = show.has("verified_hotstar_alias");
+            String method = ep == null ? "" : matchMethod(provider, ep, !alias && candidates.length() == 1);
+            if (alias && method.isEmpty()) continue;
             if (reply.code == 404 || "exact_numbering_unique_show".equals(method)) {
                 Http.Reply all = gateway.trakt(seasonPath + "?extended=full");
                 if (all.code != 200)

@@ -75,6 +75,72 @@ final class NetflixSourceTests {
 
     static void run(SelfTestRunner r) {
         r.test(
+                "Netflix owned movie end reaches completion before idle Plex fallback",
+                () -> {
+                    for (String receiver : new String[] {"", "Plex", "Prime Video"}) {
+                        r.fresh();
+                        JSONObject map = NetflixMovieTests.mapping(r);
+                        double now = Store.now();
+                        r.engine.observe(NetflixMovieTests.point(now - 10, 6600, "PLAYING"), map);
+                        r.engine.observe(NetflixMovieTests.point(now - 5, 6605, "PLAYING"), map);
+                        for (int i = 0; i < 2; i++) {
+                            SelfTestRunner.check(
+                                    SyncService.readNetflixSource(null, receiver, "Netflix"),
+                                    "Retained Cast receiver hid the known Netflix owner's local"
+                                        + " end");
+                            JSONObject end =
+                                    NetflixMovieTests.point(now + i * 5, 6605, "IDLE")
+                                            .put("idle_reason", "LOCAL_SESSION_ENDED");
+                            SelfTestRunner.check(
+                                    !PlexServerSource.eligible(end, receiver, "Netflix")
+                                            && !PlexServerSource.webhookEligible(
+                                                    end, true, "Netflix"),
+                                    "Plex probe could replace an unconsumed Netflix terminal");
+                            r.engine.observe(end, map);
+                            if (i == 0)
+                                SelfTestRunner.check(
+                                        r.actions("stop") == 0,
+                                        "Unconfirmed local end bypassed the existing two-frame"
+                                            + " guard");
+                        }
+                        SelfTestRunner.check(
+                                r.actions("stop") == 1
+                                        && r.engine.active.optBoolean("completed")
+                                        && r.engine.progress() < 100,
+                                "Standalone Netflix movie end waited for another title or changed"
+                                    + " progress");
+                        SelfTestRunner.check(
+                                PlexServerSource.eligible(null, "Plex", "")
+                                        && PlexServerSource.webhookEligible(null, true, ""),
+                                "Finishing Netflix permanently blocked Plex acquisition");
+                    }
+                });
+        r.test(
+                "Netflix end recovery cannot steal active playback or turn a pause/seek into an"
+                    + " end",
+                () -> {
+                    JSONObject playing =
+                            new JSONObject().put("app", "Prime Video").put("state", "PLAYING");
+                    JSONObject plexEnd = new JSONObject().put("app", "Plex").put("state", "IDLE");
+                    SelfTestRunner.check(
+                            !SyncService.readNetflixSource(playing, "Prime Video", "Netflix")
+                                    && !SyncService.readNetflixSource(null, "Plex", "")
+                                    && !SyncService.readNetflixSource(null, "Plex", "Prime Video")
+                                    && SyncService.readNetflixSource(plexEnd, "Plex", "Netflix")
+                                    && PlexServerSource.eligible(plexEnd, "Plex", "Plex")
+                                    && PlexServerSource.webhookEligible(plexEnd, true, "Plex"),
+                            "Owner recovery bypassed another player or used an ended/foreign"
+                                + " owner");
+                    for (String state :
+                            new String[] {"PLAYING", "PAUSED", "IDENTITY_HOLD", "BUFFERING"})
+                        SelfTestRunner.check(
+                                PlexServerSource.webhookEligible(
+                                        new JSONObject().put("app", "Netflix").put("state", state),
+                                        true,
+                                        "Netflix"),
+                                "Nonterminal state blocked the ordinary ownership check: " + state);
+                });
+        r.test(
                 "Netflix seek during acquisition rechecks only its correlated pending identity",
                 () -> {
                     for (boolean movie : new boolean[] {false, true}) {
@@ -122,8 +188,15 @@ final class NetflixSourceTests {
                 () -> {
                     for (String variant :
                             new String[] {
-                                "missing", "stale", "future", "session", "empty_session", "clock",
-                                "cleared_clock", "accepted", "checkpoint"
+                                "missing",
+                                "stale",
+                                "future",
+                                "session",
+                                "empty_session",
+                                "clock",
+                                "cleared_clock",
+                                "accepted",
+                                "checkpoint"
                             }) {
                         NetflixSource source = pendingSource(r, true);
                         double now = 2130;
@@ -135,9 +208,11 @@ final class NetflixSourceTests {
                         if (variant.equals("empty_session")) token = "";
                         if (variant.equals("clock")) source.lastPosition = 500;
                         if (variant.equals("cleared_clock")) source.historyProof.clock.clear();
-                        if (variant.equals("accepted")) source.accepted = NetflixMovieTests.meta(120);
+                        if (variant.equals("accepted"))
+                            source.accepted = NetflixMovieTests.meta(120);
                         if (variant.equals("checkpoint"))
-                            source.playingCheckpoint = NetflixMovieTests.point(2120, 120, "PLAYING");
+                            source.playingCheckpoint =
+                                    NetflixMovieTests.point(2120, 120, "PLAYING");
                         SelfTestRunner.check(
                                 source.resetIdentity("99", token, now).equals("99"),
                                 "Untrusted pending hint changed the reset target: " + variant);

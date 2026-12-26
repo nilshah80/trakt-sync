@@ -11,17 +11,26 @@ import java.util.regex.Pattern;
 
 /** Corroborates a changed movie subtitle with first-party and canonical published credits. */
 final class NetflixMovieCredits {
+    static String base(String title) {
+        return title.trim().replaceFirst("\\s+\\([^()]{1,160}\\)$", "").trim();
+    }
+
     static String prefix(String title) {
-        return title.split("\\s*[:：]\\s*|\\s+[-–—]\\s+", 2)[0].trim();
+        return base(title).split("\\s*[:：]\\s*|\\s+[-–—]\\s+", 2)[0].trim();
     }
 
     static boolean candidate(JSONObject meta, JSONObject movie) {
-        String stem = MediaNames.normalized(prefix(meta.optString("title")));
+        String source = base(meta.optString("title")), target = base(movie.optString("title"));
+        String stem = MediaNames.normalized(source), other = MediaNames.normalized(target);
+        if (!stem.equals(other)) {
+            stem = MediaNames.normalized(prefix(source));
+            other = MediaNames.normalized(prefix(target));
+        }
         JSONObject ids = movie.optJSONObject("ids");
         return NetflixSource.movieIdentity(meta)
                 && stem.length() >= 4
                 && stem.length() <= 120
-                && stem.equals(MediaNames.normalized(prefix(movie.optString("title"))))
+                && stem.equals(other)
                 && meta.optInt("year") == movie.optInt("year")
                 && ids != null
                 && ids.optLong("trakt") > 0;

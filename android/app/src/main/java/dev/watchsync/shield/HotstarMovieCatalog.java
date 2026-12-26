@@ -122,7 +122,8 @@ final class HotstarMovieCatalog {
                 .put("catalog_url", movie.getString("url"))
                 .put(
                         "provenance",
-                        "Exact Hotstar Movie and WebSite canonical IDs; explicit MOVIE type and release year");
+                        "Exact Hotstar Movie and WebSite canonical IDs; explicit MOVIE type and"
+                            + " release year");
     }
 
     static JSONObject verify(JSONObject metadata, JSONObject mapping) throws Exception {
@@ -160,7 +161,12 @@ final class HotstarMovieCatalog {
             throw new IllegalArgumentException("Hotstar live movie identity conflict");
         point.put("media_type", "movie")
                 .put("title", mapping.getString("cast_title"))
-                .put("duration_source", "verified_hotstar_cast");
+                .put(
+                        "duration_source",
+                        "native_hotstar_verified_local_mediasession"
+                                        .equals(point.optString("source"))
+                                ? "verified_hotstar_local_mediasession"
+                                : "verified_hotstar_cast");
     }
 
     JSONObject resolve(JSONObject point, JSONObject metadata) throws Exception {
@@ -227,7 +233,8 @@ final class HotstarMovieCatalog {
                         .put("movie_match_method", MovieMatch.method(metadata, movie))
                         .put(
                                 "provenance",
-                                "Pinned Cast ID/title/runtime, explicit canonical Hotstar Movie, unique published Trakt name/year")
+                                "Local or pinned Cast ID/title/runtime, explicit canonical Hotstar"
+                                    + " Movie, unique published Trakt name/year")
                         .put("resolved_at", Store.now());
         enrich(point, mapping);
         store.mapping(mapping);

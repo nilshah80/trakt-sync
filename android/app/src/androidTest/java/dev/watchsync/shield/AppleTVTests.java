@@ -913,7 +913,9 @@ final class AppleTVTests {
                     check(
                             Engine.supported("Apple TV")
                                     && !SyncService.readNetflixSource(
-                                            new JSONObject().put("app", "Apple TV"), "Apple TV"),
+                                            new JSONObject().put("app", "Apple TV"),
+                                            "Apple TV",
+                                            ""),
                             "Apple ownership routing failed");
                 });
         r.test(

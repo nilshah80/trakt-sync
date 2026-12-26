@@ -31,6 +31,27 @@ adapter only reports an ad/identity hold. The active provider's own holds still
 apply, and verified new playback may take over. A retained missing-session hold
 must not hide an end sample before it reaches the engine.
 
+Hotstar may retain two distinct controllers after resume. Local selection can
+collapse live mirrors only when their trusted canonical URI paths, exact titles,
+media IDs, durations, actions, states and speeds agree. Published positions and
+monotonic update times must agree within 250 ms; playing samples must also be
+fresh within 15 seconds, seekable and free of ad flags. Signed query parameters
+are excluded from URI identity. Other providers keep the multiple-session hold.
+Selection prefers the retained controller so list reordering cannot change the
+logical session. A retired NONE/STOPPED Hotstar controller cannot displace a live
+or paused one; when differing controllers are both retired, an established
+controller is preferred for its own terminal. Conflicting live sessions remain
+held. These are local reads, with no extra account/catalog polling or controls.
+
+An unfinished Netflix owner can still read its local session when Cast supplies
+no media point or only an idle point, even if another receiver name is retained.
+An active different provider remains authoritative. Plex acquisition/webhook
+fallback cannot replace a different current owner's terminal; Plex's own terminal
+continues through server verification. Once the old viewing is ended, ordinary
+Plex acquisition resumes. An Apple ownership hold uses the same terminal-preserving
+selection rule. This retains the engine's existing two-observation local-end
+confirmation and adds no timeout-based completion or extra catalog request.
+
 ## Pending Prime TV catalog entries
 
 Prime's season `releaseYear` is a storefront/distribution field, not proof of the
@@ -107,12 +128,45 @@ HTTPS media authority; the existing anchored canonical path and numeric ID slots
 still apply. Arbitrary/nested/encoded prefixes, asset suffixes and query parameters
 cannot supply identity. Public metadata and local label/runtime checks are unchanged.
 
+The two-ID episode layout also permits the observed `disney` namespace alongside
+`hotstar` and `world`. Only the namespace allowlist changes: trusted HTTPS origin,
+anchored path, numeric show/episode slots, literal version marker, canonical public
+episode identity and title/runtime checks still apply. Unknown namespaces and
+embedded or encoded ID substitutions stay held. The single-ID movie layout is
+unchanged; a namespace is not a title mapping.
+
+The international episode namespace also publishes
+`/videos/hotstarint/<show-id>/<episode-id>/v3/`. This is a separate anchored grammar
+from the older `hotstarint/v3/<show-id>/<episode-id>/` layout and from namespaces
+with an asset-name segment. It uses the same trusted origin, exact two numeric
+slots, distinct-ID check and canonical catalog verification. Other versions,
+extra segments, encoded substitutions and arbitrary storage roots remain held.
+
+For local movies, the same trusted URI parser recognizes the single content-ID
+slot before `/v3/` in `/videos/hotstar|world/<asset-name>/<id>/v3/`. The two-ID
+episode layouts remain separate. An ordinary movie title can nominate that ID
+without an episode label; it still needs the public canonical Movie/WebSite,
+explicit MOVIE classification, exact title/runtime and a unique canonical Trakt
+title/year match. The existing movie resolver, cache, engine and writer handle
+the viewing. Queries and asset suffixes never supply identity, no stream is
+fetched or retained, and opaque movie assets do not enter the TV account/binding
+fallbacks. Normal local ownership, competing-session, ad and seek guards remain.
+
 Sony's public asset lookup permits at most five seconds between finite, positive
 catalog and player runtimes (each at most one day). Exact series, episode number
 and sprite/manifest stem agreement still precedes canonical Trakt verification.
 The public runtime remains in catalog/order evidence; the local runtime remains
 authoritative for viewing progress. This bounded packaging allowance does not
 change ad holds, cached-viewing continuity or terminal evidence.
+
+Prime's existing short standby probe also accepts a previously paused exact-local
+session when a fresh local read remains paused with the same identity/session and
+unchanged trusted position. Canonical duration may fill an unpublished local
+runtime. Positive local runtimes must still agree. The ordinary paused state while
+interactive does not become terminal. Screen-off ownership, qualified progress,
+freshness, ad/seek guards and two distinct terminal observations remain required;
+the resulting stop uses the existing position, coverage and native writer. No
+additional polling loop, permission or progress projection is introduced.
 
 ## KISS and YAGNI rules
 
@@ -215,7 +269,11 @@ polling mode, title mapping or completion policy.
 
 Netflix movie catalog matching keeps exact title/original-title/slug and year as
 the fast path. A changed subtitle may use a complete, single-page prefix search
-with exactly one same-year canonical candidate. A fixed public Netflix title
+with exactly one same-year canonical candidate. Candidate comparison first
+checks the punctuation-normalized main title after removing one bounded trailing
+parenthetical qualifier, then uses the existing subtitle stem. It does not split
+an acronym's colon when the full main titles already agree. This only nominates
+a candidate; it never accepts identity by dropping a subtitle. A fixed public Netflix title
 request must publish a Movie record for the exact signed Netflix ID and full
 Netflix name. Its director and at least three distinct cast names must agree with
 that canonical Trakt movie's credits. A prefix alone never accepts identity.
@@ -428,6 +486,19 @@ deduplicates that wakeup; normal webhook/safety cadence resumes afterward.
 The follow-up cache pass rejects newly supplied Plex external-ID conflicts without requiring optional IDs to be repeated for a known item. Netflix same-ID continuity and cached matching still require canonical typed media fields and nonfuture account snapshots; conflicting type, movie year/title or episode coordinates cannot donate clock proof. Unknown remote Trakt player state defers pause/stop, keeping the action durable until it can preserve another player's session. OAuth's retry deadline applies at every authenticated HTTP entry. Prime/Sony local and Cast advertisement evidence is checked before accepting a terminal.
 
 ## Repository checks and optional hosted validation
+
+Debug builds provide a bounded read-only retained-viewing diagnostic:
+
+```sh
+adb -s "$TV_DEVICE" shell dumpsys activity service dev.watchsync.shield/.SyncService --completion movie TRAKT_ID
+```
+
+Use `episode` for an episode target. This only queries an already-running service;
+it does not start tracking. Output includes at most eight typed-target actions,
+selected active/archived viewing fields and 128 selected events within a bounded
+15-minute window. Vaults, cookies, raw account/provider payloads and action response
+bodies are excluded. Invalid targets and non-debuggable builds disclose no trace.
+Keep this personal diagnostic output in ignored captures, not public reports.
 
 Follow [CONTRIBUTING.md](../CONTRIBUTING.md) and [SECURITY.md](../SECURITY.md).
 Run `python3 -B -m tools.quality.check_repository` for tracked/publication paths,

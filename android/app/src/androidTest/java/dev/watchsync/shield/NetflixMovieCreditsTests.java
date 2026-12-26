@@ -31,10 +31,14 @@ final class NetflixMovieCreditsTests {
         return "<script type='application/ld+json'>" + ld + "</script>";
     }
 
-    static JSONObject point() throws Exception {
-        JSONObject point = NetflixMovieTests.point(Store.now(), 1000, "PLAYING").put("title", SOURCE);
-        point.getJSONObject("netflix_metadata").put("title", SOURCE);
+    static JSONObject point(String title) throws Exception {
+        JSONObject point = NetflixMovieTests.point(Store.now(), 1000, "PLAYING").put("title", title);
+        point.getJSONObject("netflix_metadata").put("title", title);
         return point;
+    }
+
+    static JSONObject point() throws Exception {
+        return point(SOURCE);
     }
 
     static JSONObject movie(long id) throws Exception {
@@ -53,19 +57,22 @@ final class NetflixMovieCreditsTests {
 
     static final class Rig implements NetflixMovieCatalog.Gateway {
         String variant = "valid";
+        String sourceTitle = SOURCE, targetTitle = TARGET;
         int publicReads, calls;
 
         public Http.Reply get(String path) throws Exception {
             calls++;
             if (path.startsWith("/search/")) {
-                JSONArray hits = new JSONArray().put(new JSONObject().put("movie", movie(1)));
-                if (variant.equals("ambiguous")) hits.put(new JSONObject().put("movie", movie(2)));
+                JSONArray hits = new JSONArray().put(new JSONObject().put("movie",
+                        movie(1).put("title", targetTitle)));
+                if (variant.equals("ambiguous")) hits.put(new JSONObject().put("movie",
+                        movie(2).put("title", targetTitle)));
                 return new Http.Reply(200, hits.toString(), 60,
                         variant.equals("truncated") ? 2 : variant.equals("unknown_pages") ? -1 : 1,
                         hits.length());
             }
             if (path.equals("/movies/1?extended=full")) {
-                JSONObject detail = movie(1);
+                JSONObject detail = movie(1).put("title", targetTitle);
                 if (variant.equals("year")) detail.put("year", 2025);
                 if (variant.equals("id")) detail.getJSONObject("ids").put("trakt", 2);
                 return new Http.Reply(200, detail.toString(), 60);
@@ -85,7 +92,7 @@ final class NetflixMovieCreditsTests {
             publicReads++;
             check(id == 12, "A search result supplied the Netflix request ID");
             if (variant.equals("missing_public")) return null;
-            JSONObject published = ld();
+            JSONObject published = ld().put("name", sourceTitle);
             if (variant.equals("public_title")) published.put("name", "Another Movie");
             if (variant.equals("public_id")) published.put("url", "https://www.netflix.com/title/13");
             return NetflixMovieCredits.parse(html(published), id);
@@ -93,6 +100,52 @@ final class NetflixMovieCreditsTests {
     }
 
     static void run(SelfTestRunner r) {
+        r.test("Netflix parenthetical subtitle and acronym punctuation still require credits",
+                () -> {
+                    for (String[] titles : new String[][] {
+                            {"A.B Mission Sparrow (Forest: The Hidden Trail)",
+                                    "A.B: Mission Sparrow"},
+                            {"The Crossing (The Old Journey)", "The Crossing"},
+                            {"The Crossing (The Old Journey: New Chapter)",
+                                    "The Crossing (A Published Alternate)"}}) {
+                        r.fresh();
+                        Rig rig = new Rig();
+                        rig.sourceTitle = titles[0];
+                        rig.targetTitle = titles[1];
+                        JSONObject mapping = new NetflixMovieCatalog(r.db, rig)
+                                .resolve(point(titles[0]));
+                        check(mapping != null && mapping.getLong("trakt_movie_id") == 1
+                                        && rig.publicReads == 1 && rig.calls == 4
+                                        && NetflixMovieCatalog.verify(mapping).getLong("netflix_id") == 12
+                                        && mapping.getDouble("duration") == 7200,
+                                "Parenthetical/acronym title failed the existing credit fallback");
+                        new NetflixMovieCatalog(r.db, path -> {
+                            throw new AssertionError("Saved title proof made another request");
+                        }).resolve(point(titles[0]));
+                    }
+                    for (String variant : new String[] {"ambiguous", "unknown_pages", "truncated",
+                            "year", "id", "director", "two_cast", "public_title", "public_id"}) {
+                        r.fresh();
+                        Rig rig = new Rig();
+                        rig.variant = variant;
+                        rig.sourceTitle = "A.B Mission Sparrow (Forest: The Hidden Trail)";
+                        rig.targetTitle = "A.B: Mission Sparrow";
+                        JSONObject mapping = null;
+                        try {
+                            mapping = new NetflixMovieCatalog(r.db, rig)
+                                    .resolve(point(rig.sourceTitle));
+                        } catch (IllegalArgumentException | IllegalStateException expected) {
+                        }
+                        check(mapping == null, "Title parsing bypassed proof: " + variant);
+                    }
+                    for (String title : new String[] {"Unrelated (The Crossing)",
+                            "The Crossing (Nested (Alternate))", "The Crossing (Unclosed"}) {
+                        check(!NetflixMovieCredits.candidate(
+                                        point(title).getJSONObject("netflix_metadata"),
+                                        movie(1).put("title", "The Crossing")),
+                                "Malformed or embedded title became a candidate");
+                    }
+                });
         r.test("Netflix alternate subtitle needs canonical year, director and three cast names",
                 () -> {
                     r.fresh();

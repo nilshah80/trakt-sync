@@ -12,6 +12,9 @@ final class HotstarTests {
             "https://hses9-vod-jiol.cdn.hotstar.com/videos/world/asset_namespace/1260000001/1270000002/v3/asset/master.mpd?example=ignored";
     static final String DIRECT =
             WORLD.replace("hses9-vod-jiol.cdn.hotstar.com", "hses9.hotstar.com");
+    static final String DISNEY = WORLD.replace("/world/", "/disney/");
+    static final String HOTSTARINT_V3_SUFFIX =
+            WORLD.replace("/world/asset_namespace/", "/hotstarint/");
 
     static void check(boolean x, String why) {
         SelfTestRunner.check(x, why);
@@ -41,6 +44,14 @@ final class HotstarTests {
                                 {URL.replace("/videos/", "/"), "12345678", "87654321"},
                                 {ALTERNATE, "12345678", "87654321"},
                                 {WORLD, "1260000001", "1270000002"},
+                                {DISNEY, "1260000001", "1270000002"},
+                                {HOTSTARINT_V3_SUFFIX, "1260000001", "1270000002"},
+                                {
+                                    HOTSTARINT_V3_SUFFIX.replace(
+                                            "/videos/", "/gsvod1/movies-prod-origin1/videos/"),
+                                    "1260000001",
+                                    "1270000002"
+                                },
                                 {
                                     WORLD.replace("/videos/", "/gsvod1/movies-prod-origin1/videos/"),
                                     "1260000001",
@@ -72,7 +83,7 @@ final class HotstarTests {
                 () -> {
                     for (String url :
                             new String[] {
-                                URL, ALTERNATE, WORLD, DIRECT,
+                                URL, ALTERNATE, WORLD, DIRECT, DISNEY, HOTSTARINT_V3_SUFFIX,
                                 URL.replace("/videos/", "/gsvod1/movies-prod-origin1/videos/")
                             }) {
                         String host = new java.net.URI(url).getHost();
@@ -114,7 +125,7 @@ final class HotstarTests {
                         check(
                                 rejected(URL.replace("/videos/", prefix + "videos/")),
                                 "Unrecognized or nested storage prefix was accepted");
-                    for (String url : new String[] {ALTERNATE, WORLD, DIRECT}) {
+                    for (String url : new String[] {ALTERNATE, WORLD, DIRECT, DISNEY}) {
                         String show = url.equals(ALTERNATE) ? "12345678" : "1260000001";
                         String episode = url.equals(ALTERNATE) ? "87654321" : "1270000002";
                         for (String bad :
@@ -131,6 +142,7 @@ final class HotstarTests {
                                             new String(new char[129]).replace('\0', 'x') + "/"),
                                     url.replace("/world/", "/worldly/")
                                             .replace("/hotstar/", "/unknown/")
+                                            .replace("/disney/", "/disneyplus/")
                                 }) check(rejected(bad), "Unknown or ambiguous path accepted");
                     }
                     check(
@@ -140,11 +152,23 @@ final class HotstarTests {
                                     && rejected(
                                             "https://assets.cdn.hotstar.com/unknown?next=/hotstarint/v3/12345678/87654321/"),
                             "Legacy grammar or embedded-query guard regressed");
+                    for (String bad :
+                            new String[] {
+                                HOTSTARINT_V3_SUFFIX.replace("/v3/", "/v9/"),
+                                HOTSTARINT_V3_SUFFIX.replace("/videos/", "/prefix/videos/"),
+                                HOTSTARINT_V3_SUFFIX.replace("/hotstarint/", "/hotstarintl/"),
+                                HOTSTARINT_V3_SUFFIX.replace("/hotstarint/", "/hotstarint/extra/"),
+                                HOTSTARINT_V3_SUFFIX.replace("/1260000001/", "%2F1260000001/"),
+                                HOTSTARINT_V3_SUFFIX.replace("1270000002", "1260000001"),
+                                HOTSTARINT_V3_SUFFIX.replace("1270000002", "123"),
+                                HOTSTARINT_V3_SUFFIX.replace("1260000001", "not-an-id")
+                            }) check(rejected(bad), "Hotstarint suffix grammar accepted an invalid path");
                 });
         r.test(
                 "Hotstar asset and query identifiers cannot replace canonical path slots",
                 () -> {
-                    for (String url : new String[] {ALTERNATE, WORLD, DIRECT}) {
+                    for (String url :
+                            new String[] {ALTERNATE, WORLD, DIRECT, DISNEY, HOTSTARINT_V3_SUFFIX}) {
                         JSONObject before = HotstarSource.ids(url),
                                 after =
                                         HotstarSource.ids(

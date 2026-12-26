@@ -5,6 +5,32 @@ manifest; documentation and repository maintenance do not change the app version
 
 ## 0.5.16 — Unreleased
 
+- Recognize the canonical Hotstar international episode layout with the version
+  marker after its two content IDs, keeping the older layout and public identity
+  checks. No account lookup or title mapping is added.
+- Recognize JioHotstar series listed under an official Trakt alias when the
+  season, episode number and episode title agree with the canonical listing.
+
+- Recognize JioHotstar's canonical Disney episode paths through the existing
+  two-ID parser and public catalog checks. Preserve trusted origins, ID/version
+  slots and ambiguity guards; no series mapping or account fallback is needed.
+- Recover Hotstar resumes that publish synchronized duplicate controllers or keep
+  a retired controller beside the live player. Require canonical asset/metadata
+  and tightly matching clocks for live mirrors; retain the accepted controller
+  and preserve holds for genuinely conflicting live sessions.
+- Track local JioHotstar movies when the published media URI carries a canonical
+  movie ID. Verify the public Movie record and unique Trakt title/year through
+  the existing resolver; retain provider runtime and shared control/end handling.
+- Match Netflix parenthetical movie subtitles and main-title punctuation through
+  the existing public-credit fallback. Keep unique complete search, exact year,
+  signed Netflix ID, director and cast checks; no title mappings are introduced.
+- Preserve a current viewing's end signal before unrelated Plex fallback probes.
+  Let an unfinished Netflix owner read its local end behind an inactive Cast
+  receiver, retain same-provider Plex verification and release ownership after
+  completion. Keep the existing watched threshold and end confirmation.
+- Complete a qualified paused Prime viewing when TV standby independently
+  confirms that playback stopped. Require matching fresh session/identity/clock
+  evidence and two standby observations; a pause while the TV is on stays partial.
 - Resolve alternate Prime episode titles when every other exact-name series
   definitively lacks the canonical season/episode. Multiple available episodes
   and failed candidate reads still block ambiguous matching.

@@ -62,6 +62,7 @@ final class HotstarOrderTests {
         JSONArray list;
         JSONObject numbered, metadata;
         int seasonCode = 200, numberCode = 200;
+        String alias;
 
         Fake() throws Exception {
             metadata = provider();
@@ -77,6 +78,9 @@ final class HotstarOrderTests {
 
         public Http.Reply trakt(String path) throws Exception {
             calls++;
+            if (path.equals("/shows/1/aliases") && alias != null)
+                return new Http.Reply(
+                        200, new JSONArray().put(new JSONObject().put("title", alias)).toString(), 60);
             if (path.startsWith("/search/show?"))
                 return new Http.Reply(
                         200,
@@ -158,6 +162,25 @@ final class HotstarOrderTests {
                                             .getInt("number")
                                     == 5,
                             "Conjunction spelling hid the exact title at another number");
+                });
+        r.test(
+                "Hotstar official series alias requires matching numbered episode title",
+                () -> {
+                    for (boolean matchingAlias : new boolean[] {false, true})
+                        for (boolean matchingEpisode : new boolean[] {false, true}) {
+                            r.fresh();
+                            Fake f = new Fake();
+                            f.metadata.put("series_name", "Example and the Lighthouse");
+                            f.alias = matchingAlias ? "Example and the Lighthouse" : "Example at Sea";
+                            if (matchingEpisode) f.numbered = episode(4, "Playing title");
+                            JSONObject result =
+                                    new HotstarCatalog(r.db, f).resolve(point(Store.now(), 100));
+                            if (matchingAlias && matchingEpisode)
+                                check(result != null && result.getLong("trakt_episode_id") == 104
+                                                && "Example".equals(result.getString("show")),
+                                        "Verified series alias failed");
+                            else check(result == null, "Unproven alias or episode accepted");
+                        }
                 });
         r.test(
                 "Hotstar conjunction correction rechecks old cache and never completes wrong target",

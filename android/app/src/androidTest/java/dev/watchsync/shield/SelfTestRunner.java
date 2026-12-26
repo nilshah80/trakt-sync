@@ -319,6 +319,11 @@ public final class SelfTestRunner extends Instrumentation {
     }
 
     public void onStart() {
+        if ("diagnostics".equals(scope)) {
+            PlaybackDiagnosticsTests.run(this);
+            finishTests();
+            return;
+        }
         if ("netflix".equals(scope)) {
             NetflixSourceTests.run(this);
             NetflixHistoryProofTests.run(this);
@@ -350,6 +355,8 @@ public final class SelfTestRunner extends Instrumentation {
         }
         if ("hotstar".equals(scope)) {
             HotstarTests.run(this);
+            HotstarMovieTests.run(this);
+            HotstarLocalMovieTests.run(this);
             HotstarIdentityTests.run(this);
             HotstarAccountTests.run(this);
             HotstarOrderTests.run(this);
@@ -1133,10 +1140,10 @@ public final class SelfTestRunner extends Instrumentation {
                 "Cast gap cannot replay stale Netflix identity over Prime",
                 () -> {
                     check(
-                            !SyncService.readNetflixSource(null, "Prime Video")
-                                    && !SyncService.readNetflixSource(null, "JioHotstar")
-                                    && SyncService.readNetflixSource(null, "Netflix")
-                                    && SyncService.readNetflixSource(null, ""),
+                            !SyncService.readNetflixSource(null, "Prime Video", "")
+                                    && !SyncService.readNetflixSource(null, "JioHotstar", "")
+                                    && SyncService.readNetflixSource(null, "Netflix", "")
+                                    && SyncService.readNetflixSource(null, "", ""),
                             "Cast gap substituted an old Netflix item");
                 });
         test(
@@ -1704,7 +1711,7 @@ public final class SelfTestRunner extends Instrumentation {
                             actions("stop") == 1
                                     && actions("start") == 2
                                     && !Engine.supported("Jellyfin")
-                                    && !SyncService.readNetflixSource(null, "Plex"),
+                                    && !SyncService.readNetflixSource(null, "Plex", ""),
                             "Plex routing interfered with provider ownership");
                 });
         test(
@@ -1816,21 +1823,23 @@ public final class SelfTestRunner extends Instrumentation {
                 "Plex server survives an empty Cast receiver but respects other providers",
                 () -> {
                     check(
-                            PlexServerSource.eligible(null, "")
-                                    && PlexServerSource.eligible(null, "Plex")
+                            PlexServerSource.eligible(null, "", "")
+                                    && PlexServerSource.eligible(null, "Plex", "")
                                     && PlexServerSource.eligible(
                                             new JSONObject()
                                                     .put("app", "Netflix")
                                                     .put("state", "IDLE"),
+                                            "",
                                             "")
                                     && !PlexServerSource.eligible(
                                             new JSONObject()
                                                     .put("app", "Netflix")
                                                     .put("state", "PLAYING"),
+                                            "",
                                             "")
-                                    && !PlexServerSource.eligible(null, "JioHotstar")
+                                    && !PlexServerSource.eligible(null, "JioHotstar", "")
                                     && !PlexServerSource.eligible(
-                                            new JSONObject().put("app", "Jellyfin"), ""),
+                                            new JSONObject().put("app", "Jellyfin"), "", ""),
                             "Server source routing crossed provider ownership");
                 });
         test(
@@ -1859,7 +1868,7 @@ public final class SelfTestRunner extends Instrumentation {
                     check(
                             c.observe(broken, 100) == null
                                     && c.observationError.equals("receiver_pin_mismatch")
-                                    && PlexServerSource.eligible(null, c.app),
+                                    && PlexServerSource.eligible(null, c.app, ""),
                             "Cast failure blocked independent source");
                     c.observe(broken, 101);
                     check(calls[0] == 1, "Cast retry flooded during backoff");
@@ -3563,11 +3572,13 @@ public final class SelfTestRunner extends Instrumentation {
         PlaybackApplicationBoundaryTests.run(this);
         NowPlayingLeaseTests.run(this);
         NowPlayingVerifierTests.run(this);
+        PlaybackDiagnosticsTests.run(this);
         PrimeTerminalTests.run(this);
         LocalPlaybackTests.run(this);
         MovieTests.run(this);
         PrimeMovieEditionTests.run(this);
         HotstarMovieTests.run(this);
+        HotstarLocalMovieTests.run(this);
         PlexMovieTests.run(this);
         PlexSeriesLabelTests.run(this);
         PrimeEpisodeMatchTests.run(this);

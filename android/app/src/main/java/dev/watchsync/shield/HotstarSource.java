@@ -231,7 +231,7 @@ final class HotstarSource {
         this(c, new HotstarIdentity(store, catalog));
     }
 
-    static JSONObject ids(String value) throws Exception {
+    private static String canonicalPath(String value) throws Exception {
         URI uri = new URI(value == null ? "" : value);
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
         if (!"https".equals(uri.getScheme())
@@ -245,6 +245,20 @@ final class HotstarSource {
         // This CDN storage root preserves the canonical /videos/... identity slots.
         String storageRoot = "/gsvod1/movies-prod-origin1";
         if (path.startsWith(storageRoot + "/videos/")) path = path.substring(storageRoot.length());
+        return path;
+    }
+
+    static String movieId(String value) throws Exception {
+        Matcher movie =
+                Pattern.compile("^/videos/(?:hotstar|world)/[A-Za-z0-9_-]{1,128}/([0-9]{8,12})/v3/")
+                        .matcher(canonicalPath(value));
+        if (!movie.find())
+            throw new IllegalArgumentException("Hotstar canonical movie path unavailable");
+        return movie.group(1);
+    }
+
+    static JSONObject ids(String value) throws Exception {
+        String path = canonicalPath(value);
         Matcher m =
                 Pattern.compile("^/(?:videos/)?hotstarint/v3/([0-9]{8,12})/([0-9]{8,12})/")
                         .matcher(path);
@@ -253,7 +267,7 @@ final class HotstarSource {
         if (!m.find())
             m =
                     Pattern.compile(
-                                    "^/videos/(?:hotstar|world)/[A-Za-z0-9_-]{1,128}/([0-9]{8,12})/([0-9]{8,12})/v3/")
+                                    "^/videos/(?:hotstarint|(?:hotstar|world|disney)/[A-Za-z0-9_-]{1,128})/([0-9]{8,12})/([0-9]{8,12})/v3/")
                             .matcher(path);
         else return pair(m);
         if (!m.find())
@@ -441,8 +455,9 @@ final class HotstarSource {
             if (!"in.startv.hotstar".equals(local.optString("package"))) continue;
             if (local.optBoolean("ad_break")) return hold(cast, "hotstar_local_advertisement");
             String title = local.optString("title");
-            if (title == null
-                    || !title.matches("S[1-9][0-9]*\\s+E[1-9][0-9]*\\s+.+")
+            if (!(local.opt("title") instanceof String)
+                    || title.trim().isEmpty()
+                    || title.length() > 500
                     || !cast.optString("title").isEmpty()
                             && !MediaNames.normalized(cast.optString("title"))
                                     .equals(MediaNames.normalized(title)))
@@ -458,10 +473,16 @@ final class HotstarSource {
                             cast.optString("state"), local.optInt("state_code")))
                 return hold(cast, "hotstar_local_clock_or_state_conflict");
             JSONObject ids;
-            boolean recovered = false;
+            boolean recovered = false, movie = !title.matches("S[1-9][0-9]*\\s+E[1-9][0-9]*\\s+.+");
             try {
-                ids = ids(local.optString("uri"));
+                ids =
+                        movie
+                                ? new JSONObject().put("movie_id", movieId(local.optString("uri")))
+                                : ids(local.optString("uri"));
             } catch (Exception e) {
+                if (movie)
+                    return hold(cast, "hotstar_local_movie_id_unavailable")
+                            .put("unverified_title", title);
                 ids =
                         identity == null
                                 ? null
@@ -475,20 +496,21 @@ final class HotstarSource {
                             .put("unverified_title", title);
                 recovered = true;
             }
-            String id = ids.getString("episode_id");
+            String id = ids.getString(movie ? "movie_id" : "episode_id");
             if (!labelsAgree(cast.optString("provider_id"), cast.optString("title"), id, title))
                 return hold(cast, "hotstar_local_identity_conflict");
             if (result != null) return hold(cast, "hotstar_ambiguous_local_sessions");
             result =
                     new JSONObject(cast.toString())
                             .put("provider_id", id)
-                            .put("hotstar_show_id", ids.getString("show_id"))
                             .put("title", title)
                             .put(
                                     "source",
                                     recovered
                                             ? "native_hotstar_bound_asset_and_mediasession_and_cast"
                                             : "native_hotstar_matching_mediasession_and_cast");
+            if (movie) result.put("media_type", "movie");
+            else result.put("hotstar_show_id", ids.getString("show_id"));
         }
         if (result == null) return hold(cast, "hotstar_local_metadata_unavailable");
         held = false;

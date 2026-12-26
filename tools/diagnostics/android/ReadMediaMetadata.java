@@ -112,6 +112,7 @@ public final class ReadMediaMetadata {
             if (args.length > 0 && !args[0].equals(packageName)) continue;
             Map<String, Object> session = new LinkedHashMap<>();
             session.put("package", packageName);
+            session.put("session_group", tokens.indexOf(token));
             session.put("tag", call(controllerType, controller, "getTag"));
             Object state = call(controllerType, controller, "getPlaybackState");
             if (state != null) {
@@ -119,6 +120,12 @@ public final class ReadMediaMetadata {
                 session.put("state_code", call(stateType, state, "getState"));
                 session.put("position_ms", call(stateType, state, "getPosition"));
                 session.put("speed", call(stateType, state, "getPlaybackSpeed"));
+                session.put("actions", call(stateType, state, "getActions"));
+                session.put(
+                        "updated_at_elapsed_ms",
+                        call(stateType, state, "getLastPositionUpdateTime"));
+                session.put(
+                        "state_extras", safeBundleValue(call(stateType, state, "getExtras"), 0));
             }
             Object metadata = call(controllerType, controller, "getMetadata");
             Map<String, Object> fields = new LinkedHashMap<>();

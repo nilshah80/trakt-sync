@@ -61,6 +61,12 @@ reads non-editable Apple TV player headings; it sends no controls, captures no
 screenshots and does not read other apps' editable/password text. Android grants
 broader capabilities than these implementation-specific uses.
 
+In debug builds, authorized system diagnostics can request a bounded completion
+trace for one explicit typed Trakt target from the running Watch Sync service.
+It exposes selected personal viewing/action/timing fields, not account vaults,
+cookies or raw provider payloads. This read-only dump sends no network requests
+and changes no playback/history. Treat its output as private viewing evidence.
+
 Builds are intentionally debuggable. An authorized ADB computer can read private
 application files. Keep debugging on a trusted network and revoke computer
 authorization when it is no longer needed.

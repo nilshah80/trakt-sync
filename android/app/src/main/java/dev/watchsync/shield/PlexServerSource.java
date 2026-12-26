@@ -61,7 +61,8 @@ class PlexServerSource {
         return !account.config().optString("token").isEmpty();
     }
 
-    static boolean eligible(JSONObject point, String receiver) {
+    static boolean eligible(JSONObject point, String receiver, String owner) {
+        if (!"Plex".equals(owner) && LocalPlayback.ownedTerminal(point, owner)) return false;
         return "Plex".equals(receiver)
                 || receiver.isEmpty()
                         && (point == null
@@ -70,7 +71,8 @@ class PlexServerSource {
                                         && "IDLE".equals(point.optString("state")));
     }
 
-    static boolean webhookEligible(JSONObject point, boolean localPlexPlaying) {
+    static boolean webhookEligible(JSONObject point, boolean localPlexPlaying, String owner) {
+        if (!"Plex".equals(owner) && LocalPlayback.ownedTerminal(point, owner)) return false;
         return localPlexPlaying
                 || point == null
                 || !Engine.supported(point.optString("app"))

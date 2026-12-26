@@ -5,6 +5,37 @@ import android.media.session.PlaybackState;
 import org.json.JSONObject;
 
 final class LocalPlaybackTests {
+    static JSONObject pausedPrime(SelfTestRunner r, double now, boolean movie, boolean unknown)
+            throws Exception {
+        r.fresh();
+        JSONObject mapping = PrimeTerminalTests.map(r);
+        if (movie) {
+            mapping.remove("trakt_episode_id");
+            mapping.put("media_type", "movie")
+                    .put("trakt_movie_id", 1)
+                    .put("title", "Synthetic Movie")
+                    .put("year", 2020);
+        }
+        PrimeSource source = new PrimeSource(null);
+        JSONObject saved = null;
+        for (int i = 0; i < 3; i++) {
+            JSONObject raw =
+                    row().put("time", now - 15 + i * 5)
+                            .put("duration", unknown ? -1 : 100)
+                            .put("raw_position", i == 0 ? 90 : 95)
+                            .put(
+                                    "state_code",
+                                    i == 2
+                                            ? PlaybackState.STATE_PAUSED
+                                            : PlaybackState.STATE_PLAYING);
+            saved = source.local(raw);
+            PrimeCatalog.enrich(saved, mapping);
+            r.engine.observe(saved, mapping);
+        }
+        r.db.put("last_source", saved);
+        return saved;
+    }
+
     static JSONObject row() throws Exception {
         return new JSONObject()
                 .put("time", 100)
@@ -22,6 +53,244 @@ final class LocalPlaybackTests {
     }
 
     static void run(SelfTestRunner r) {
+        r.test(
+                "Hotstar keeps the live controller and its owned terminal over a retired session",
+                () -> {
+                    JSONObject a =
+                            row().put("speed", 1)
+                                    .put("actions", PlaybackState.ACTION_SEEK_TO)
+                                    .put("updated_elapsed_ms", 100000);
+                    JSONObject stopped =
+                            new JSONObject(a.toString())
+                                    .put("state_code", PlaybackState.STATE_NONE)
+                                    .put("raw_position", 80);
+                    SelfTestRunner.check(
+                            LocalPlayback.hotstarSelection(a, stopped, false, true, 100010) == 0
+                                    && LocalPlayback.hotstarSelection(
+                                                    stopped, a, true, false, 100010)
+                                            == 1
+                                    && LocalPlayback.hotstarSelection(
+                                                    stopped, stopped, true, false, 100010)
+                                            == 0
+                                    && LocalPlayback.hotstarSelection(
+                                                    stopped, stopped, false, true, 100010)
+                                            == 1
+                                    && LocalPlayback.hotstarSelection(a, a, false, true, 100010)
+                                            == 1
+                                    && LocalPlayback.hotstarSelection(a, a, true, false, 100010)
+                                            == 0,
+                            "A retired/mirrored controller displaced current ownership");
+                    SelfTestRunner.check(
+                            LocalPlayback.hotstarSelection(
+                                            a,
+                                            new JSONObject(a.toString()).put("raw_position", 80),
+                                            true,
+                                            false,
+                                            100010)
+                                    == -1,
+                            "Owned controller bypassed genuinely conflicting live playback");
+                });
+        r.test(
+                "Hotstar mirrored sessions require the same canonical asset and synchronized clock",
+                () -> {
+                    for (String uri :
+                            new String[] {
+                                HotstarTests.URL,
+                                HotstarTests.DISNEY,
+                                HotstarTests.HOTSTARINT_V3_SUFFIX,
+                                HotstarLocalMovieTests.URI
+                            })
+                        for (int state :
+                                new int[] {
+                                    PlaybackState.STATE_PLAYING,
+                                    PlaybackState.STATE_PAUSED,
+                                    PlaybackState.STATE_STOPPED,
+                                    PlaybackState.STATE_NONE
+                                }) {
+                            JSONObject a =
+                                    row().put("uri", uri)
+                                            .put("state_code", state)
+                                            .put("speed", 1)
+                                            .put("actions", PlaybackState.ACTION_SEEK_TO)
+                                            .put("updated_elapsed_ms", 100000);
+                            JSONObject b =
+                                    new JSONObject(a.toString())
+                                            .put("raw_position", 95.003)
+                                            .put("updated_elapsed_ms", 100004);
+                            SelfTestRunner.check(
+                                    LocalPlayback.mirroredHotstar(a, b, 100010),
+                                    "Synchronized duplicate was held: " + state);
+                        }
+                });
+        r.test(
+                "Hotstar mirror collapse rejects conflicting stale or unrelated sessions",
+                () -> {
+                    JSONObject a =
+                            row().put("speed", 1)
+                                    .put("actions", PlaybackState.ACTION_SEEK_TO)
+                                    .put("updated_elapsed_ms", 100000);
+                    for (String variant :
+                            new String[] {
+                                "package",
+                                "title",
+                                "uri",
+                                "origin",
+                                "duration",
+                                "state",
+                                "speed",
+                                "actions",
+                                "position",
+                                "time",
+                                "future",
+                                "ad",
+                                "seek",
+                                "missing_uri",
+                                "media_id"
+                            }) {
+                        JSONObject b = new JSONObject(a.toString());
+                        if (variant.equals("package")) b.put("package", "com.example.player");
+                        if (variant.equals("title")) b.put("title", "S1 E2 Different");
+                        if (variant.equals("uri")) b.put("uri", HotstarLocalMovieTests.URI);
+                        if (variant.equals("origin"))
+                            b.put("uri", HotstarTests.URL.replace("https:", "http:"));
+                        if (variant.equals("duration")) b.put("duration", 101);
+                        if (variant.equals("state"))
+                            b.put("state_code", PlaybackState.STATE_PAUSED);
+                        if (variant.equals("speed")) b.put("speed", 2);
+                        if (variant.equals("actions")) b.put("actions", 0);
+                        if (variant.equals("position")) b.put("raw_position", 95.251);
+                        if (variant.equals("time")) b.put("updated_elapsed_ms", 99749);
+                        if (variant.equals("future")) b.put("updated_elapsed_ms", 100011);
+                        if (variant.equals("ad")) b.put("ad_break", true);
+                        if (variant.equals("seek")) b.put("seek_available", false);
+                        if (variant.equals("missing_uri")) b.remove("uri");
+                        if (variant.equals("media_id")) b.put("media_id", "different");
+                        SelfTestRunner.check(
+                                !LocalPlayback.mirroredHotstar(a, b, 100010),
+                                "Conflicting mirror accepted: " + variant);
+                    }
+                    SelfTestRunner.check(
+                            !LocalPlayback.mirroredHotstar(a, a, 115001)
+                                    && !LocalPlayback.mirroredHotstar(null, a, 100010),
+                            "Stale or missing sessions were merged");
+                });
+        r.test(
+                "Qualified paused Prime viewing completes on corroborated standby without a"
+                        + " successor",
+                () -> {
+                    for (boolean movie : new boolean[] {false, true})
+                        for (boolean unknown : new boolean[] {false, true}) {
+                            double now = Store.now();
+                            JSONObject saved = pausedPrime(r, now, movie, unknown);
+                            JSONObject mapping = r.engine.active.getJSONObject("mapping");
+                            double coverage = r.engine.coverage();
+                            SelfTestRunner.check(
+                                    r.actions("stop") == 0,
+                                    "An ordinary pause completed Prime while the TV was on");
+                            r.engine.standby();
+                            for (int i = 0; i < 2; i++) {
+                                JSONObject known =
+                                        LocalPlayback.checkpoint(
+                                                r.engine.active, saved, now + i * 5);
+                                JSONObject raw =
+                                        row().put("time", now + i * 5)
+                                                .put("duration", unknown ? -1 : 100)
+                                                .put("state_code", PlaybackState.STATE_PAUSED);
+                                JSONObject end =
+                                        LocalPlayback.terminal(
+                                                known,
+                                                raw,
+                                                new PrimeSource(null).local(raw),
+                                                false,
+                                                now + i * 5);
+                                SelfTestRunner.check(
+                                        end != null, "Paused Prime standby end was lost");
+                                r.db.put("last_source", end);
+                                r.engine.observe(end, mapping);
+                                r.engine.standby();
+                                if (i == 0)
+                                    SelfTestRunner.check(
+                                            r.actions("stop") == 0,
+                                            "A single paused standby frame completed Prime");
+                                saved = end;
+                            }
+                            SelfTestRunner.check(
+                                    r.actions("stop") == 1
+                                            && r.engine.active.optBoolean("completed")
+                                            && r.engine.progress() == 95
+                                            && r.engine.coverage() == coverage,
+                                    "Standby lost completion or fabricated progress/coverage");
+                            r.engine = new Engine(r.db);
+                            SelfTestRunner.check(
+                                    LocalPlayback.checkpoint(r.engine.active, saved, now + 15)
+                                                    == null
+                                            && r.actions("stop") == 1,
+                                    "Restart repeated the completed standby viewing");
+                        }
+                });
+        r.test(
+                "Paused Prime standby cannot bypass live, ad, seek, identity or freshness guards",
+                () -> {
+                    for (String conflict :
+                            new String[] {
+                                "playing",
+                                "ad",
+                                "nonseek",
+                                "session",
+                                "empty_session",
+                                "id",
+                                "rewind",
+                                "runtime",
+                                "stale",
+                                "future",
+                                "saved_playing",
+                                "other_provider",
+                                "partial",
+                                "raw_below_threshold",
+                                "expired_standby"
+                            }) {
+                        double now = Store.now();
+                        JSONObject saved = pausedPrime(r, now, false, false);
+                        JSONObject active = r.engine.active;
+                        JSONObject raw =
+                                row().put("time", now)
+                                        .put("state_code", PlaybackState.STATE_PAUSED);
+                        if (conflict.equals("playing"))
+                            raw.put("state_code", PlaybackState.STATE_PLAYING);
+                        if (conflict.equals("ad")) raw.put("ad_break", true);
+                        if (conflict.equals("nonseek")) raw.put("seek_available", false);
+                        if (conflict.equals("session")) raw.put("session_id", "different");
+                        if (conflict.equals("empty_session")) raw.put("session_id", "");
+                        if (conflict.equals("id")) raw.put("media_id", "wrong");
+                        if (conflict.equals("rewind")) raw.put("raw_position", 80);
+                        if (conflict.equals("runtime")) raw.put("duration", 120);
+                        if (conflict.equals("stale")) raw.put("time", now - 30);
+                        if (conflict.equals("future")) raw.put("time", now + 10);
+                        if (conflict.equals("saved_playing")) saved.put("state", "PLAYING");
+                        if (conflict.equals("other_provider")) saved.put("app", "JioHotstar");
+                        if (conflict.equals("partial")) active.put("position", 80);
+                        if (conflict.equals("raw_below_threshold")) {
+                            active.put("position", 85);
+                            saved.put("position", 85);
+                            raw.put("raw_position", 84);
+                        }
+                        JSONObject known = LocalPlayback.checkpoint(active, saved, now);
+                        SelfTestRunner.check(
+                                LocalPlayback.terminal(
+                                                        known,
+                                                        raw,
+                                                        new PrimeSource(null).local(raw),
+                                                        false,
+                                                        now)
+                                                == null
+                                        || conflict.equals("expired_standby")
+                                                && !LocalPlayback.mayProbeStandby(
+                                                        active, saved, now - 60, now),
+                                "Unsafe paused standby completion: " + conflict);
+                        SelfTestRunner.check(
+                                r.actions("stop") == 0, "Guard rejection wrote history");
+                    }
+                });
         r.test(
                 "Hotstar local-only recovery reuses independently enrolled assets after restart",
                 () -> {
@@ -238,14 +507,15 @@ final class LocalPlaybackTests {
                                             () -> "Sony LIV".equals(app) ? local : null);
                             SelfTestRunner.check(
                                     preferred == local
-                                            && !PlexServerSource.eligible(preferred, "")
-                                            && !PlexServerSource.webhookEligible(preferred, false),
+                                            && !PlexServerSource.eligible(preferred, "", "")
+                                            && !PlexServerSource.webhookEligible(
+                                                    preferred, false, ""),
                                     "Plex poll/webhook replaced exclusive local "
                                             + app
                                             + " "
                                             + state);
                             SelfTestRunner.check(
-                                    PlexServerSource.webhookEligible(preferred, true),
+                                    PlexServerSource.webhookEligible(preferred, true, ""),
                                     "Verified active local Plex could not reclaim an old paused"
                                             + " owner");
                         }
@@ -389,7 +659,9 @@ final class LocalPlaybackTests {
                                                 && r.engine.active.optBoolean("completed")
                                                         == (position >= Engine.WATCHED_PERCENT)
                                                 && r.actions("stop")
-                                                        == (position >= Engine.WATCHED_PERCENT ? 1 : 0)
+                                                        == (position >= Engine.WATCHED_PERCENT
+                                                                ? 1
+                                                                : 0)
                                                 && r.engine.active.getDouble("position") == trusted
                                                 && r.engine.coverage() == coverage,
                                         "Terminal was delayed, duplicated or inflated evidence");
@@ -417,7 +689,8 @@ final class LocalPlaybackTests {
                                             () -> "JioHotstar".equals(app) ? local : null,
                                             () -> "Sony LIV".equals(app) ? local : null);
                             SelfTestRunner.check(
-                                    preferred == local && !PlexServerSource.eligible(preferred, ""),
+                                    preferred == local
+                                            && !PlexServerSource.eligible(preferred, "", ""),
                                     "Ended " + prior + " blocked exclusive local " + app);
                             for (String state :
                                     new String[] {"PLAYING", "PAUSED", "BUFFERING", "AD_HOLD"}) {

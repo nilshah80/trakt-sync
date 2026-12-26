@@ -35,6 +35,22 @@ saved proof. Public JSON-LD cases reject foreign origins, credentials, ports,
 queries, encoded paths, wrong IDs/types, duplicate movie records and missing or
 duplicated credits. Public pages and personalized payloads are not fixtures.
 
+The same credits group reproduces parenthetical alternate subtitles combined with
+initialism/colon punctuation in the main title. Candidate discovery compares the
+main title before subtitle stems; matching still needs the existing exact ID,
+year, complete unique search, director and three cast names. Nested/unbalanced
+parentheses and unrelated main titles stay rejected. Cached proof makes no
+network request; uncached resolution retains the same four catalog reads.
+
+The end-routing replay recreates a qualified Netflix movie followed by two local
+end observations while another Cast receiver is retained. The previous routing
+loses that end to Plex fallback; corrected acquisition and webhook policies let
+the existing engine complete it without a successor or fabricated progress.
+Tables retain active-player, pause/seek and foreign/ended-owner guards, Plex's
+own terminal verification and later Plex acquisition. The full suite also runs
+the bounded typed-target diagnostic against synthetic private markers and other
+media, verifying projection, limits and absence of playback writes.
+
 Onboarding scenarios group device-code response validation, polling/429/expiry/
 denial/cancellation, account-only retry after token issuance, same-account vault
 updates, explicit first-use Cast proof and stopped-worker setup ownership. All
@@ -97,6 +113,28 @@ The same table covers another exact-name series whose requested episode returns
 The earlier resolver rejection is reproduced before the correction. A second
 available episode remains ambiguous, and a 503 cannot eliminate a candidate or
 save a partial canonical mapping. All lookups use synthetic gateways.
+
+### Local playback and Prime standby
+
+The local-playback scope groups Hotstar mirror and retired-controller selection
+checks. Canonical episode/movie mirrors and settled playback/paused/stopped
+states are accepted only with matching metadata/actions and bounded clock skew.
+Different content, packages, origins, IDs, duration, state, speed, ad/seek flags,
+missing fields and stale/future timing remain held. Selection tables preserve
+the retained controller across ordering changes and keep a live player ahead of
+a retired one without bypassing conflicting live playback. The shell metadata
+diagnostic reports numeric session groups to distinguish equal tokens without
+printing their capability values. A fresh live duplicate/resume test remains
+separate from these synthetic checks.
+
+`-e scope local-playback` also covers Prime paused end-screen/standby completion.
+The old rejection is reproduced, then a grouped episode/movie replay verifies two
+fresh matching standby observations, known/unknown local runtime, unchanged real
+progress/coverage, ordinary-pause safety and completed-viewing restart deduplication.
+Conflicting or empty sessions, identity/runtime changes, rewinds, ads/nonseekable
+states, active playback, stale/future observations, partial progress and expired
+standby evidence remain held. These synthetic checks do not replace a live
+end-screen followed by standby test.
 
 ### Sony LIV local acquisition
 
@@ -232,6 +270,22 @@ existing direct/alternate layouts, untrusted authorities, unknown/nested/encoded
 prefixes and attempts to substitute asset/query IDs. These cases remain included
 once in the full suite.
 
+The Hotstar order suite pairs matching and conflicting official series aliases
+with matching and conflicting numbered episode titles. Only agreement on both
+identities permits an alias match.
+
+The canonical URI tables include the Disney two-ID episode namespace in the
+positive, origin, ID-slot/version and query/suffix families. The local mirror
+table includes that layout too. Neighboring unsupported namespaces remain
+rejected. Inputs stay synthetic; public provider IDs and viewing receipts remain
+private evidence, not fixtures.
+
+The same URI, origin, suffix/query and mirror families include the international
+layout with `v3` after the two IDs, with and without the known storage root.
+Invalid version placement, unknown namespaces, extra segments and malformed or
+reused IDs remain negative inputs. The positive and suffix/query groups reproduce
+the prior parser failure; no real provider IDs or viewing payloads are fixtures.
+
 The focused Hotstar scope also covers asset-binding, season-order and anchor
 families. Conjunction
 variants exercise title precedence over a different numbered slot, old fallback
@@ -245,6 +299,18 @@ The existing enrollment, persistence and wrong-asset regressions remain in this
 scope and once in the full suite. A diagnostic confirmation is separate from
 live acquisition through the local-only fallback; rich Cast metadata may remain
 available after playback is started with the TV remote.
+
+### Hotstar local movies
+
+The Hotstar scope also includes movie catalog and local movie replays. Synthetic
+single-ID media paths must reach public Movie classification and a typed canonical
+Trakt movie through the existing resolver. Cached identity makes no network read;
+provider runtime remains authoritative. Pause/resume, seek, below-threshold stop
+and qualified standalone stop cases use the shared engine/outbox. Untrusted or
+embedded origins/paths, changed versions/ID slots, encoded IDs, ad/nonseekable
+playback and invalid clocks/sessions remain held. The former episode-title guard
+fails the local movie acquisition replay. These tests do not certify every legacy
+movie asset or a live natural finish on the installed build.
 
 ### Hotstar account fallback
 

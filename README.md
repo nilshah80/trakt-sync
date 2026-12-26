@@ -42,7 +42,7 @@ The APK has no bundled CPU-specific native libraries or fixed TV address. Device
 
 | App | TV episodes implemented | Movies implemented | Additional setup |
 | --- | --- | --- | --- |
-| JioHotstar | Yes | Yes | Local playback metadata and public catalog; optional account fallback for legacy TV assets in current source |
+| JioHotstar | Yes | Yes | Canonical Cast/local media IDs and public catalog; optional account fallback for legacy TV assets in current source |
 | Netflix | Yes | Yes | Sign in through Watch Sync |
 | Prime Video | Yes | Yes | Local playback metadata and public catalog |
 | Plex | Yes | Yes | Link your owned server through Watch Sync |
@@ -113,6 +113,10 @@ canonical match can enroll that asset. Account publication can delay acquisition
 ambiguous or conflicting evidence remains held. A separate browser login may
 appear in the provider's device list even though no second video is played.
 
+Current 0.5.16 source also supports direct-TV movies whose local media URI
+publishes a canonical movie ID. Opaque legacy movie assets remain unsupported;
+the optional account and asset-binding fallbacks cover TV episodes only.
+
 For Plex, first let Watch Sync identify a playing item and bind the TV to its server session. If you have Plex Pass, open **Plex playback events → Enable or repair Plex webhooks** for event delivery with polling fallback. See [Plex's webhook requirements](https://support.plex.tv/articles/115002267687-webhooks/). Polling remains available without webhooks.
 
 The provider apps still require their usual subscriptions/access. Watch Sync account linking does not provide streaming access. Netflix/Apple sessions and Trakt/Plex credentials stay in app-private storage; credential vaults use Android Keystore-backed encryption.
@@ -139,6 +143,10 @@ Open **Shield Watch Sync** and start tracking. Then use your video apps normally
 After successful setup, tracking runs independently on the TV. Any Plex media server must remain online for Plex playback. **Stop tracking** disables the native worker until you start it again; stopping a computer monitor only stops those computer checks.
 
 A watched entry requires **at least 85% trusted provider progress and an observed end or item/app boundary**. Pause alone does not mark watched. Resuming from another device is supported; observed coverage is diagnostic. Ads, unresolved seeks and ambiguous identity hold completion. The provider's playback duration drives progress; Trakt runtime is informational.
+
+In current 0.5.16 source, TV standby can also close a qualified paused Prime Video
+viewing when its local session confirms the same stopped playback. A pause while
+the TV remains on does not complete that viewing.
 
 In the **unreleased 0.5.16 source**, if a verified Prime TV episode has no Trakt
 entry yet, Watch Sync saves its viewing state without showing it in Trakt Now

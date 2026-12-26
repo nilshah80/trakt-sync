@@ -258,7 +258,9 @@ public class SyncService extends Service {
                 || "Netflix".equals(point.optString("app"));
     }
 
-    static boolean readNetflixSource(JSONObject point, String receiverApp) {
+    static boolean readNetflixSource(JSONObject point, String receiverApp, String owner) {
+        if ("Netflix".equals(owner) && (point == null || "IDLE".equals(point.optString("state"))))
+            return true;
         return readNetflixSource(point)
                 && (point != null || receiverApp.isEmpty() || "Netflix".equals(receiverApp));
     }
@@ -588,9 +590,13 @@ public class SyncService extends Service {
                         engine.previous = null;
                         store.event("screen_on", new JSONObject().put("at", Store.now()));
                     }
+                    String localOwner =
+                            engine.active == null || engine.active.optBoolean("ended")
+                                    ? ""
+                                    : CatalogBoundary.app(engine.active.getJSONObject("mapping"));
                     JSONObject point = cast.observe();
                     boolean serverPlex = false;
-                    if (readNetflixSource(point, cast.app)) {
+                    if (readNetflixSource(point, cast.app, localOwner)) {
                         JSONObject netflix = netflixSource.poll();
                         if (netflix != null) point = netflix;
                     }
@@ -600,10 +606,6 @@ public class SyncService extends Service {
                         point = sonySource.poll(point);
                     if (point != null && "Prime Video".equals(point.optString("app")))
                         point = primeSource.poll(point);
-                    String localOwner =
-                            engine.active == null || engine.active.optBoolean("ended")
-                                    ? ""
-                                    : CatalogBoundary.app(engine.active.getJSONObject("mapping"));
                     point =
                             LocalPlayback.prefer(
                                     point,
@@ -616,11 +618,13 @@ public class SyncService extends Service {
                             point != null && "Apple TV".equals(point.optString("app"));
                     serverPlex =
                             !explicitApple
-                                    && (PlexServerSource.eligible(point, cast.app)
+                                    && (PlexServerSource.eligible(point, cast.app, localOwner)
                                             || (webhooks.journal.pending(Store.now())
                                                     && plexServer.otherPlayer().isEmpty()
                                                     && PlexServerSource.webhookEligible(
-                                                            point, plexServer.localPlexPlaying)))
+                                                            point,
+                                                            plexServer.localPlexPlaying,
+                                                            localOwner)))
                                     && plexServer.enabled();
                     if (serverPlex) {
                         point = plexServer.poll();
@@ -650,7 +654,7 @@ public class SyncService extends Service {
                     else if (readAppleSource(point, cast.app)
                             || !serverPlex && appleSource.ownsLocalPlayback()) {
                         JSONObject localApple = appleSource.poll(null);
-                        if (localApple != null) {
+                        if (LocalPlayback.maySelect(localApple, localOwner, point)) {
                             point = localApple;
                             serverPlex = false;
                         }
@@ -987,6 +991,22 @@ public class SyncService extends Service {
 
     public IBinder onBind(Intent intent) {
         return null;
+    }
+
+    protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter out, String[] args) {
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0
+                || args.length != 3
+                || !"--completion".equals(args[0])
+                || !args[2].matches("[1-9][0-9]{0,11}")) {
+            out.println("Usage: --completion movie|episode TRAKT_ID (debug builds only)");
+            return;
+        }
+        try {
+            if (store == null || !store.db.isOpen()) throw new IllegalStateException();
+            out.println(PlaybackDiagnostics.completion(store, args[1], Long.parseLong(args[2])));
+        } catch (Exception unavailable) {
+            out.println("{\"error\":\"completion_diagnostic_unavailable\"}");
+        }
     }
 
     public void onDestroy() {
