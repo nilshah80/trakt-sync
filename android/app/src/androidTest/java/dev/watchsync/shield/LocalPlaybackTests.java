@@ -98,7 +98,8 @@ final class LocalPlaybackTests {
                                 HotstarTests.URL,
                                 HotstarTests.DISNEY,
                                 HotstarTests.HOTSTARINT_V3_SUFFIX,
-                                HotstarLocalMovieTests.URI
+                                HotstarLocalMovieTests.URI,
+                                HotstarLocalMovieTests.INTERNATIONAL_URI
                             })
                         for (int state :
                                 new int[] {

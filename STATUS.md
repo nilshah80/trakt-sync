@@ -1,6 +1,6 @@
 # Watch Sync status
 
-Updated **26 December 2026**. Installed development build: **0.5.16, debuggable, versionCode 147**.
+Updated **30 December 2026**. Installed development build: **0.5.16, debuggable, versionCode 148**.
 The published technical beta remains **0.5.15**.
 The earlier same-signer update restarted tracking automatically. Existing Trakt readiness
 and receiver identity were preserved; certificate renewal used the enrolled key.
@@ -17,6 +17,29 @@ are separate; open cases below prevent a general stable-release claim.
 
 Personal viewing logs, account identifiers and receipts are kept in ignored
 local evidence, not in this public-facing status document.
+
+## Hotstar international local movies in build 148
+
+A direct-TV movie remained in `hotstar_local_movie_id_unavailable` because its
+international media path placed one content ID after `hotstarint/v3`, followed
+by a 13-digit packaging timestamp. The movie parser recognized only the
+asset-name layouts. It now accepts that exact single-ID grammar through the same
+trusted-origin and known-storage-root checks. The packaging slot is not an
+episode ID; two-ID episode paths remain excluded. Public Movie classification,
+canonical ID/title/year/runtime checks and unique Trakt matching are unchanged.
+No account read, stream request, title mapping or polling mode is added.
+
+The isolated replay reproduces the old failure. Corrected acquisition/cache,
+pause/resume, seek, partial/qualified standalone end, URI and mirrored-session
+families pass, as does the full native suite. The same-signer update is installed
+and the streaming process is unchanged. Provider/Plex encrypted sessions remain
+unchanged; native Trakt account preflight passed. The main vault was rewritten
+for a verified native receiver certificate renewal, without paired-ADB maintenance.
+The running movie acquired its canonical target and its native Trakt start was
+accepted. Both fresh Now Playing checks matched with HTTP 200, no misses or
+repairs, while trusted progress advanced using the local runtime. Natural
+completion and broader local-movie lifecycle cases remain separate live
+verification items.
 
 ## Hotstar international version-suffix layout in build 147
 

@@ -5,6 +5,9 @@ manifest; documentation and repository maintenance do not change the app version
 
 ## 0.5.16 — Unreleased
 
+- Track canonical local Hotstar international movies whose path places a single
+  content ID before a packaging timestamp. Keep public Movie classification,
+  exact title/year matching and provider runtime through the existing resolver.
 - Recognize the canonical Hotstar international episode layout with the version
   marker after its two content IDs, keeping the older layout and public identity
   checks. No account lookup or title mapping is added.

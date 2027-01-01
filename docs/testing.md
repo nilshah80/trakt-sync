@@ -312,6 +312,14 @@ playback and invalid clocks/sessions remain held. The former episode-title guard
 fails the local movie acquisition replay. These tests do not certify every legacy
 movie asset or a live natural finish on the installed build.
 
+The same local movie families cover the international single-ID path before its
+13-digit packaging timestamp, the known storage root and query/asset suffix
+substitution. The old parser fails acquisition and lifecycle replay for that
+layout. Malformed/encoded content IDs, wrong versions/namespaces, extra segments,
+packaging slots of another length and ordinary episode paths stay held. Inputs
+remain synthetic; the movie type, canonical cache and shared engine/writer remain
+part of each replay rather than a parser-only assertion.
+
 ### Hotstar account fallback
 
 Hotstar account fallback families cover last-resolver eligibility, three distinct

@@ -152,6 +152,14 @@ the viewing. Queries and asset suffixes never supply identity, no stream is
 fetched or retained, and opaque movie assets do not enter the TV account/binding
 fallbacks. Normal local ownership, competing-session, ad and seek guards remain.
 
+International local movies can use
+`/videos/hotstarint/v3/<movie-id>/<13-digit-packaging-timestamp>/`. The timestamp
+is a required packaging slot, never a second content ID. This exact single-ID
+layout shares the trusted-origin and known-storage-root checks; ordinary two-ID
+episode paths cannot supply a movie ID. The public Movie record still verifies
+classification, canonical ID, title, year and runtime before Trakt matching.
+Queries and later asset segments do not supply identity, and no stream is fetched.
+
 Sony's public asset lookup permits at most five seconds between finite, positive
 catalog and player runtimes (each at most one day). Exact series, episode number
 and sprite/manifest stem agreement still precedes canonical Trakt verification.

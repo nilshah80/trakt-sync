@@ -249,9 +249,15 @@ final class HotstarSource {
     }
 
     static String movieId(String value) throws Exception {
+        String path = canonicalPath(value);
         Matcher movie =
                 Pattern.compile("^/videos/(?:hotstar|world)/[A-Za-z0-9_-]{1,128}/([0-9]{8,12})/v3/")
-                        .matcher(canonicalPath(value));
+                        .matcher(path);
+        if (movie.find()) return movie.group(1);
+        // A single content ID precedes the packaging timestamp, not another episode ID.
+        movie =
+                Pattern.compile("^/videos/hotstarint/v3/([0-9]{8,12})/[0-9]{13}/")
+                        .matcher(path);
         if (!movie.find())
             throw new IllegalArgumentException("Hotstar canonical movie path unavailable");
         return movie.group(1);
