@@ -35,6 +35,8 @@ final class PendingCatalog {
                     "gti",
                     "season_gti",
                     "series_name",
+                    "season_title",
+                    "parent_series_title",
                     "season",
                     "episode",
                     "episode_name",
@@ -75,11 +77,11 @@ final class PendingCatalog {
     }
 
     static boolean sameMetadata(JSONObject a, JSONObject b) {
-        if (!sameEpisode(a, b)) return false;
-        for (String field : new String[] {"series_name", "episode_name"})
-            if (a.optString(field).trim().isEmpty()
-                    || !MediaNames.normalized(a.optString(field))
-                            .equals(MediaNames.normalized(b.optString(field)))) return false;
+        if (!sameEpisode(a, b)
+                || !PrimeCatalog.sameSeries(a, b)
+                || a.optString("episode_name").trim().isEmpty()
+                || !MediaNames.normalized(a.optString("episode_name"))
+                        .equals(MediaNames.normalized(b.optString("episode_name")))) return false;
         return Double.isFinite(a.optDouble("duration"))
                 && Double.isFinite(b.optDouble("duration"))
                 && a.optDouble("duration") > 0

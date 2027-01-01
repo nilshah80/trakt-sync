@@ -1,7 +1,7 @@
 # Watch Sync status
 
-Updated **30 December 2026**. Installed development build: **0.5.16, debuggable, versionCode 148**.
-The published technical beta remains **0.5.15**.
+Updated **1 January 2027**. Installed development build: **0.5.16, debuggable, versionCode 149**.
+The published technical beta is **0.5.16**.
 The earlier same-signer update restarted tracking automatically. Existing Trakt readiness
 and receiver identity were preserved; certificate renewal used the enrolled key.
 No controls, app-data reset, setup-screen launch or continuous Mac monitor was used.
@@ -17,6 +17,32 @@ are separate; open cases below prevent a general stable-release claim.
 
 Personal viewing logs, account identifiers and receipts are kept in ignored
 local evidence, not in this public-facing status document.
+
+## Prime published parent-series titles in build 149
+
+A verified local episode remained in `awaiting_catalog` because the public season
+record used a marketing label while separately publishing the canonical parent
+series title. Parsing ignored that parent and searched Trakt with the season
+label. The parser now uses a typed nonempty parent title from the exact season
+GTI; absent parent data retains the existing season-label rules. No generic word
+stripping or manual title mapping is added. Canonical numbering, unique show
+selection and missing/ambiguous episode guards remain intact.
+
+Older unresolved metadata refreshes once to retain the public raw season/parent
+proof. A pending viewing can adopt the corrected name only when the old name is
+reproduced by that raw season label and GTI, season membership, numbered episode,
+episode title and runtime still agree. Current-policy or unrelated renames stay
+held. The existing viewing, progress and writer are retained.
+
+The isolated parser/lookup/promotion regressions fail under the prior policy and
+pass with the correction. Focused Prime catalog and full native suites pass.
+The same-signer debuggable update is installed; encrypted account files and the
+Prime player process are unchanged. The running pending episode acquired its
+canonical Trakt target and the native start was accepted. Fresh settle checks
+both matched with HTTP 200, no misses or repairs. The original pending viewing
+UUID and accumulated progress/coverage were preserved through promotion, with
+no manual history write or playback action. Standalone completion and subsequent
+autoplay remain separate live verification items.
 
 ## Hotstar international local movies in build 148
 
@@ -1238,6 +1264,12 @@ See [review notes](docs/code-review.md) for technical findings and
 ## Source publication preparation
 
 Completed:
+
+- [v0.5.16 Technical Beta](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.16)
+  publishes the current playback/identity/completion fixes and optional Hotstar
+  account fallback, with a debuggable APK and SHA-256 checksum. The distribution
+  signer matches v0.5.15, and runtime/resources match the tested local build.
+  Packaging and publication leave the installed TV and its accounts untouched.
 
 - [v0.5.15 Technical Beta](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.15)
   is published with a debuggable APK, SHA-256 checksum, bundled license notices and

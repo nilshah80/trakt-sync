@@ -61,6 +61,34 @@ final class PrimeCatalog {
         return value;
     }
 
+    /** Only legacy pending labels may adopt a fresh, independently published parent title. */
+    static boolean sameSeries(JSONObject a, JSONObject b) {
+        String left = MediaNames.normalized(a.optString("series_name")),
+                right = MediaNames.normalized(b.optString("series_name"));
+        if (left.isEmpty() || right.isEmpty()) return false;
+        if (left.equals(right)) return true;
+        JSONObject old, fresh;
+        if (!a.has("season_title") && b.has("season_title")) {
+            old = a;
+            fresh = b;
+        } else if (!b.has("season_title") && a.has("season_title")) {
+            old = b;
+            fresh = a;
+        } else return false;
+        if (!(fresh.opt("parent_series_title") instanceof String)
+                || !(fresh.opt("season_title") instanceof String)
+                || !MediaNames.normalized(fresh.optString("series_name"))
+                        .equals(MediaNames.normalized(fresh.optString("parent_series_title"))))
+            return false;
+        try {
+            return MediaNames.normalized(old.optString("series_name"))
+                    .equals(MediaNames.normalized(
+                            seriesTitle(fresh.getString("season_title"), fresh.optInt("season"))));
+        } catch (Exception invalid) {
+            return false;
+        }
+    }
+
     static JSONObject hydration(String html, String id) throws Exception {
         if (!validGti(id)) throw new IllegalArgumentException("Invalid Prime GTI");
         Matcher script =
@@ -107,13 +135,25 @@ final class PrimeCatalog {
         for (int i = 0; i < ids.length(); i++) if (id.equals(ids.optString(i))) count++;
         if (count != 1)
             throw new IllegalArgumentException("Prime episode is not uniquely in this season");
-        String title = ep.getString("title").trim(), series = season.getString("title").trim();
-        series = seriesTitle(series, seasonNumber);
+        String title = ep.getString("title").trim(), seasonTitle = season.getString("title").trim();
+        String series = seriesTitle(seasonTitle, seasonNumber), parentTitle = "";
+        Object parentName = season.opt("parentTitle");
+        if (parentName != null && parentName != JSONObject.NULL) {
+            if (!(parentName instanceof String)
+                    || ((String) parentName).trim().isEmpty()
+                    || ((String) parentName).length() > 500
+                    || !parent.equals(season.optString("gti")))
+                throw new IllegalArgumentException("Prime published parent series unavailable");
+            parentTitle = ((String) parentName).trim();
+            series = parentTitle;
+        }
         if (title.isEmpty()) throw new IllegalArgumentException("Prime series title unavailable");
         return new JSONObject()
                 .put("gti", id)
                 .put("season_gti", parent)
                 .put("series_name", series)
+                .put("season_title", seasonTitle)
+                .put("parent_series_title", parentTitle.isEmpty() ? null : parentTitle)
                 .put("season", seasonNumber)
                 .put("episode", number)
                 .put("episode_name", title)
@@ -208,6 +248,7 @@ final class PrimeCatalog {
         JSONObject saved = store.get(PendingCatalog.providerKey(id));
         JSONObject p =
                 PendingCatalog.verified(saved)
+                                && saved.getJSONObject("prime_metadata").has("season_title")
                         ? saved.getJSONObject("prime_metadata")
                         : gateway.title(id);
         if (!id.equals(p.optString("gti")))

@@ -274,6 +274,14 @@ The Hotstar order suite pairs matching and conflicting official series aliases
 with matching and conflicting numbered episode titles. Only agreement on both
 identities permits an alias match.
 
+Prime parent-title tests use a synthetic marketing season label and published
+parent on the existing public-schema fixture. They reproduce the prior parsing
+and lookup failure, check malformed or foreign parent records, and promote a
+legacy pending viewing without changing its UUID, progress, coverage or completion
+count. The canonical cache adds no further read. Unrelated legacy names,
+conflicting parent proof and current-policy renames retain their holds. These
+families run once in the focused Prime catalog scope and once in the full suite.
+
 The canonical URI tables include the Disney two-ID episode namespace in the
 positive, origin, ID-slot/version and query/suffix families. The local mirror
 table includes that layout too. Neighboring unsupported namespaces remain

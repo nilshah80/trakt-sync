@@ -19,6 +19,7 @@ final class PendingCatalogTests {
                 .put("gti", GTI)
                 .put("season_gti", SEASON)
                 .put("series_name", "Example Series")
+                .put("season_title", "Example Series")
                 .put("season", 3)
                 .put("episode", 2)
                 .put("episode_name", "Second")

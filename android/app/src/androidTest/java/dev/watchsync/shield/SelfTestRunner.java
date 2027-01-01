@@ -341,6 +341,7 @@ public final class SelfTestRunner extends Instrumentation {
         }
         if ("prime-catalog".equals(scope)) {
             PrimeEpisodeMatchTests.run(this);
+        PrimeParentTitleTests.run(this);
             PendingCatalogTests.run(this);
             PrimeMovieEditionTests.run(this);
             finishTests();
@@ -3582,6 +3583,7 @@ public final class SelfTestRunner extends Instrumentation {
         PlexMovieTests.run(this);
         PlexSeriesLabelTests.run(this);
         PrimeEpisodeMatchTests.run(this);
+        PrimeParentTitleTests.run(this);
         EpisodeMatchTests.run(this);
         PublicJsonLdTests.run(this);
         SonyEpisodeOrderTests.run(this);

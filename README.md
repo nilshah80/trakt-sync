@@ -1,10 +1,10 @@
 # Shield Watch Sync
 
-[Download beta v0.5.15](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.15) · [MIT licensed](LICENSE) · [Validation guide](docs/testing.md)
+[Download beta v0.5.16](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.16) · [MIT licensed](LICENSE) · [Validation guide](docs/testing.md)
 
 Watch Sync runs on an Android TV device, observes supported video apps and scrobbles TV episodes and movies to Trakt. Tracking, account readers, token refresh and queued writes stay on the TV. The current source supports on-TV setup without ADB or a tracking computer.
 
-**Version note:** **0.5.15** includes on-TV setup. Older **0.5.14** installations use the [legacy computer setup](docs/setup.md#legacy-adb-setup), or can update in place with the same signer.
+**Version note:** **0.5.15 and later** include on-TV setup. Older **0.5.14** installations use the [legacy computer setup](docs/setup.md#legacy-adb-setup), or can update in place with the same signer.
 
 ## Who can use it today?
 
@@ -57,7 +57,7 @@ Implemented support does not mean every playback variant has passed live verific
 
 ## First-time setup overview
 
-These steps apply to **0.5.15**. Existing configured TVs keep their accounts and receiver trust when updated with the same signer; do not reset app data or repeat enrollment.
+These steps apply to **0.5.15 and later**. Existing configured TVs keep their accounts and receiver trust when updated with the same signer; do not reset app data or repeat enrollment.
 
 1. Install the APK on your TV.
 2. Open **Shield Watch Sync → Set up / reconnect Trakt**.
@@ -98,10 +98,10 @@ Netflix/Apple sign-in and Plex linking are below. For Apple TV, optional passive
 | Netflix | **Streaming accounts → Sign in to Netflix**. Select the intended profile, then **Save session & close**. |
 | Apple TV | **Streaming accounts → Sign in to Apple TV**. Use the intended Apple account, complete verification, then **Save session & close**. |
 | Plex | **Link Plex server**. Enter the TV's link code at Plex's displayed URL using your server-owner account. Keep the server reachable. |
-| JioHotstar | Normal playback needs no additional sign-in. Current unreleased 0.5.16 source adds **Streaming accounts → Sign in to JioHotstar** for unresolved legacy TV assets. |
+| JioHotstar | Normal playback needs no additional sign-in. Use **Streaming accounts → Sign in to JioHotstar** for unresolved legacy TV assets. |
 | Prime Video / Sony LIV | No separate Watch Sync sign-in. Sign in and play normally in the provider app. |
 
-For the optional JioHotstar fallback in current source, sign in through Watch Sync
+For the optional JioHotstar fallback, sign in through Watch Sync
 using the TV app's account, choose the intended profile, open **Continue Watching**,
 then choose **Save session & close**. The background reader makes a fixed metadata
 read without running a WebView or playing a video. A missing provider metadata
@@ -113,7 +113,7 @@ canonical match can enroll that asset. Account publication can delay acquisition
 ambiguous or conflicting evidence remains held. A separate browser login may
 appear in the provider's device list even though no second video is played.
 
-Current 0.5.16 source also supports direct-TV movies whose local media URI
+JioHotstar also supports direct-TV movies whose local media URI
 publishes a canonical movie ID. Opaque legacy movie assets remain unsupported;
 the optional account and asset-binding fallbacks cover TV episodes only.
 
@@ -144,13 +144,12 @@ After successful setup, tracking runs independently on the TV. Any Plex media se
 
 A watched entry requires **at least 85% trusted provider progress and an observed end or item/app boundary**. Pause alone does not mark watched. Resuming from another device is supported; observed coverage is diagnostic. Ads, unresolved seeks and ambiguous identity hold completion. The provider's playback duration drives progress; Trakt runtime is informational.
 
-In current 0.5.16 source, TV standby can also close a qualified paused Prime Video
+TV standby can also close a qualified paused Prime Video
 viewing when its local session confirms the same stopped playback. A pause while
 the TV remains on does not complete that viewing.
 
-In the **unreleased 0.5.16 source**, if a verified Prime TV episode has no Trakt
-entry yet, Watch Sync saves its viewing state without showing it in Trakt Now
-Playing. A qualified completion survives
+If a verified Prime TV episode has no Trakt entry yet, Watch Sync saves its viewing
+state without showing it in Trakt Now Playing. A qualified completion survives
 app/device restarts and is retried with increasing delays while native tracking is
 enabled. Once a canonical match is verified, its history is submitted using the
 original completion time, preserving whatever is currently playing. This pending-
@@ -173,7 +172,7 @@ The monitor reads native status and requests an authenticated Trakt GET at most 
 - **ADB disconnected:** confirm the current network/debugging address and reconnect. This affects computer diagnostics; native tracking runs independently.
 - **New TV / app data reset:** repeat initial setup and provider sign-in. Encrypted sessions are bound to the app and device.
 - **Expired provider session:** use the relevant sign-in screen under **Streaming accounts** again. For revoked Trakt authorization, open **Set up / reconnect Trakt → Connect / reconnect Trakt** and authorize the same account again. Older 0.5.14 builds need the legacy computer recovery flow.
-- **Unknown Hotstar legacy episode:** without a canonical ID or independently learned binding, Watch Sync first tries a complete Trakt search with one exact episode-title and season/episode match. Current source can then use the optional signed-in account reader as its last fallback. Missing, ambiguous or conflicting proof stays untracked. Accepted results are cached per asset; no manual title mappings are needed. These legacy fallbacks cover TV episodes.
+- **Unknown Hotstar legacy episode:** without a canonical ID or independently learned binding, Watch Sync first tries a complete Trakt search with one exact episode-title and season/episode match. The optional signed-in account reader can then be used as its last fallback. Missing, ambiguous or conflicting proof stays untracked. Accepted results are cached per asset; no manual title mappings are needed. These legacy fallbacks cover TV episodes.
 - **Ad-supported playback:** Sony LIV ad holds are implemented, but every ad format is not certified. Prime ad-supported playback still needs live verification.
 
 Keep `.env`, `.state/`, `captures/`, generated builds and signing keys private. These paths are excluded by `.gitignore`.
@@ -186,7 +185,7 @@ See [architecture and development](docs/development.md), [test coverage and main
 
 ## Connect to your TV
 
-These optional ADB steps are for developers, diagnostics or legacy setup. They are not required for on-TV setup with 0.5.15.
+These optional ADB steps are for developers, diagnostics or legacy setup. They are not required for on-TV setup with 0.5.15 or later.
 
 1. On the TV, open **Settings → Network / Internet → connection details** and note its IP address. Menu names vary by manufacturer.
 2. Enable Developer options by selecting the Android TV build number repeatedly in **Settings → About**. Enable the device's **Network debugging** or **Wireless debugging** option.
@@ -204,14 +203,14 @@ Accept the authorization prompt on the TV if shown. Its entry must say `device`,
 
 ## Build and install
 
-For optional computer installation, download `watch-sync-v0.5.15-beta.apk` and `SHA256SUMS` from the
-[v0.5.15 beta release](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.15).
+For optional computer installation, download `watch-sync-v0.5.16-beta.apk` and `SHA256SUMS` from the
+[v0.5.16 beta release](https://github.com/nilshah80/trakt-sync/releases/tag/v0.5.16).
 This is a debuggable technical beta. No accounts or device configuration are bundled.
 From the download directory, verify and install it on your explicitly selected TV:
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-adb -s "$TV_DEVICE" install --no-incremental -r watch-sync-v0.5.15-beta.apk
+adb -s "$TV_DEVICE" install --no-incremental -r watch-sync-v0.5.16-beta.apk
 ```
 
 The public APK uses the project's distribution signing key. An existing local

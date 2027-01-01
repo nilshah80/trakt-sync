@@ -1,6 +1,6 @@
 # Install and configure a TV
 
-For version 0.5.15, use [on-TV setup](../README.md#first-time-setup-overview). Sideload the APK, enable playback access, choose **Prepare this TV**, enter your own Trakt Client ID and approve the device code on your phone. Then select **Start tracking**. No ADB, `.env` or computer provisioning is required by this flow. Older 0.5.14 builds use the legacy steps below.
+For version 0.5.15 or later, use [on-TV setup](../README.md#first-time-setup-overview). Sideload the APK, enable playback access, choose **Prepare this TV**, enter your own Trakt Client ID and approve the device code on your phone. Then select **Start tracking**. No ADB, `.env` or computer provisioning is required by this flow. Older 0.5.14 builds use the legacy steps below.
 
 If the direct playback-access settings screen is unavailable, follow Watch Sync's fallback dialog. On Shield, open **Settings → Apps → Special app access → Notification access**, enable **Shield Watch Sync**, then return with Back. The app uses standard settings intents; menu names can differ on other TVs. Client ID entry supports D-pad focus and the TV/phone keyboard.
 
@@ -66,7 +66,7 @@ Repeat setup for another TV using that TV's serial, receiver fingerprint and pro
 
 ## Expiry and recovery
 
-Once the TV owns OAuth refresh, its stored Trakt token is authoritative and any original `.env` copy can be stale. For 0.5.15, reconnect the same account through **Set up / reconnect Trakt**. This preserves receiver trust and viewing state. Real provider/Trakt revocation and broader lifecycle verification remain pending. Legacy computer recovery obtains new tokens and explicitly reprovisions the same account with `--replace-credentials` and its fingerprint file; never restore a stale `.env` token copy routinely.
+Once the TV owns OAuth refresh, its stored Trakt token is authoritative and any original `.env` copy can be stale. For 0.5.15 or later, reconnect the same account through **Set up / reconnect Trakt**. This preserves receiver trust and viewing state. Real provider/Trakt revocation and broader lifecycle verification remain pending. Legacy computer recovery obtains new tokens and explicitly reprovisions the same account with `--replace-credentials` and its fingerprint file; never restore a stale `.env` token copy routinely.
 
 Provider session expiry uses the relevant sign-in screen inside Watch Sync. Permission revocation, uninstall or app data reset requires setup again. Android force-stop prevents background/boot startup until the user launches the app; avoid force-stop for routine testing.
 

@@ -3,8 +3,14 @@
 Changes are grouped by user-visible behavior. App versions come from the Android
 manifest; documentation and repository maintenance do not change the app version.
 
-## 0.5.16 — Unreleased
+## 0.5.16 — 2027-01-01
 
+- Add optional on-TV JioHotstar sign-in as the final metadata fallback for
+  unresolved legacy TV assets. Enroll an asset only after three advancing account
+  bookmarks agree with local playback and canonical public identity is verified.
+- Use Prime's published parent-series title instead of season marketing labels.
+  Refresh older pending metadata once and preserve the same viewing/progress when
+  fresh canonical provider proof verifies the parent-title correction.
 - Track canonical local Hotstar international movies whose path places a single
   content ID before a packaging timestamp. Keep public Movie classification,
   exact title/year matching and provider runtime through the existing resolver.

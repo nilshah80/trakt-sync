@@ -54,6 +54,21 @@ confirmation and adds no timeout-based completion or extra catalog request.
 
 ## Pending Prime TV catalog entries
 
+Prime's public season record may publish a parent-series title separately from
+its season marketing label. A typed nonempty `parentTitle` is used only from the
+canonical season GTI; missing/null parent data retains the existing season-label
+normalization. Structured numbering and conflicting known season suffix guards
+remain intact. Generic words such as “Part” are not removed from a series name.
+
+Parsed episode metadata retains the raw season label and published parent title.
+An older unresolved provider snapshot without this marker receives one fresh
+public metadata read before lookup and then uses the usual cache. Pending viewing
+compatibility permits the older name only when the fresh canonical record's raw
+season label reproduces it and its published parent agrees with the new series
+name. GTI, season GTI, numbered episode, episode title and runtime must still agree.
+This preserves the viewing UUID and progress through canonical promotion; unrelated
+or current-policy renames stay held. No new endpoint, writer or polling mode is added.
+
 Prime's season `releaseYear` is a storefront/distribution field, not proof of the
 series premiere year, including season one. TV metadata retains it as
 `season_release_year`; series lookup uses the shared exact-name candidates without
